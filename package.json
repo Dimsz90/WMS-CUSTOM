@@ -17,6 +17,7 @@
     "build:api": "npm run db:generate --workspace=@wms/api && npm run build --workspace=@wms/api",
     "build:web": "npm run build --workspace=@wms/web",
     "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "postinstall": "node -e \"if (process.platform === 'linux') { require('child_process').execSync('npm run build', { stdio: 'inherit' }); }\"",
     "start": "node server.js",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "db:generate": "npm run db:generate --workspace=@wms/api",
