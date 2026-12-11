@@ -1,0 +1,1 @@
+Bertindak sebagai `@qa` (`.ai/agents/04_QA_AUDITOR.md`). Periksa perubahan file terakhir (git diff) terhadap `.ai/PROJECT_RULES.md` dan `apps/api/prisma/schema.prisma`. Keluarkan verdict (PASS / BLOCKED) dan daftar perbaikan jika ada.

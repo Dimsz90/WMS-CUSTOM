@@ -1,0 +1,27 @@
+{
+  "name": "wms-mti",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@wms/api",
+    "dev:web": "npm run dev --workspace=@wms/web",
+    "build:shared": "npm run build --workspace=@wms/shared",
+    "build:api": "npm run db:generate --workspace=@wms/api && npm run build --workspace=@wms/api",
+    "build:web": "npm run build --workspace=@wms/web",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "start": "node server.js",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:generate": "npm run db:generate --workspace=@wms/api",
+    "db:validate": "npm run db:validate --workspace=@wms/api",
+    "db:deploy": "npm run db:deploy --workspace=@wms/api",
+    "db:seed": "npm run db:seed --workspace=@wms/api"
+  }
+}

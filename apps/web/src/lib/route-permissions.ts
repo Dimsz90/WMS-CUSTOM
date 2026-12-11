@@ -1,0 +1,55 @@
+export interface RoutePermissionRule {
+  path: string;
+  permissions: string[];
+}
+
+/**
+ * Single source of truth for route-level RBAC protection in the dashboard.
+ * Any user whose role lacks at least one permission in `permissions`
+ * will NOT see the menu item and will be blocked on direct URL access.
+ */
+export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
+  { path: '/settings/audit-logs', permissions: ['rbac:read'] },
+  { path: '/settings/approval-matrices', permissions: ['approval_matrix:read'] },
+  { path: '/settings/roles', permissions: ['rbac:read'] },
+  { path: '/settings/users', permissions: ['rbac:read'] },
+  { path: '/master/import', permissions: ['master.item:create'] },
+  { path: '/master/units', permissions: ['master.item:read'] },
+  { path: '/master/partners', permissions: ['master.vendor:read', 'master.customer:create'] },
+  { path: '/master/warehouses', permissions: ['master.warehouse:create', 'master.warehouse:update'] },
+  { path: '/master/items', permissions: ['master.item:read'] },
+  { path: '/reports', permissions: ['inventory:read'] },
+  { path: '/finance/invoices', permissions: ['finance.invoice:read'] },
+  { path: '/workshop', permissions: ['workshop:read'] },
+  { path: '/outbound', permissions: ['outbound:read'] },
+  { path: '/stocktake', permissions: ['stocktake:read'] },
+  { path: '/receiving', permissions: ['receiving:read'] },
+  { path: '/purchasing', permissions: ['purchasing:read'] },
+  { path: '/inventory', permissions: ['inventory:read'] },
+  { path: '/', permissions: [] },
+];
+
+export function getRequiredPermissionsForPath(pathname: string): string[] {
+  const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
+  const matched = ROUTE_PERMISSION_RULES.find((rule) =>
+    rule.path === '/'
+      ? normalized === '/'
+      : normalized === rule.path || normalized.startsWith(`${rule.path}/`),
+  );
+
+  // Fail-closed for any unknown dashboard route: require explicit SUPER_ADMIN / wildcard check
+  if (!matched) {
+    return ['__forbidden__'];
+  }
+
+  return matched.permissions;
+}
+
+export function canAccessPath(
+  pathname: string,
+  hasAnyPermission: (codes: string[]) => boolean,
+): boolean {
+  const required = getRequiredPermissionsForPath(pathname);
+  if (required.length === 0) return true;
+  return hasAnyPermission(required);
+}

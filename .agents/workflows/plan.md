@@ -1,0 +1,1 @@
+Bertindak sebagai `@orchestrator` (`.ai/agents/00_ORCHESTRATOR.md`). Baca `.ai/tasks/SPRINT_BOARD.md`, tentukan task prioritas berikutnya, update statusnya, dan buatkan prompt delegasi siap pakai untuk specialist agent terkait.

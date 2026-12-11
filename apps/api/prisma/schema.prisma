@@ -1,0 +1,767 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "debian-openssl-1.1.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  APPROVE
+}
+
+enum ItemType {
+  SPAREPART
+  CBU_UNIT
+  CKD_SKD
+  CONSUMABLE
+  SERVICE_LTS
+}
+
+enum TrackingMode {
+  NONE
+  BATCH
+  SERIAL_VIN
+}
+
+enum ItemUnitStatus {
+  IN_TRANSIT
+  IN_STOCK
+  RESERVED
+  SOLD
+  IN_SERVICE
+}
+
+enum WarehouseType {
+  MAIN
+  CKD_SKD
+  WORKSHOP
+  QUARANTINE
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  TRANSFER_IN
+  TRANSFER_OUT
+  ADJUST_IN
+  ADJUST_OUT
+  RESERVE
+  RELEASE
+}
+
+enum PoType {
+  LOCAL
+  IMPORT
+  CKD_SKD
+}
+
+enum PurchaseStatus {
+  DRAFT
+  APPROVED
+  PARTIAL_RECEIVED
+  COMPLETED
+  CANCELLED
+}
+
+enum CustomsLane {
+  GREEN
+  YELLOW
+  RED
+}
+
+enum ClearanceStatus {
+  DOCS_PENDING
+  PIB_SUBMITTED
+  SPPB_RELEASED
+}
+
+enum DocumentReferenceType {
+  CLEARANCE
+  GRN_INSPECTION
+  INVOICE
+  WORK_ORDER
+}
+
+enum DocumentCategory {
+  PI
+  CI
+  BL
+  PL
+  PIB
+  BILLING_DJBC
+  SPPB
+  PHOTO
+}
+
+enum InspectionStatus {
+  PENDING
+  PASSED
+  PARTIAL_REJECT
+  REJECTED
+}
+
+enum StocktakeStatus {
+  DRAFT
+  COUNTING
+  REVIEW
+  APPROVED
+}
+
+enum SalesOrderStatus {
+  OPEN
+  RESERVED
+  PICKING
+  PACKED
+  SHIPPED
+  CANCELLED
+}
+
+enum DeliveryOrderStatus {
+  DRAFT
+  DISPATCHED
+  DELIVERED
+}
+
+enum WorkOrderStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_PARTS
+  COMPLETED
+}
+
+enum InvoiceMatchStatus {
+  MATCHED
+  DISCREPANCY
+  APPROVED_OVERRIDE
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+// ============================================================================
+// 1. AUTH, RBAC, APPROVAL MATRIX & AUDIT LOGS
+// ============================================================================
+
+model Role {
+  id               String           @id @default(uuid()) @db.Char(36)
+  code             String           @unique @db.VarChar(50)
+  name             String           @db.VarChar(100)
+  description      String?          @db.Text
+  isSystem         Boolean          @default(false) @map("is_system")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  users            User[]
+  rolePermissions  RolePermission[]
+  approvalMatrices ApprovalMatrix[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(uuid()) @db.Char(36)
+  code            String           @unique @db.VarChar(100)
+  module          String           @db.VarChar(50)
+  action          String           @db.VarChar(50)
+  description     String?          @db.Text
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Char(36)
+  permissionId String     @map("permission_id") @db.Char(36)
+  assignedAt   DateTime   @default(now()) @map("assigned_at")
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Char(36)
+  username     String     @unique @db.VarChar(50)
+  email        String     @unique @db.VarChar(150)
+  passwordHash String     @map("password_hash") @db.VarChar(255)
+  fullName     String     @map("full_name") @db.VarChar(150)
+  roleId       String     @map("role_id") @db.Char(36)
+  isActive     Boolean    @default(true) @map("is_active")
+  lastLoginAt  DateTime?  @map("last_login_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  role               Role                 @relation(fields: [roleId], references: [id])
+  auditLogs          AuditLog[]
+  uploadedDocuments  DocumentAttachment[]
+  inspectedReceipts  GoodsReceipt[]       @relation("GrnInspector")
+  approvedReceipts   GoodsReceipt[]       @relation("GrnApprover")
+  mechanicWorkOrders WorkOrder[]          @relation("WorkOrderMechanic")
+
+  @@index([roleId])
+  @@index([isActive])
+  @@map("users")
+}
+
+model ApprovalMatrix {
+  id             String   @id @default(uuid()) @db.Char(36)
+  moduleName     String   @map("module_name") @db.VarChar(60)
+  minAmount      Decimal  @map("min_amount") @db.Decimal(18, 2)
+  maxAmount      Decimal? @map("max_amount") @db.Decimal(18, 2)
+  requiredRoleId String   @map("required_role_id") @db.Char(36)
+  sequenceOrder  Int      @default(1) @map("sequence_order")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  requiredRole   Role     @relation(fields: [requiredRoleId], references: [id])
+
+  @@index([moduleName, isActive])
+  @@map("approval_matrices")
+}
+
+model AuditLog {
+  id        String      @id @default(uuid()) @db.Char(36)
+  userId    String?     @map("user_id") @db.Char(36)
+  tableName String      @map("table_name") @db.VarChar(80)
+  recordId  String      @map("record_id") @db.VarChar(100)
+  action    AuditAction
+  oldValues Json?       @map("old_values")
+  newValues Json?       @map("new_values")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  user      User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tableName, recordId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// 2. MASTER DATA (ITEMS, UNITS, WAREHOUSES, BINS, VENDORS, CUSTOMERS)
+// ============================================================================
+
+model ItemCategory {
+  id          String   @id @default(uuid()) @db.Char(36)
+  code        String   @unique @db.VarChar(50)
+  name        String   @db.VarChar(120)
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  items       Item[]
+
+  @@map("item_categories")
+}
+
+model Uom {
+  id        String   @id @default(uuid()) @db.Char(36)
+  code      String   @unique @db.VarChar(20)
+  name      String   @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  items     Item[]
+
+  @@map("uoms")
+}
+
+model Item {
+  id            String         @id @default(uuid()) @db.Char(36)
+  sku           String         @unique @db.VarChar(80)
+  barcode       String?        @unique @db.VarChar(100)
+  name          String         @db.VarChar(200)
+  description   String?        @db.Text
+  categoryId    String         @map("category_id") @db.Char(36)
+  uomId         String         @map("uom_id") @db.Char(36)
+  itemType      ItemType       @map("item_type")
+  trackingMode  TrackingMode   @default(NONE) @map("tracking_mode")
+  minStock      Decimal        @default(0) @map("min_stock") @db.Decimal(18, 4)
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  category      ItemCategory   @relation(fields: [categoryId], references: [id])
+  uom            Uom             @relation(fields: [uomId], references: [id])
+  itemUnits      ItemUnit[]
+  stockBalances  StockBalance[]
+  stockLedgers   StockLedger[]
+  purchaseItems  PurchaseItem[]
+  grnItems       GrnItem[]
+  stocktakeItems StocktakeItem[]
+  soItems        SoItem[]
+  woItems        WoItem[]
+
+  @@index([sku])
+  @@index([barcode])
+  @@index([itemType])
+  @@index([trackingMode])
+  @@map("items")
+}
+
+model ItemUnit {
+  id             String         @id @default(uuid()) @db.Char(36)
+  itemId         String         @map("item_id") @db.Char(36)
+  vinNo          String         @unique @map("vin_no") @db.VarChar(64)
+  engineNo       String?        @unique @map("engine_no") @db.VarChar(64)
+  color          String?        @db.VarChar(50)
+  productionYear Int?           @map("production_year")
+  currentStatus  ItemUnitStatus @default(IN_TRANSIT) @map("current_status")
+  currentBinId   String?        @map("current_bin_id") @db.Char(36)
+  customerId     String?        @map("customer_id") @db.Char(36)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  item           Item           @relation(fields: [itemId], references: [id])
+  currentBin     WarehouseBin?  @relation(fields: [currentBinId], references: [id], onDelete: SetNull)
+  customer       Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  workOrders     WorkOrder[]
+
+  @@index([vinNo])
+  @@index([itemId])
+  @@index([currentStatus])
+  @@map("item_units")
+}
+
+model Warehouse {
+  id            String         @id @default(uuid()) @db.Char(36)
+  code          String         @unique @db.VarChar(40)
+  name          String         @db.VarChar(120)
+  warehouseType WarehouseType  @map("warehouse_type")
+  address       String?        @db.Text
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  bins          WarehouseBin[]
+  goodsReceipts GoodsReceipt[]
+  stocktakes    Stocktake[]
+
+  @@index([warehouseType])
+  @@map("warehouses")
+}
+
+model WarehouseBin {
+  id            String         @id @default(uuid()) @db.Char(36)
+  warehouseId   String         @map("warehouse_id") @db.Char(36)
+  code          String         @db.VarChar(60)
+  name          String?        @db.VarChar(120)
+  zone          String?        @db.VarChar(50)
+  isFrozen      Boolean        @default(false) @map("is_frozen")
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  warehouse      Warehouse       @relation(fields: [warehouseId], references: [id])
+  itemUnits      ItemUnit[]
+  stockBalances  StockBalance[]
+  stockLedgers   StockLedger[]
+  grnItems       GrnItem[]
+  stocktakeItems StocktakeItem[]
+  woItems        WoItem[]
+
+  @@unique([warehouseId, code], map: "uq_warehouse_bin_code")
+  @@index([isFrozen])
+  @@map("warehouse_bins")
+}
+
+model Vendor {
+  id        String   @id @default(uuid()) @db.Char(36)
+  code      String   @unique @db.VarChar(50)
+  name      String   @db.VarChar(180)
+  taxId     String?  @map("tax_id") @db.VarChar(50)
+  phone     String?  @db.VarChar(40)
+  email     String?  @db.VarChar(150)
+  address   String?  @db.Text
+  isImport  Boolean  @default(false) @map("is_import")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  purchases Purchase[]
+
+  @@index([name])
+  @@map("vendors")
+}
+
+model Customer {
+  id        String   @id @default(uuid()) @db.Char(36)
+  code      String   @unique @db.VarChar(50)
+  name      String   @db.VarChar(180)
+  taxId     String?  @map("tax_id") @db.VarChar(50)
+  phone     String?  @db.VarChar(40)
+  email     String?  @db.VarChar(150)
+  address   String?  @db.Text
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  itemUnits   ItemUnit[]
+  salesOrders SalesOrder[]
+  workOrders  WorkOrder[]
+
+  @@index([name])
+  @@map("customers")
+}
+
+// ============================================================================
+// 3. CORE INVENTORY (STOCK BALANCES & APPEND-ONLY STOCK LEDGER)
+// ============================================================================
+
+model StockBalance {
+  id          String       @id @default(uuid()) @db.Char(36)
+  itemId      String       @map("item_id") @db.Char(36)
+  binId       String       @map("bin_id") @db.Char(36)
+  batchNo     String       @default("") @map("batch_no") @db.VarChar(80)
+  vinNo       String       @default("") @map("vin_no") @db.VarChar(64)
+  qtyOnHand   Decimal      @default(0) @map("qty_on_hand") @db.Decimal(18, 4)
+  qtyReserved Decimal      @default(0) @map("qty_reserved") @db.Decimal(18, 4)
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  item        Item         @relation(fields: [itemId], references: [id])
+  bin         WarehouseBin @relation(fields: [binId], references: [id])
+
+  @@unique([itemId, binId, batchNo, vinNo], map: "uq_stock_balance_key")
+  @@index([itemId])
+  @@index([binId])
+  @@index([vinNo])
+  @@map("stock_balances")
+}
+
+model StockLedger {
+  id               String            @id @default(uuid()) @db.Char(36)
+  itemId           String            @map("item_id") @db.Char(36)
+  binId            String            @map("bin_id") @db.Char(36)
+  batchNo          String            @default("") @map("batch_no") @db.VarChar(80)
+  vinNo            String            @default("") @map("vin_no") @db.VarChar(64)
+  movementType     StockMovementType @map("movement_type")
+  referenceType    String            @map("reference_type") @db.VarChar(50)
+  referenceId      String            @map("reference_id") @db.VarChar(100)
+  qtyDelta         Decimal           @map("qty_delta") @db.Decimal(18, 4)
+  qtyReservedDelta Decimal           @default(0) @map("qty_reserved_delta") @db.Decimal(18, 4)
+  balanceAfter     Decimal           @map("balance_after") @db.Decimal(18, 4)
+  reservedAfter    Decimal           @map("reserved_after") @db.Decimal(18, 4)
+  notes            String?           @db.Text
+  createdBy        String            @map("created_by") @db.Char(36)
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  item             Item              @relation(fields: [itemId], references: [id])
+  bin              WarehouseBin      @relation(fields: [binId], references: [id])
+
+  @@index([itemId, binId])
+  @@index([referenceType, referenceId])
+  @@index([vinNo])
+  @@index([createdAt])
+  @@map("stock_ledger")
+}
+
+// ============================================================================
+// 4. PURCHASING & IMPORT CLEARANCE
+// ============================================================================
+
+model Purchase {
+  id               String           @id @default(uuid()) @db.Char(36)
+  poNumber         String           @unique @map("po_number") @db.VarChar(60)
+  supplierId       String           @map("supplier_id") @db.Char(36)
+  poType           PoType           @map("po_type")
+  currency         String           @default("IDR") @db.VarChar(10)
+  status           PurchaseStatus   @default(DRAFT)
+  notes            String?          @db.Text
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  supplier         Vendor           @relation(fields: [supplierId], references: [id])
+  items            PurchaseItem[]
+  importClearance  ImportClearance?
+  goodsReceipts    GoodsReceipt[]
+  supplierInvoices SupplierInvoice[]
+
+  @@index([supplierId])
+  @@index([status])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id          String    @id @default(uuid()) @db.Char(36)
+  purchaseId  String    @map("purchase_id") @db.Char(36)
+  itemId      String    @map("item_id") @db.Char(36)
+  qtyOrdered  Decimal   @map("qty_ordered") @db.Decimal(18, 4)
+  qtyReceived Decimal   @default(0) @map("qty_received") @db.Decimal(18, 4)
+  unitPrice   Decimal   @map("unit_price") @db.Decimal(18, 2)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  purchase    Purchase  @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  item        Item      @relation(fields: [itemId], references: [id])
+  grnItems    GrnItem[]
+
+  @@index([purchaseId])
+  @@index([itemId])
+  @@map("purchase_items")
+}
+
+model ImportClearance {
+  id              String          @id @default(uuid()) @db.Char(36)
+  purchaseId      String          @unique @map("purchase_id") @db.Char(36)
+  blNo            String?         @map("bl_no") @db.VarChar(80)
+  pibNo           String?         @map("pib_no") @db.VarChar(80)
+  customsLane     CustomsLane?    @map("customs_lane")
+  sppbNo          String?         @map("sppb_no") @db.VarChar(80)
+  clearanceStatus ClearanceStatus @default(DOCS_PENDING) @map("clearance_status")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  purchase        Purchase        @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([clearanceStatus])
+  @@map("import_clearances")
+}
+
+model DocumentAttachment {
+  id            String                @id @default(uuid()) @db.Char(36)
+  referenceType DocumentReferenceType @map("reference_type")
+  referenceId   String                @map("reference_id") @db.Char(36)
+  docCategory   DocumentCategory      @map("doc_category")
+  originalName  String                @map("original_name") @db.VarChar(255)
+  mimeType      String                @map("mime_type") @db.VarChar(120)
+  fileSize      Int                   @map("file_size")
+  filePath      String                @map("file_path") @db.VarChar(500)
+  uploadedBy    String                @map("uploaded_by") @db.Char(36)
+  createdAt     DateTime              @default(now()) @map("created_at")
+
+  uploader      User                  @relation(fields: [uploadedBy], references: [id])
+
+  @@index([referenceType, referenceId])
+  @@index([docCategory])
+  @@map("document_attachments")
+}
+
+// ============================================================================
+// 5. RECEIVING (GRN) & STOCKTAKE
+// ============================================================================
+
+model GoodsReceipt {
+  id               String            @id @default(uuid()) @db.Char(36)
+  grnNumber        String            @unique @map("grn_number") @db.VarChar(60)
+  purchaseId       String            @map("purchase_id") @db.Char(36)
+  warehouseId      String            @map("warehouse_id") @db.Char(36)
+  inspectionStatus InspectionStatus  @default(PENDING) @map("inspection_status")
+  inspectedBy      String?           @map("inspected_by") @db.Char(36)
+  approvedBy       String?           @map("approved_by") @db.Char(36)
+  notes            String?           @db.Text
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  purchase         Purchase          @relation(fields: [purchaseId], references: [id])
+  warehouse        Warehouse         @relation(fields: [warehouseId], references: [id])
+  inspector        User?             @relation("GrnInspector", fields: [inspectedBy], references: [id], onDelete: SetNull)
+  approver         User?             @relation("GrnApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+  items            GrnItem[]
+  supplierInvoices SupplierInvoice[]
+
+  @@index([purchaseId])
+  @@index([warehouseId])
+  @@index([inspectionStatus])
+  @@map("goods_receipts")
+}
+
+model GrnItem {
+  id             String       @id @default(uuid()) @db.Char(36)
+  grnId          String       @map("grn_id") @db.Char(36)
+  purchaseItemId String       @map("purchase_item_id") @db.Char(36)
+  itemId         String       @map("item_id") @db.Char(36)
+  qtyTally       Decimal      @map("qty_tally") @db.Decimal(18, 4)
+  qtyAccepted    Decimal      @default(0) @map("qty_accepted") @db.Decimal(18, 4)
+  qtyRejected    Decimal      @default(0) @map("qty_rejected") @db.Decimal(18, 4)
+  batchNo        String       @default("") @map("batch_no") @db.VarChar(80)
+  vinNo          String       @default("") @map("vin_no") @db.VarChar(64)
+  targetBinId    String       @map("target_bin_id") @db.Char(36)
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  grn            GoodsReceipt @relation(fields: [grnId], references: [id], onDelete: Cascade)
+  purchaseItem   PurchaseItem @relation(fields: [purchaseItemId], references: [id])
+  item           Item         @relation(fields: [itemId], references: [id])
+  targetBin      WarehouseBin @relation(fields: [targetBinId], references: [id])
+
+  @@index([grnId])
+  @@index([purchaseItemId])
+  @@index([itemId])
+  @@map("grn_items")
+}
+
+model Stocktake {
+  id          String          @id @default(uuid()) @db.Char(36)
+  stNumber    String          @unique @map("st_number") @db.VarChar(60)
+  warehouseId String          @map("warehouse_id") @db.Char(36)
+  freezeBins  Boolean         @default(true) @map("freeze_bins")
+  status      StocktakeStatus @default(DRAFT)
+  notes       String?         @db.Text
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  warehouse   Warehouse       @relation(fields: [warehouseId], references: [id])
+  items       StocktakeItem[]
+
+  @@index([warehouseId])
+  @@index([status])
+  @@map("stocktakes")
+}
+
+model StocktakeItem {
+  id          String       @id @default(uuid()) @db.Char(36)
+  stocktakeId String       @map("stocktake_id") @db.Char(36)
+  binId       String       @map("bin_id") @db.Char(36)
+  itemId      String       @map("item_id") @db.Char(36)
+  batchNo     String       @default("") @map("batch_no") @db.VarChar(80)
+  vinNo       String       @default("") @map("vin_no") @db.VarChar(64)
+  systemQty   Decimal      @map("system_qty") @db.Decimal(18, 4)
+  physicalQty Decimal?     @map("physical_qty") @db.Decimal(18, 4)
+  varianceQty Decimal?     @map("variance_qty") @db.Decimal(18, 4)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  stocktake   Stocktake    @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
+  bin         WarehouseBin @relation(fields: [binId], references: [id])
+  item        Item         @relation(fields: [itemId], references: [id])
+
+  @@unique([stocktakeId, binId, itemId, batchNo, vinNo], map: "uq_stocktake_item_key")
+  @@index([stocktakeId])
+  @@map("stocktake_items")
+}
+
+// ============================================================================
+// 6. OUTBOUND (SO/DO), WORK ORDER & THREE-WAY MATCHING
+// ============================================================================
+
+model SalesOrder {
+  id             String           @id @default(uuid()) @db.Char(36)
+  soNumber       String           @unique @map("so_number") @db.VarChar(60)
+  customerId     String           @map("customer_id") @db.Char(36)
+  status         SalesOrderStatus @default(OPEN)
+  notes          String?          @db.Text
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  customer       Customer         @relation(fields: [customerId], references: [id])
+  items          SoItem[]
+  deliveryOrders DeliveryOrder[]
+
+  @@index([customerId])
+  @@index([status])
+  @@map("sales_orders")
+}
+
+model SoItem {
+  id          String     @id @default(uuid()) @db.Char(36)
+  soId        String     @map("so_id") @db.Char(36)
+  itemId      String     @map("item_id") @db.Char(36)
+  qtyOrdered  Decimal    @map("qty_ordered") @db.Decimal(18, 4)
+  qtyReserved Decimal    @default(0) @map("qty_reserved") @db.Decimal(18, 4)
+  qtyPicked   Decimal    @default(0) @map("qty_picked") @db.Decimal(18, 4)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  salesOrder  SalesOrder @relation(fields: [soId], references: [id], onDelete: Cascade)
+  item        Item       @relation(fields: [itemId], references: [id])
+
+  @@index([soId])
+  @@index([itemId])
+  @@map("so_items")
+}
+
+model DeliveryOrder {
+  id           String              @id @default(uuid()) @db.Char(36)
+  doNumber     String              @unique @map("do_number") @db.VarChar(60)
+  soId         String              @map("so_id") @db.Char(36)
+  shippingDate DateTime            @map("shipping_date") @db.Date
+  driverInfo   String?             @map("driver_info") @db.VarChar(200)
+  status       DeliveryOrderStatus @default(DRAFT)
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  salesOrder   SalesOrder          @relation(fields: [soId], references: [id])
+
+  @@index([soId])
+  @@index([status])
+  @@map("delivery_orders")
+}
+
+model WorkOrder {
+  id             String          @id @default(uuid()) @db.Char(36)
+  woNumber       String          @unique @map("wo_number") @db.VarChar(60)
+  itemUnitId     String?         @map("item_unit_id") @db.Char(36)
+  customerId     String          @map("customer_id") @db.Char(36)
+  mechanicId     String?         @map("mechanic_id") @db.Char(36)
+  complaintNotes String?         @map("complaint_notes") @db.Text
+  status         WorkOrderStatus @default(OPEN)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  itemUnit       ItemUnit?       @relation(fields: [itemUnitId], references: [id], onDelete: SetNull)
+  customer       Customer        @relation(fields: [customerId], references: [id])
+  mechanic       User?           @relation("WorkOrderMechanic", fields: [mechanicId], references: [id], onDelete: SetNull)
+  items          WoItem[]
+
+  @@index([customerId])
+  @@index([status])
+  @@map("work_orders")
+}
+
+model WoItem {
+  id        String       @id @default(uuid()) @db.Char(36)
+  woId      String       @map("wo_id") @db.Char(36)
+  itemId    String       @map("item_id") @db.Char(36)
+  batchNo   String       @default("") @map("batch_no") @db.VarChar(80)
+  binId     String?      @map("bin_id") @db.Char(36)
+  qtyUsed   Decimal      @map("qty_used") @db.Decimal(18, 4)
+  unitPrice Decimal      @map("unit_price") @db.Decimal(18, 2)
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  workOrder WorkOrder    @relation(fields: [woId], references: [id], onDelete: Cascade)
+  item      Item         @relation(fields: [itemId], references: [id])
+  bin       WarehouseBin? @relation(fields: [binId], references: [id], onDelete: SetNull)
+
+  @@index([woId])
+  @@index([itemId])
+  @@map("wo_items")
+}
+
+model SupplierInvoice {
+  id            String             @id @default(uuid()) @db.Char(36)
+  invoiceNumber String             @unique @map("invoice_number") @db.VarChar(60)
+  purchaseId    String             @map("purchase_id") @db.Char(36)
+  grnId         String             @map("grn_id") @db.Char(36)
+  invoiceAmount Decimal            @map("invoice_amount") @db.Decimal(18, 2)
+  matchStatus   InvoiceMatchStatus @default(MATCHED) @map("match_status")
+  paymentStatus PaymentStatus      @default(UNPAID) @map("payment_status")
+  notes         String?            @db.Text
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  purchase      Purchase           @relation(fields: [purchaseId], references: [id])
+  goodsReceipt  GoodsReceipt       @relation(fields: [grnId], references: [id])
+
+  @@index([purchaseId])
+  @@index([grnId])
+  @@index([matchStatus])
+  @@map("supplier_invoices")
+}
