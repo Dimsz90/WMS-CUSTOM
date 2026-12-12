@@ -18,6 +18,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { apiClient, ApiError } from '@/lib/api-client';
+import { printWorkOrderDocument } from '@/lib/print-document';
 import { formatCurrencyIDR, formatDateTimeID, formatNumberID } from '@/lib/utils';
 
 interface WoItemRecord {
@@ -434,7 +435,33 @@ export default function WorkshopPage() {
                     ))}
                   </Select>
                 ) : null}
-                <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    printWorkOrderDocument({
+                      woNumber: detailWo.woNumber,
+                      createdAt: detailWo.createdAt,
+                      status: detailWo.status,
+                      customerCode: detailWo.customer.code,
+                      customerName: detailWo.customer.name,
+                      vinNo: detailWo.itemUnit?.vinNo ?? null,
+                      unitColor: detailWo.itemUnit?.color ?? null,
+                      mechanicName: detailWo.mechanic?.fullName ?? null,
+                      complaintNotes: detailWo.complaintNotes,
+                      items: detailWo.items.map((it) => ({
+                        sku: it.item.sku,
+                        name: it.item.name,
+                        itemType: it.item.itemType,
+                        binCode: it.bin?.code ?? null,
+                        batchNo: it.batchNo,
+                        qtyUsed: it.qtyUsed,
+                        unitPrice: it.unitPrice,
+                      })),
+                    })
+                  }
+                >
                   <Printer className="h-3.5 w-3.5" />
                   Cetak WO
                 </Button>

@@ -22,6 +22,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select } from '@/components/ui/select';
 import { useAuth } from '@/hooks/use-auth';
 import { apiClient, ApiError } from '@/lib/api-client';
+import { printDeliveryOrderDocument } from '@/lib/print-document';
 import { cn, formatDateTimeID, formatNumberID } from '@/lib/utils';
 
 interface CustomerOption {
@@ -564,7 +565,35 @@ export default function OutboundPage() {
               Tandai Delivered
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" onClick={() => window.print()} title="Cetak Surat Jalan">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              try {
+                const soDetail = await apiClient.get<SalesOrderRecord>(`/sales-orders/${row.original.soId}`);
+                printDeliveryOrderDocument({
+                  doNumber: row.original.doNumber,
+                  shippingDate: row.original.shippingDate,
+                  driverInfo: row.original.driverInfo,
+                  status: row.original.status,
+                  soNumber: row.original.salesOrder.soNumber,
+                  customerCode: row.original.salesOrder.customer.code,
+                  customerName: row.original.salesOrder.customer.name,
+                  notes: soDetail.notes,
+                  items: (soDetail.items ?? []).map((it) => ({
+                    sku: it.item.sku,
+                    name: it.item.name,
+                    qtyOrdered: it.qtyOrdered,
+                    qtyReserved: it.qtyReserved,
+                    qtyPicked: it.qtyPicked,
+                  })),
+                });
+              } catch {
+                toast.error('Gagal memuat rincian item untuk mencetak Surat Jalan.');
+              }
+            }}
+            title="Cetak Surat Jalan"
+          >
             <Printer className="h-3.5 w-3.5" />
           </Button>
         </div>

@@ -23,6 +23,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { apiClient, ApiError } from '@/lib/api-client';
+import { printGoodsReceiptDocument } from '@/lib/print-document';
 import { formatDateTimeID, formatNumberID } from '@/lib/utils';
 
 interface GrnItemRecord {
@@ -965,7 +966,30 @@ export default function ReceivingPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => window.print()}
+                onClick={() =>
+                  printGoodsReceiptDocument({
+                    grnNumber: inspectGrn.grnNumber,
+                    createdAt: inspectGrn.createdAt,
+                    inspectionStatus: inspectGrn.inspectionStatus,
+                    poNumber: inspectGrn.purchase.poNumber,
+                    poType: inspectGrn.purchase.poType,
+                    supplierCode: inspectGrn.purchase.supplier.code,
+                    supplierName: inspectGrn.purchase.supplier.name,
+                    warehouseCode: inspectGrn.warehouse.code,
+                    warehouseName: inspectGrn.warehouse.name,
+                    notes: inspectGrn.notes,
+                    items: inspectGrn.items.map((it) => ({
+                      sku: it.item.sku,
+                      name: it.item.name,
+                      binCode: it.targetBin.code,
+                      batchNo: it.batchNo,
+                      vinNo: it.vinNo,
+                      qtyTally: it.qtyTally,
+                      qtyAccepted: it.qtyAccepted,
+                      qtyRejected: it.qtyRejected,
+                    })),
+                  })
+                }
               >
                 <Printer className="h-3.5 w-3.5" />
                 Cetak GRN / Report

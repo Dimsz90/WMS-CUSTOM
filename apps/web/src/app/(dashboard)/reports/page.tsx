@@ -6,6 +6,7 @@ import { AlertTriangle, Download, Printer } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { apiClient } from '@/lib/api-client';
+import { printOperationalReportDocument } from '@/lib/print-document';
 import { cn, formatCurrencyIDR, formatDateTimeID, formatNumberID } from '@/lib/utils';
 
 interface OperationalReportsData {
@@ -97,7 +98,45 @@ export default function ReportsPage() {
             <Download className="h-3.5 w-3.5" />
             Export CSV
           </Button>
-          <Button size="sm" onClick={() => window.print()}>
+          <Button
+            size="sm"
+            disabled={!data}
+            onClick={() => {
+              if (!data) return;
+              printOperationalReportDocument({
+                lowStockItems: data.lowStockItems,
+                rejectedGrns: data.rejectedGrns.map((g) => ({
+                  grnNumber: g.grnNumber,
+                  inspectionStatus: g.inspectionStatus,
+                  notes: g.notes,
+                  poNumber: g.purchase.poNumber,
+                  supplierName: g.purchase.supplier.name,
+                  rejectedSummary: g.items
+                    .filter((it) => Number(it.qtyRejected) > 0)
+                    .map((it) => `${it.item.sku} (${formatNumberID(it.qtyRejected)}/${formatNumberID(it.qtyTally)})`)
+                    .join(', '),
+                })),
+                stocktakeVariances: data.stocktakeVariances.map((v) => ({
+                  stNumber: v.stocktake.stNumber,
+                  sku: v.item.sku,
+                  name: v.item.name,
+                  binCode: v.bin.code,
+                  systemQty: v.systemQty,
+                  physicalQty: v.physicalQty,
+                  varianceQty: v.varianceQty,
+                })),
+                discrepancyInvoices: data.discrepancyInvoices.map((inv) => ({
+                  invoiceNumber: inv.invoiceNumber,
+                  poNumber: inv.purchase.poNumber,
+                  grnNumber: inv.goodsReceipt.grnNumber,
+                  supplierName: inv.purchase.supplier.name,
+                  invoiceAmount: inv.invoiceAmount,
+                  paymentStatus: inv.paymentStatus,
+                  notes: inv.notes,
+                })),
+              });
+            }}
+          >
             <Printer className="h-3.5 w-3.5" />
             Cetak / Simpan PDF
           </Button>
