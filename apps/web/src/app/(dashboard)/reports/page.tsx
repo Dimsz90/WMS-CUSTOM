@@ -28,7 +28,7 @@ interface OperationalReportsData {
     inspectionStatus: string;
     notes: string | null;
     createdAt: string;
-    purchase: { poNumber: string; supplier: { name: string } };
+    purchase: { poNumber: string; status?: string; supplier: { name: string } };
     items: Array<{
       id: string;
       qtyTally: string | number;
@@ -54,13 +54,14 @@ interface OperationalReportsData {
     matchStatus: string;
     paymentStatus: string;
     notes: string | null;
-    purchase: { poNumber: string; supplier: { name: string } };
+    purchase: { poNumber: string; status?: string; supplier: { name: string } };
     goodsReceipt: { grnNumber: string };
   }>;
 }
 
 export default function ReportsPage() {
   const [tab, setTab] = React.useState<'low_stock' | 'grn_reject' | 'stocktake' | 'invoice'>('low_stock');
+  const [statusMode, setStatusMode] = React.useState<'open' | 'all'>('open');
 
   const reportQuery = useQuery({
     queryKey: ['operational-reports'],
@@ -68,6 +69,33 @@ export default function ReportsPage() {
   });
 
   const data = reportQuery.data;
+
+  const isGrnSolved = (g: OperationalReportsData['rejectedGrns'][number]) =>
+    g.purchase.status === 'COMPLETED';
+  const isStocktakeSolved = (sv: OperationalReportsData['stocktakeVariances'][number]) =>
+    sv.stocktake.status === 'APPROVED';
+  const isInvoiceSolved = (inv: OperationalReportsData['discrepancyInvoices'][number]) =>
+    inv.matchStatus === 'APPROVED_OVERRIDE' || inv.paymentStatus === 'PAID';
+
+  const filteredLowStock = data?.lowStockItems ?? [];
+  const filteredGrns = React.useMemo(
+    () => (data?.rejectedGrns ?? []).filter((g) => (statusMode === 'open' ? !isGrnSolved(g) : true)),
+    [data, statusMode],
+  );
+  const filteredStocktakes = React.useMemo(
+    () =>
+      (data?.stocktakeVariances ?? []).filter((sv) =>
+        statusMode === 'open' ? !isStocktakeSolved(sv) : true,
+      ),
+    [data, statusMode],
+  );
+  const filteredInvoices = React.useMemo(
+    () =>
+      (data?.discrepancyInvoices ?? []).filter((inv) =>
+        statusMode === 'open' ? !isInvoiceSolved(inv) : true,
+      ),
+    [data, statusMode],
+  );
 
   const exportLowStockCsv = () => {
     const rows = data?.lowStockItems ?? [];
@@ -104,10 +132,10 @@ export default function ReportsPage() {
             onClick={() => {
               if (!data) return;
               printOperationalReportDocument({
-                lowStockItems: data.lowStockItems,
-                rejectedGrns: data.rejectedGrns.map((g) => ({
+                lowStockItems: filteredLowStock,
+                rejectedGrns: filteredGrns.map((g) => ({
                   grnNumber: g.grnNumber,
-                  inspectionStatus: g.inspectionStatus,
+                  inspectionStatus: isGrnSolved(g) ? `${g.inspectionStatus} (SELESAI)` : `${g.inspectionStatus} (OPEN)`,
                   notes: g.notes,
                   poNumber: g.purchase.poNumber,
                   supplierName: g.purchase.supplier.name,
@@ -116,8 +144,8 @@ export default function ReportsPage() {
                     .map((it) => `${it.item.sku} (${formatNumberID(it.qtyRejected)}/${formatNumberID(it.qtyTally)})`)
                     .join(', '),
                 })),
-                stocktakeVariances: data.stocktakeVariances.map((v) => ({
-                  stNumber: v.stocktake.stNumber,
+                stocktakeVariances: filteredStocktakes.map((v) => ({
+                  stNumber: `${v.stocktake.stNumber} (${isStocktakeSolved(v) ? 'SELESAI' : 'OPEN'})`,
                   sku: v.item.sku,
                   name: v.item.name,
                   binCode: v.bin.code,
@@ -125,14 +153,14 @@ export default function ReportsPage() {
                   physicalQty: v.physicalQty,
                   varianceQty: v.varianceQty,
                 })),
-                discrepancyInvoices: data.discrepancyInvoices.map((inv) => ({
+                discrepancyInvoices: filteredInvoices.map((inv) => ({
                   invoiceNumber: inv.invoiceNumber,
                   poNumber: inv.purchase.poNumber,
                   grnNumber: inv.goodsReceipt.grnNumber,
                   supplierName: inv.purchase.supplier.name,
                   invoiceAmount: inv.invoiceAmount,
-                  paymentStatus: inv.paymentStatus,
-                  notes: inv.notes,
+                  paymentStatus: isInvoiceSolved(inv) ? 'SELESAI' : 'OPEN',
+                  notes: inv.notes || `${inv.matchStatus} / ${inv.paymentStatus}`,
                 })),
               });
             }}
@@ -143,25 +171,50 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1 rounded-md border border-zinc-300 bg-white p-1">
-        {[
-          { key: 'low_stock', label: `Stok Kritis (${data?.lowStockItems.length ?? 0})` },
-          { key: 'grn_reject', label: `Discrepancy GRN (${data?.rejectedGrns.length ?? 0})` },
-          { key: 'stocktake', label: `Selisih Stocktake (${data?.stocktakeVariances.length ?? 0})` },
-          { key: 'invoice', label: `Selisih Invoice (${data?.discrepancyInvoices.length ?? 0})` },
-        ].map((t) => (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-1.5">
+        <div className="flex flex-wrap gap-1">
+          {[
+            { key: 'low_stock', label: `Stok Kritis (${filteredLowStock.length})` },
+            { key: 'grn_reject', label: `Discrepancy GRN (${filteredGrns.length})` },
+            { key: 'stocktake', label: `Selisih Stocktake (${filteredStocktakes.length})` },
+            { key: 'invoice', label: `Selisih Invoice (${filteredInvoices.length})` },
+          ].map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setTab(t.key as typeof tab)}
+              className={cn(
+                'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                tab === t.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
           <button
-            key={t.key}
             type="button"
-            onClick={() => setTab(t.key as typeof tab)}
+            onClick={() => setStatusMode('open')}
             className={cn(
-              'rounded px-3 py-1.5 text-xs font-semibold cursor-pointer',
-              tab === t.key ? 'bg-blue-700 text-white' : 'text-zinc-700 hover:bg-zinc-100',
+              'rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer',
+              statusMode === 'open' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
             )}
           >
-            {t.label}
+            Belum Selesai (Open)
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setStatusMode('all')}
+            className={cn(
+              'rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer',
+              statusMode === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
+            )}
+          >
+            Semua Riwayat
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-md border border-zinc-300 bg-white">
@@ -211,35 +264,46 @@ export default function ReportsPage() {
               <tr>
                 <th className="px-3 py-2.5">GRN &amp; PO</th>
                 <th className="px-3 py-2.5">Item Ditolak</th>
+                <th className="px-3 py-2.5">Status Tindak Lanjut</th>
                 <th className="px-3 py-2.5">Alasan / Catatan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
-              {(data?.rejectedGrns ?? []).length === 0 ? (
+              {filteredGrns.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-8 text-center text-zinc-500">
-                    Tidak ada catatan reject GRN.
+                  <td colSpan={4} className="px-3 py-8 text-center text-zinc-500">
+                    {statusMode === 'open'
+                      ? 'Semua temuan reject GRN sudah terselesaikan.'
+                      : 'Tidak ada catatan reject GRN.'}
                   </td>
                 </tr>
               ) : (
-                (data?.rejectedGrns ?? []).map((g) => (
-                  <tr key={g.id}>
-                    <td className="px-3 py-2.5">
-                      <p className="font-mono font-bold text-zinc-950">{g.grnNumber}</p>
-                      <p className="font-mono text-[11px] text-zinc-600">
-                        {g.purchase.poNumber} · {formatDateTimeID(g.createdAt)}
-                      </p>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {g.items.map((it) => (
-                        <p key={it.id} className="font-mono text-red-700 font-semibold">
-                          {it.item.sku}: {formatNumberID(it.qtyRejected)} / {formatNumberID(it.qtyTally)} ditolak
+                filteredGrns.map((g) => {
+                  const solved = isGrnSolved(g);
+                  return (
+                    <tr key={g.id}>
+                      <td className="px-3 py-2.5">
+                        <p className="font-mono font-bold text-zinc-950">{g.grnNumber}</p>
+                        <p className="font-mono text-[11px] text-zinc-600">
+                          {g.purchase.poNumber} · {formatDateTimeID(g.createdAt)}
                         </p>
-                      ))}
-                    </td>
-                    <td className="px-3 py-2.5 text-zinc-700">{g.notes || '-'}</td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {g.items.map((it) => (
+                          <p key={it.id} className="font-mono text-red-700 font-semibold">
+                            {it.item.sku}: {formatNumberID(it.qtyRejected)} / {formatNumberID(it.qtyTally)} ditolak
+                          </p>
+                        ))}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Badge variant={solved ? 'success' : 'warning'}>
+                          {solved ? 'SELESAI (PO Completed)' : 'OPEN'}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2.5 text-zinc-700">{g.notes || '-'}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -252,29 +316,40 @@ export default function ReportsPage() {
                 <th className="px-3 py-2.5 text-right">Sistem</th>
                 <th className="px-3 py-2.5 text-right">Fisik</th>
                 <th className="px-3 py-2.5 text-right">Variance</th>
+                <th className="px-3 py-2.5">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
-              {(data?.stocktakeVariances ?? []).length === 0 ? (
+              {filteredStocktakes.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-8 text-center text-zinc-500">
-                    Tidak ada selisih stocktake.
+                  <td colSpan={6} className="px-3 py-8 text-center text-zinc-500">
+                    {statusMode === 'open'
+                      ? 'Semua selisih stocktake sudah disetujui & dikoreksi.'
+                      : 'Tidak ada selisih stocktake.'}
                   </td>
                 </tr>
               ) : (
-                (data?.stocktakeVariances ?? []).map((sv) => (
-                  <tr key={sv.id}>
-                    <td className="px-3 py-2.5 font-mono font-bold">{sv.stocktake.stNumber}</td>
-                    <td className="px-3 py-2.5">
-                      <span className="font-mono font-semibold">{sv.bin.code}</span> · {sv.item.sku}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(sv.systemQty)}</td>
-                    <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(sv.physicalQty ?? 0)}</td>
-                    <td className="px-3 py-2.5 text-right font-mono font-bold text-red-700">
-                      {formatNumberID(sv.varianceQty ?? 0)}
-                    </td>
-                  </tr>
-                ))
+                filteredStocktakes.map((sv) => {
+                  const solved = isStocktakeSolved(sv);
+                  return (
+                    <tr key={sv.id}>
+                      <td className="px-3 py-2.5 font-mono font-bold">{sv.stocktake.stNumber}</td>
+                      <td className="px-3 py-2.5">
+                        <span className="font-mono font-semibold">{sv.bin.code}</span> · {sv.item.sku}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(sv.systemQty)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(sv.physicalQty ?? 0)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono font-bold text-red-700">
+                        {formatNumberID(sv.varianceQty ?? 0)}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Badge variant={solved ? 'success' : 'warning'}>
+                          {solved ? 'SELESAI (Approved)' : `OPEN (${sv.stocktake.status})`}
+                        </Badge>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -290,30 +365,38 @@ export default function ReportsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
-              {(data?.discrepancyInvoices ?? []).length === 0 ? (
+              {filteredInvoices.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-3 py-8 text-center text-zinc-500">
-                    Tidak ada discrepancy invoice.
+                    {statusMode === 'open'
+                      ? 'Tidak ada discrepancy invoice yang belum terselesaikan.'
+                      : 'Tidak ada discrepancy invoice.'}
                   </td>
                 </tr>
               ) : (
-                (data?.discrepancyInvoices ?? []).map((inv) => (
-                  <tr key={inv.id}>
-                    <td className="px-3 py-2.5 font-mono font-bold">{inv.invoiceNumber}</td>
-                    <td className="px-3 py-2.5 font-mono">
-                      {inv.purchase.poNumber} / {inv.goodsReceipt.grnNumber}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-semibold">
-                      {formatCurrencyIDR(inv.invoiceAmount)}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Badge variant={inv.matchStatus === 'DISCREPANCY' ? 'destructive' : 'warning'}>
-                        {inv.matchStatus}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2.5 text-zinc-700">{inv.notes || '-'}</td>
-                  </tr>
-                ))
+                filteredInvoices.map((inv) => {
+                  const solved = isInvoiceSolved(inv);
+                  return (
+                    <tr key={inv.id}>
+                      <td className="px-3 py-2.5 font-mono font-bold">{inv.invoiceNumber}</td>
+                      <td className="px-3 py-2.5 font-mono">
+                        {inv.purchase.poNumber} / {inv.goodsReceipt.grnNumber}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold">
+                        {formatCurrencyIDR(inv.invoiceAmount)}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Badge variant={solved ? 'success' : 'destructive'}>
+                            {solved ? 'SELESAI' : 'OPEN'}
+                          </Badge>
+                          <Badge variant="secondary">{inv.matchStatus}</Badge>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-zinc-700">{inv.notes || '-'}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

@@ -167,7 +167,7 @@ export async function getOperationalReports(_req: Request, res: Response, next: 
       prisma.goodsReceipt.findMany({
         where: { inspectionStatus: { in: [InspectionStatus.PARTIAL_REJECT, InspectionStatus.REJECTED] } },
         include: {
-          purchase: { select: { poNumber: true, supplier: { select: { name: true } } } },
+          purchase: { select: { poNumber: true, status: true, supplier: { select: { name: true } } } },
           items: {
             where: { qtyRejected: { gt: 0 } },
             include: { item: { select: { sku: true, name: true } } },
