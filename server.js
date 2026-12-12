@@ -1,5 +1,10 @@
 'use strict';
 
+// Prevent Rust Tokio / libuv from spawning 64+ threads on CloudLinux/Hostinger shared hosting
+// (avoids Prisma "PANIC: timer has gone away" caused by NPROC thread limits)
+process.env.TOKIO_WORKER_THREADS = process.env.TOKIO_WORKER_THREADS || '1';
+process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '2';
+
 const fs = require('fs');
 const path = require('path');
 const dotenv = require('dotenv');
