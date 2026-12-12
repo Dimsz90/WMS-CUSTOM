@@ -44,26 +44,39 @@ app.use(
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   }),
 );
-app.use(
+app.use((req, res, next) => {
+  const reqHost = req.get('host');
   cors({
     origin(origin, callback) {
       if (!origin) {
         callback(null, true);
         return;
       }
-      if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
-        callback(null, true);
-        return;
+      // Always allow same-origin requests (e.g. unified Hostinger deployment)
+      if (reqHost) {
+        try {
+          if (new URL(origin).host === reqHost) {
+            callback(null, true);
+            return;
+          }
+        } catch {
+          // ignore malformed origin
+        }
       }
-      if (process.env.NODE_ENV !== 'production') {
+      if (
+        allowedOrigins.length === 0 ||
+        allowedOrigins.includes('*') ||
+        allowedOrigins.includes(origin) ||
+        process.env.NODE_ENV !== 'production'
+      ) {
         callback(null, true);
         return;
       }
       callback(new Error(`Origin ${origin} not allowed by CORS`));
     },
     credentials: true,
-  }),
-);
+  })(req, res, next);
+});
 app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/health', (_req, res) => {

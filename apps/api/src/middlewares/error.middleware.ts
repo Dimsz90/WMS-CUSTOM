@@ -85,6 +85,8 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     }
   }
 
+  console.error('[API 500]', err);
+
   const message =
     err instanceof Error && process.env.NODE_ENV !== 'production'
       ? err.message
