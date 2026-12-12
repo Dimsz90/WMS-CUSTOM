@@ -6,6 +6,9 @@ import { prisma, runWithAuditUser } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { sendSuccess } from '../utils/response';
 
+// Dummy bcrypt hash used to equalize timing when username does not exist
+const DUMMY_PASSWORD_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8u1S9fW2mM2r5g5c5m5e5v5g5k5i5u';
+
 export async function login(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { username, password } = req.body as LoginInput;
@@ -29,17 +32,15 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
       },
     });
 
-    if (!user) {
+    const passwordHashToCheck = user ? user.passwordHash : DUMMY_PASSWORD_HASH;
+    const isPasswordValid = await bcrypt.compare(password, passwordHashToCheck);
+
+    if (!user || !isPasswordValid) {
       throw new AppError(401, 'Username atau password salah.');
     }
 
     if (!user.isActive) {
       throw new AppError(401, 'Akun Anda sedang dinonaktifkan. Hubungi administrator.');
-    }
-
-    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-    if (!isPasswordValid) {
-      throw new AppError(401, 'Username atau password salah.');
     }
 
     await runWithAuditUser(user.id, () =>

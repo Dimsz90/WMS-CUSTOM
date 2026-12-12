@@ -76,10 +76,55 @@ export async function listDocuments(req: Request, res: Response, next: NextFunct
   }
 }
 
+function verifyMagicBytes(filePath: string, ext: string): boolean {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(12);
+    const bytesRead = fs.readSync(fd, buf, 0, 12, 0);
+    fs.closeSync(fd);
+    if (bytesRead < 4) return ext === '.csv';
+
+    if (ext === '.pdf') {
+      return buf.subarray(0, 4).toString('ascii') === '%PDF';
+    }
+    if (ext === '.jpg' || ext === '.jpeg') {
+      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    }
+    if (ext === '.png') {
+      return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    }
+    if (ext === '.webp') {
+      return (
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    }
+    if (ext === '.xlsx') {
+      return buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+    }
+    if (ext === '.xls') {
+      return buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0;
+    }
+    if (ext === '.csv') {
+      // Reject binary files disguised as CSV (check for NUL bytes)
+      return !buf.subarray(0, bytesRead).includes(0x00);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export async function uploadDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     if (!req.file) {
       throw new AppError(400, 'File wajib diunggah.');
+    }
+
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    if (!verifyMagicBytes(req.file.path, ext)) {
+      fs.unlink(req.file.path, () => {});
+      throw new AppError(400, 'Isi file tidak sesuai dengan format ekstensi yang diizinkan.');
     }
 
     const parsedRefType = DocumentReferenceTypeEnum.safeParse(req.body.referenceType);
@@ -144,6 +189,8 @@ export async function downloadDocument(req: Request, res: Response, next: NextFu
     }
 
     res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader(
       'Content-Disposition',
       `inline; filename="${encodeURIComponent(doc.originalName)}"`,

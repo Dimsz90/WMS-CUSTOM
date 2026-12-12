@@ -16,11 +16,11 @@ function getJwtSecret(): string {
 
 export function signAuthToken(payload: JwtPayloadData): string {
   const expiresIn = (process.env.JWT_EXPIRES_IN || '1d') as SignOptions['expiresIn'];
-  return jwt.sign(payload, getJwtSecret(), { expiresIn });
+  return jwt.sign(payload, getJwtSecret(), { algorithm: 'HS256', expiresIn });
 }
 
 export function verifyAuthToken(token: string): JwtPayloadData {
-  const decoded = jwt.verify(token, getJwtSecret());
+  const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
   if (typeof decoded === 'string' || !decoded.sub) {
     throw new Error('Invalid token payload');
   }

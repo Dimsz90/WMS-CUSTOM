@@ -5,6 +5,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { errorHandler } from './middlewares/error.middleware';
+import { apiRateLimiter, loginRateLimiter } from './middlewares/rate-limit.middleware';
 import approvalMatrixRoutes from './routes/approval-matrix.routes';
 import authRoutes from './routes/auth.routes';
 import customersRoutes from './routes/customers.routes';
@@ -31,6 +32,7 @@ import workOrdersRoutes from './routes/work-orders.routes';
 import { sendSuccess } from './utils/response';
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 const allowedOrigins = (process.env.CORS_ORIGIN || '')
@@ -42,6 +44,11 @@ app.use(
   helmet({
     contentSecurityPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hsts:
+      process.env.NODE_ENV === 'production'
+        ? { maxAge: 31536000, includeSubDomains: true }
+        : false,
   }),
 );
 app.use((req, res, next) => {
@@ -78,6 +85,14 @@ app.use((req, res, next) => {
   })(req, res, next);
 });
 app.use(express.json({ limit: '2mb' }));
+
+// Prevent sensitive API responses from being cached & enforce rate limiting
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+app.use('/api', apiRateLimiter);
+app.use('/api/auth/login', loginRateLimiter);
 
 app.get('/api/health', (_req, res) => {
   sendSuccess(res, {
