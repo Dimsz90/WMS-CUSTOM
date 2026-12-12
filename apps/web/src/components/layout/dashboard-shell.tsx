@@ -241,14 +241,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const sidebarContent = (
     <div className="flex h-full flex-col border-r border-slate-200/90 bg-white text-slate-800">
       {/* Brand Header */}
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-5">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-extrabold tracking-tight text-white shadow-sm shadow-blue-600/25">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200/80 px-5">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold tracking-wider text-white">
             MTI
           </div>
           <div className="leading-tight">
-            <p className="text-sm font-bold tracking-tight text-slate-900">WMS Enterprise</p>
-            <p className="text-[11px] font-medium text-slate-500">Gudang &amp; Bengkel</p>
+            <p className="text-[13px] font-semibold tracking-tight text-slate-900">WMS MTI</p>
+            <p className="text-[11px] text-slate-500">Gudang &amp; Bengkel</p>
           </div>
         </Link>
         <button
@@ -303,7 +303,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       <div className="shrink-0 border-t border-slate-100 p-3.5">
         <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-[11px] font-bold uppercase text-white shadow-xs">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold uppercase text-white">
               {userInitials}
             </div>
             <div className="min-w-0 flex-1">

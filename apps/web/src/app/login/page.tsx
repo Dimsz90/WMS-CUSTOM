@@ -41,83 +41,25 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-12">
-      {/* Left Dribbble SaaS Showcase Panel */}
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 p-10 text-slate-100 lg:col-span-5 lg:flex">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl" />
-
-        <div className="relative flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-500 text-xs font-extrabold tracking-tight text-white shadow-lg shadow-blue-500/30">
+    <div className="flex min-h-screen flex-col justify-between bg-[#f8fafc] px-4 py-10">
+      <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center">
+        {/* Clean Minimal Brand Header */}
+        <div className="mb-7 flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold tracking-wider text-white">
             MTI
           </div>
-          <div>
-            <p className="text-sm font-bold tracking-tight text-white">WMS Enterprise</p>
-            <p className="text-xs text-slate-300">Warehouse, Customs &amp; Workshop System</p>
+          <div className="leading-tight">
+            <p className="text-sm font-semibold tracking-tight text-slate-900">WMS MTI</p>
+            <p className="text-xs text-slate-500">Sistem Manajemen Gudang &amp; Bengkel</p>
           </div>
         </div>
 
-        <div className="relative space-y-6">
-          <div>
-            <span className="inline-flex items-center rounded-full bg-blue-500/15 px-3 py-1 text-[11px] font-semibold text-blue-300 ring-1 ring-inset ring-blue-400/25">
-              Sistem Operasional Terintegrasi
-            </span>
-            <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-white">
-              Kontrol Stok Real-Time, Bea Cukai Impor, &amp; Bengkel Terpadu
-            </h1>
-            <p className="mt-3 text-sm leading-relaxed text-slate-300">
-              Platform operasional untuk pelacakan SKU, Batch, dan Nomor Rangka (VIN) dengan
-              penguncian transaksi atomik dan jejak audit penuh.
-            </p>
-          </div>
-
-          <div className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06] text-xs backdrop-blur-sm">
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="font-medium text-slate-100">Purchasing &amp; Import Clearance</span>
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-[11px] text-blue-200">
-                PIB / SPPB
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="font-medium text-slate-100">Receiving QC &amp; Bin Putaway</span>
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-[11px] text-blue-200">
-                GRN / LPB
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="font-medium text-slate-100">Outbound &amp; Workshop Service</span>
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-[11px] text-blue-200">
-                SO / DO / WO
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="font-medium text-slate-100">Three-Way Invoice Matching</span>
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-[11px] text-blue-200">
-                PO · GRN · INV
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <p className="relative text-xs text-slate-400">
-          WMS MTI © 2026 — Akses dibatasi berdasarkan Role &amp; Matriks Persetujuan.
-        </p>
-      </div>
-
-      {/* Right Sign-in Panel */}
-      <div className="flex items-center justify-center bg-[#f6f8fb] p-6 lg:col-span-7">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 shadow-[0_10px_40px_-10px_rgba(15,23,42,0.08)]">
-          <div className="mb-6 flex items-center gap-3 lg:hidden">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-extrabold text-white shadow-sm">
-              MTI
-            </div>
-            <span className="text-sm font-bold text-slate-900">WMS MTI</span>
-          </div>
-
+        {/* Clean Corporate Sign-in Card */}
+        <div className="rounded-xl border border-slate-200/90 bg-white p-7 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
           <div className="mb-6">
-            <h2 className="text-xl font-bold tracking-tight text-slate-900">Masuk ke Workspace</h2>
-            <p className="mt-1.5 text-sm text-slate-500">
-              Gunakan akun operator Anda untuk mengakses modul gudang.
+            <h1 className="text-lg font-semibold tracking-tight text-slate-900">Masuk ke Akun</h1>
+            <p className="mt-1 text-xs text-slate-500">
+              Masukkan username atau email operator Anda untuk melanjutkan.
             </p>
           </div>
 
@@ -163,6 +105,10 @@ export default function LoginPage() {
             </Button>
           </form>
         </div>
+
+        <p className="mt-6 text-center text-[11px] text-slate-400">
+          WMS MTI © 2026 · Akses dibatasi sesuai peran &amp; wewenang.
+        </p>
       </div>
     </div>
   );
