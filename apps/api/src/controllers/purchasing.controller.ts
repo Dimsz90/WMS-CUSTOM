@@ -104,11 +104,36 @@ export async function getPurchaseById(req: Request, res: Response, next: NextFun
       where: { id },
       include: {
         ...PURCHASE_INCLUDE,
+        supplier: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            phone: true,
+            email: true,
+            address: true,
+            isImport: true,
+          },
+        },
         goodsReceipts: {
-          orderBy: { createdAt: 'desc' },
+          include: {
+            warehouse: { select: { id: true, code: true, name: true } },
+            inspector: { select: { id: true, fullName: true } },
+            approver: { select: { id: true, fullName: true } },
+            items: {
+              include: {
+                item: { select: { id: true, sku: true, name: true } },
+                targetBin: { select: { id: true, code: true } },
+              },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
         },
         supplierInvoices: {
-          orderBy: { createdAt: 'desc' },
+          include: {
+            goodsReceipt: { select: { id: true, grnNumber: true } },
+          },
+          orderBy: { createdAt: 'asc' },
         },
       },
     });
@@ -117,7 +142,161 @@ export async function getPurchaseById(req: Request, res: Response, next: NextFun
       throw new AppError(404, 'Purchase Order tidak ditemukan.');
     }
 
-    sendSuccess(res, purchase);
+    // Fetch audit logs for this PO and its import clearance to build an accurate chronological timeline
+    const auditLogs = await prisma.auditLog.findMany({
+      where: {
+        OR: [
+          { tableName: 'purchases', recordId: purchase.id },
+          ...(purchase.importClearance
+            ? [{ tableName: 'import_clearances', recordId: purchase.importClearance.id }]
+            : []),
+        ],
+      },
+      include: {
+        user: { select: { id: true, fullName: true, role: { select: { name: true } } } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    interface TimelineEvent {
+      id: string;
+      timestamp: string;
+      category: 'PO' | 'CLEARANCE' | 'GRN' | 'INVOICE';
+      title: string;
+      description: string;
+      actor: string | null;
+      status?: string;
+    }
+
+    const timeline: TimelineEvent[] = [];
+
+    // 1. PO created (use first CREATE audit log if present for actor, else purchase.createdAt)
+    const poCreateLog = auditLogs.find(
+      (l) => l.tableName === 'purchases' && l.action === 'CREATE',
+    );
+    timeline.push({
+      id: `po-create-${purchase.id}`,
+      timestamp: (poCreateLog?.createdAt ?? purchase.createdAt).toISOString(),
+      category: 'PO',
+      title: `Purchase Order ${purchase.poNumber} dibuat`,
+      description: `Tipe ${purchase.poType} untuk vendor ${purchase.supplier.name} (${purchase.items.length} baris item).`,
+      actor: poCreateLog?.user?.fullName ?? null,
+      status: 'DRAFT',
+    });
+
+    // 2. Subsequent PO updates / approvals from audit logs
+    for (const log of auditLogs) {
+      if (log.tableName === 'purchases' && log.action !== 'CREATE') {
+        const nextVals = (log.newValues ?? {}) as Record<string, unknown>;
+        const oldVals = (log.oldValues ?? {}) as Record<string, unknown>;
+        const newStatus = typeof nextVals.status === 'string' ? nextVals.status : undefined;
+        const oldStatus = typeof oldVals.status === 'string' ? oldVals.status : undefined;
+        if (newStatus && newStatus !== oldStatus) {
+          timeline.push({
+            id: `audit-${log.id}`,
+            timestamp: log.createdAt.toISOString(),
+            category: 'PO',
+            title:
+              newStatus === 'APPROVED'
+                ? 'Purchase Order disetujui (APPROVED)'
+                : `Status PO berubah menjadi ${newStatus}`,
+            description: oldStatus ? `Perubahan status: ${oldStatus} → ${newStatus}` : `Status diperbarui menjadi ${newStatus}`,
+            actor: log.user?.fullName ?? null,
+            status: newStatus,
+          });
+        }
+      }
+
+      if (log.tableName === 'import_clearances') {
+        const nextVals = (log.newValues ?? {}) as Record<string, unknown>;
+        const cs = typeof nextVals.clearanceStatus === 'string' ? nextVals.clearanceStatus : purchase.importClearance?.clearanceStatus;
+        timeline.push({
+          id: `audit-cl-${log.id}`,
+          timestamp: log.createdAt.toISOString(),
+          category: 'CLEARANCE',
+          title: log.action === 'CREATE' ? 'Dokumen Import Clearance dicatat' : 'Import Clearance diperbarui',
+          description: [
+            typeof nextVals.blNo === 'string' && nextVals.blNo ? `B/L: ${nextVals.blNo}` : '',
+            typeof nextVals.pibNo === 'string' && nextVals.pibNo ? `PIB: ${nextVals.pibNo}` : '',
+            typeof nextVals.sppbNo === 'string' && nextVals.sppbNo ? `SPPB: ${nextVals.sppbNo}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') || `Status kepabeanan: ${cs ?? '-'}`,
+          actor: log.user?.fullName ?? null,
+          status: cs,
+        });
+      }
+    }
+
+    // Fallback if import clearance exists without audit log (e.g. seeded)
+    if (
+      purchase.importClearance &&
+      !auditLogs.some((l) => l.tableName === 'import_clearances')
+    ) {
+      const cl = purchase.importClearance;
+      timeline.push({
+        id: `cl-${cl.id}`,
+        timestamp: cl.updatedAt.toISOString(),
+        category: 'CLEARANCE',
+        title: `Import Clearance (${cl.clearanceStatus})`,
+        description: [
+          cl.blNo ? `B/L: ${cl.blNo}` : '',
+          cl.pibNo ? `PIB: ${cl.pibNo}` : '',
+          cl.sppbNo ? `SPPB: ${cl.sppbNo}` : '',
+          cl.customsLane ? `Jalur: ${cl.customsLane}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'Dokumen impor tercatat.',
+        actor: null,
+        status: cl.clearanceStatus,
+      });
+    }
+
+    // 3. GRN receiving & QC inspection events
+    for (const grn of purchase.goodsReceipts) {
+      const totalTally = grn.items.reduce((s, it) => s + Number(it.qtyTally), 0);
+      const totalAcc = grn.items.reduce((s, it) => s + Number(it.qtyAccepted), 0);
+      const totalRej = grn.items.reduce((s, it) => s + Number(it.qtyRejected), 0);
+
+      timeline.push({
+        id: `grn-create-${grn.id}`,
+        timestamp: grn.createdAt.toISOString(),
+        category: 'GRN',
+        title: `Penerimaan ${grn.grnNumber} (${grn.warehouse.name})`,
+        description: `Tally ${totalTally} unit (${grn.items.length} baris).${grn.inspectionStatus === 'PENDING' ? ' Menunggu inspeksi QC.' : ''}`,
+        actor: grn.inspector?.fullName ?? null,
+        status: grn.inspectionStatus === 'PENDING' ? 'PENDING' : 'RECEIVED',
+      });
+
+      if (grn.inspectionStatus !== 'PENDING') {
+        timeline.push({
+          id: `grn-qc-${grn.id}`,
+          timestamp: grn.updatedAt.toISOString(),
+          category: 'GRN',
+          title: `Inspeksi QC ${grn.grnNumber} — ${grn.inspectionStatus}`,
+          description: `Diterima baik: ${totalAcc}, Ditolak/Karantina: ${totalRej}.${grn.notes ? ` Catatan: ${grn.notes}` : ''}`,
+          actor: grn.approver?.fullName ?? null,
+          status: grn.inspectionStatus,
+        });
+      }
+    }
+
+    // 4. Supplier Invoice 3-Way Match events
+    for (const inv of purchase.supplierInvoices) {
+      timeline.push({
+        id: `inv-${inv.id}`,
+        timestamp: inv.createdAt.toISOString(),
+        category: 'INVOICE',
+        title: `Invoice ${inv.invoiceNumber} — ${inv.matchStatus}`,
+        description: `Referensi ${inv.goodsReceipt.grnNumber} · Nominal Rp ${Number(inv.invoiceAmount).toLocaleString('id-ID')} · Pembayaran: ${inv.paymentStatus}.`,
+        actor: null,
+        status: inv.matchStatus,
+      });
+    }
+
+    timeline.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+
+    sendSuccess(res, { ...purchase, timeline });
   } catch (error) {
     next(error);
   }

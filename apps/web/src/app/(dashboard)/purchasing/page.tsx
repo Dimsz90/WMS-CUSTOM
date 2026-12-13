@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { CheckCircle2, Eye, FileText, Loader2, Plus, Ship, Trash2 } from 'lucide-react';
@@ -317,10 +318,12 @@ export default function PurchasingPage() {
       header: 'Aksi',
       cell: ({ row }) => (
         <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => setDetailPo(row.original)}>
-            <Eye className="h-3.5 w-3.5" />
-            Detail
-          </Button>
+          <Link href={`/purchasing/detail?id=${row.original.id}`}>
+            <Button variant="outline" size="sm">
+              <Eye className="h-3.5 w-3.5" />
+              Detail
+            </Button>
+          </Link>
           {canUpdate && row.original.poType !== 'LOCAL' ? (
             <Button variant="outline" size="sm" onClick={() => openClearanceModal(row.original)}>
               <Ship className="h-3.5 w-3.5" />
