@@ -123,18 +123,48 @@ export async function createGoodsReceipt(req: Request, res: Response, next: Next
       throw new AppError(409, 'Dokumen Import Clearance belum berstatus SPPB_RELEASED.');
     }
 
+    // Sum existing PENDING GRN tally per purchaseItemId to prevent double/over-tally GRNs
+    const pendingGrnItems = await prisma.grnItem.findMany({
+      where: {
+        grn: {
+          purchaseId: body.purchaseId,
+          inspectionStatus: InspectionStatus.PENDING,
+        },
+      },
+      select: { purchaseItemId: true, qtyTally: true },
+    });
+    const pendingTallyMap = new Map<string, number>();
+    for (const pgi of pendingGrnItems) {
+      pendingTallyMap.set(
+        pgi.purchaseItemId,
+        (pendingTallyMap.get(pgi.purchaseItemId) ?? 0) + Number(pgi.qtyTally),
+      );
+    }
+
+    // Aggregate requested tally per purchaseItemId inside this payload too
+    const requestedTallyMap = new Map<string, number>();
     const poItemMap = new Map(purchase.items.map((pi) => [pi.id, pi]));
     for (const item of body.items) {
       const poItem = poItemMap.get(item.purchaseItemId);
       if (!poItem) {
         throw new AppError(400, `Purchase Item ${item.purchaseItemId} tidak termasuk dalam PO ini.`);
       }
-      const remaining = Number(poItem.qtyOrdered) - Number(poItem.qtyReceived);
-      if (item.qtyTally > remaining) {
-        throw new AppError(
-          400,
-          `Qty tally (${item.qtyTally}) melebihi sisa pesanan (${remaining}) untuk item ${poItem.itemId}.`,
-        );
+      requestedTallyMap.set(
+        item.purchaseItemId,
+        (requestedTallyMap.get(item.purchaseItemId) ?? 0) + Number(item.qtyTally),
+      );
+    }
+
+    for (const [poItemId, totalRequested] of requestedTallyMap.entries()) {
+      const poItem = poItemMap.get(poItemId)!;
+      const pendingTally = pendingTallyMap.get(poItemId) ?? 0;
+      const remaining = Number(poItem.qtyOrdered) - Number(poItem.qtyReceived) - pendingTally;
+      if (totalRequested > remaining) {
+        const msg =
+          pendingTally > 0
+            ? `Tidak bisa membuat GRN ganda: sisa pesanan belum diterima/pending QC tinggal ${Math.max(0, remaining)} (sedang ada ${pendingTally} di GRN berstatus PENDING). Selesaikan atau hapus GRN PENDING terlebih dahulu.`
+            : `Qty tally (${totalRequested}) melebihi sisa pesanan (${Math.max(0, remaining)}).`;
+        throw new AppError(409, msg);
       }
     }
 
@@ -187,6 +217,7 @@ export async function inspectGoodsReceipt(req: Request, res: Response, next: Nex
     }
 
     const grnItemMap = new Map(grn.items.map((item) => [item.id, item]));
+    const poItemMap = new Map(grn.purchase.items.map((pi) => [pi.id, pi]));
     let totalAccepted = 0;
     let totalRejected = 0;
 
@@ -201,6 +232,16 @@ export async function inspectGoodsReceipt(req: Request, res: Response, next: Nex
           400,
           `Jumlah accepted + rejected (${decision.qtyAccepted + decision.qtyRejected}) harus sama dengan qty tally (${tally}).`,
         );
+      }
+      const poItem = poItemMap.get(grnItem.purchaseItemId);
+      if (poItem) {
+        const remainingAllowed = Number(poItem.qtyOrdered) - Number(poItem.qtyReceived);
+        if (decision.qtyAccepted > remainingAllowed) {
+          throw new AppError(
+            409,
+            `Qty diterima (${decision.qtyAccepted}) melebihi sisa pesanan PO (${Math.max(0, remainingAllowed)}). Hapus GRN duplikat yang masih PENDING.`,
+          );
+        }
       }
       totalAccepted += decision.qtyAccepted;
       totalRejected += decision.qtyRejected;
@@ -319,6 +360,25 @@ export async function inspectGoodsReceipt(req: Request, res: Response, next: Nex
     });
 
     sendSuccess(res, updated, { message: `Inspeksi GRN selesai dengan status ${finalStatus}.` });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deletePendingGoodsReceipt(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const grn = await prisma.goodsReceipt.findUnique({ where: { id } });
+
+    if (!grn) {
+      throw new AppError(404, 'Goods Receipt (GRN) tidak ditemukan.');
+    }
+    if (grn.inspectionStatus !== InspectionStatus.PENDING) {
+      throw new AppError(409, `GRN berstatus ${grn.inspectionStatus} tidak dapat dihapus karena stok sudah diposting.`);
+    }
+
+    await prisma.goodsReceipt.delete({ where: { id } });
+    sendSuccess(res, { id, grnNumber: grn.grnNumber }, { message: `Draft GRN ${grn.grnNumber} berhasil dihapus.` });
   } catch (error) {
     next(error);
   }

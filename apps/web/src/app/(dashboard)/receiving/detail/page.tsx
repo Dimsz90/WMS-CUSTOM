@@ -13,6 +13,7 @@ import {
   PackageCheck,
   Printer,
   QrCode,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { InspectionStatusValue } from '@wms/shared';
@@ -145,6 +146,16 @@ function ReceivingDetailContent() {
       setInspectGrn(null);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyetujui inspeksi GRN.'),
+  });
+
+  const deleteGrnMutation = useMutation({
+    mutationFn: (grnId: string) => apiClient.delete(`/goods-receipts/${grnId}`),
+    onSuccess: () => {
+      toast.success('Draft GRN duplikat berhasil dihapus.');
+      queryClient.invalidateQueries({ queryKey: ['goods-receipts'] });
+      queryClient.invalidateQueries({ queryKey: ['purchases'] });
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menghapus draft GRN.'),
   });
 
   if (!poId) {
@@ -377,6 +388,22 @@ function ReceivingDetailContent() {
                       <Button size="sm" onClick={() => openInspectModal(grn)}>
                         <ClipboardCheck className="h-3.5 w-3.5" />
                         Inspeksi &amp; Approve QC
+                      </Button>
+                    ) : null}
+                    {(canCreate || canUpdate) && grn.inspectionStatus === 'PENDING' ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                        disabled={deleteGrnMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Hapus draft GRN ${grn.grnNumber} yang masih PENDING?`)) {
+                            deleteGrnMutation.mutate(grn.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Hapus Draft
                       </Button>
                     ) : null}
                     <Button

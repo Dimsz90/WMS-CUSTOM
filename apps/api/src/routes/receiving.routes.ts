@@ -7,6 +7,7 @@ import {
 } from '@wms/shared';
 import {
   createGoodsReceipt,
+  deletePendingGoodsReceipt,
   getGoodsReceiptById,
   inspectGoodsReceipt,
   listGoodsReceipts,
@@ -29,6 +30,12 @@ router.post(
   validateRequest({ params: UuidParamSchema, body: InspectGrnSchema }),
   requireApprovalMatrix('GRN_INSPECTION'),
   inspectGoodsReceipt,
+);
+router.delete(
+  '/:id',
+  requirePermission('receiving:create'),
+  validateRequest({ params: UuidParamSchema }),
+  deletePendingGoodsReceipt,
 );
 
 export default router;
