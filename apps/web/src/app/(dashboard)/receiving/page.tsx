@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ClipboardCheck, Eye, Loader2, Plus, Printer, QrCode } from 'lucide-react';
@@ -411,10 +412,12 @@ export default function ReceivingPage() {
         const hasRemaining = poItems.some((pi) => Number(pi.qtyOrdered) > Number(pi.qtyReceived));
         return (
           <div className="flex items-center gap-1.5">
-            <Button variant="outline" size="sm" onClick={() => setDetailPoId(row.original.purchase.id)}>
-              <Eye className="h-3.5 w-3.5" />
-              Detail &amp; Log
-            </Button>
+            <Link href={`/receiving/detail?poId=${row.original.purchase.id}`}>
+              <Button variant="outline" size="sm">
+                <Eye className="h-3.5 w-3.5" />
+                Detail &amp; Log
+              </Button>
+            </Link>
             {canCreate && hasRemaining ? (
               <Button
                 size="sm"
