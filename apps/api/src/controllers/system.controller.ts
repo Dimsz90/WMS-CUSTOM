@@ -123,7 +123,7 @@ export async function getNotifications(req: Request, res: Response, next: NextFu
 
       const lowStock = stockableItems.filter((item) => {
         const totalOnHand = item.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
-        return totalOnHand < Number(item.minStock);
+        return totalOnHand <= Number(item.minStock);
       });
 
       if (lowStock.length > 0) {
@@ -131,7 +131,7 @@ export async function getNotifications(req: Request, res: Response, next: NextFu
           id: 'low-stock',
           type: 'LOW_STOCK',
           severity: 'warning',
-          title: `${lowStock.length} Item Di Bawah Stok Minimum`,
+          title: `${lowStock.length} Item Mencapai / Di Bawah Stok Minimum`,
           description: lowStock
             .slice(0, 3)
             .map((i) => i.sku)
@@ -251,7 +251,7 @@ export async function getOperationalReports(req: Request, res: Response, next: N
           deficit: Math.max(0, minStock - totalOnHand),
         };
       })
-      .filter((row) => row.totalOnHand < row.minStock);
+      .filter((row) => row.minStock > 0 && row.totalOnHand <= row.minStock);
 
     type VelocityClass = 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING' | 'NO_STOCK';
 
@@ -262,13 +262,21 @@ export async function getOperationalReports(req: Request, res: Response, next: N
       NO_STOCK: 'Belum Ada Stok',
     };
 
+    const periodWeeks = periodDays / 7;
+
     const stockVelocity = itemsWithStock
       .map((item) => {
         const totalOnHand = item.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
+        const totalReserved = item.stockBalances.reduce((s, b) => s + Number(b.qtyReserved), 0);
+        const available = Math.max(0, totalOnHand - totalReserved);
+        const minStock = Number(item.minStock);
         const stats = outStatsMap.get(item.id) ?? { totalOutQty: 0, outTxCount: 0 };
         const lastOutDate = lastOutMap.get(item.id) ?? null;
         const turnoverRatio =
           totalOnHand > 0 ? Number((stats.totalOutQty / totalOnHand).toFixed(2)) : stats.totalOutQty > 0 ? stats.totalOutQty : 0;
+        const avgWeeklyOut = stats.totalOutQty > 0 ? Number((stats.totalOutQty / periodWeeks).toFixed(2)) : 0;
+        const estimatedWeeksLeft =
+          avgWeeklyOut > 0 ? Number((available / avgWeeklyOut).toFixed(1)) : null;
 
         let actualClassification: VelocityClass = 'NO_STOCK';
         let recommendation = 'Belum ada stok maupun pergerakan keluar.';
@@ -299,6 +307,23 @@ export async function getOperationalReports(req: Request, res: Response, next: N
           recommendation = `Diatur manual sebagai ${VELOCITY_LABEL[classification]} (belum ada stok/riwayat keluar).`;
         }
 
+        const isLowStock = minStock > 0 && totalOnHand <= minStock;
+        const isDepletingSoon = estimatedWeeksLeft !== null && estimatedWeeksLeft <= 4;
+
+        let stockAlertMessage: string | null = null;
+        if (isLowStock || isDepletingSoon) {
+          if (available <= 0) {
+            stockAlertMessage = `Stok tersedia habis (0 ${item.uom.code}, batas min. ${minStock}) — segera lakukan pembelian (PO).`;
+          } else if (estimatedWeeksLeft !== null) {
+            const weeksText = estimatedWeeksLeft < 1 ? '< 1 minggu' : `±${estimatedWeeksLeft} minggu`;
+            stockAlertMessage = isLowStock
+              ? `Stok sisa ${available} ${item.uom.code} (batas min. ${minStock}) — diperkirakan habis dalam ${weeksText} (~${avgWeeklyOut} ${item.uom.code}/minggu).`
+              : `Pemakaian tinggi (~${avgWeeklyOut} ${item.uom.code}/minggu) — stok ${available} ${item.uom.code} diperkirakan habis dalam ${weeksText}.`;
+          } else {
+            stockAlertMessage = `Stok sisa ${available} ${item.uom.code} sudah mencapai/di bawah batas min. ${minStock} ${item.uom.code}.`;
+          }
+        }
+
         return {
           id: item.id,
           sku: item.sku,
@@ -310,9 +335,17 @@ export async function getOperationalReports(req: Request, res: Response, next: N
           classificationSource: isManual ? ('MANUAL' as const) : ('AUTO' as const),
           actualClassification,
           isMismatch,
+          minStock,
           totalOnHand,
+          totalReserved,
+          available,
           totalOutQty: stats.totalOutQty,
           outTxCount: stats.outTxCount,
+          avgWeeklyOut,
+          estimatedWeeksLeft,
+          isLowStock,
+          isDepletingSoon,
+          stockAlertMessage,
           turnoverRatio,
           lastOutDate: lastOutDate ? lastOutDate.toISOString() : null,
           classification,
@@ -324,10 +357,28 @@ export async function getOperationalReports(req: Request, res: Response, next: N
     const velocitySummary = {
       periodDays,
       fastMoving: stockVelocity.filter((v) => v.classification === 'FAST_MOVING').length,
+      fastMovingQty: stockVelocity
+        .filter((v) => v.classification === 'FAST_MOVING')
+        .reduce((s, v) => s + v.totalOnHand, 0),
       slowMoving: stockVelocity.filter((v) => v.classification === 'SLOW_MOVING').length,
+      slowMovingQty: stockVelocity
+        .filter((v) => v.classification === 'SLOW_MOVING')
+        .reduce((s, v) => s + v.totalOnHand, 0),
       nonMoving: stockVelocity.filter((v) => v.classification === 'NON_MOVING').length,
+      nonMovingQty: stockVelocity
+        .filter((v) => v.classification === 'NON_MOVING')
+        .reduce((s, v) => s + v.totalOnHand, 0),
       noStock: stockVelocity.filter((v) => v.classification === 'NO_STOCK').length,
     };
+
+    const stockDepletionAlerts = stockVelocity
+      .filter((v) => v.isLowStock || v.isDepletingSoon)
+      .sort((a, b) => {
+        const wa = a.estimatedWeeksLeft ?? 9999;
+        const wb = b.estimatedWeeksLeft ?? 9999;
+        if (wa !== wb) return wa - wb;
+        return a.available - b.available;
+      });
 
     sendSuccess(res, {
       lowStockItems,
@@ -336,6 +387,7 @@ export async function getOperationalReports(req: Request, res: Response, next: N
       discrepancyInvoices,
       stockVelocity,
       velocitySummary,
+      stockDepletionAlerts,
     });
   } catch (error) {
     next(error);

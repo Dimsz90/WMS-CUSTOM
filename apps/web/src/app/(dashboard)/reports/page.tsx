@@ -23,6 +23,13 @@ interface StockVelocityItem {
   classificationSource?: 'AUTO' | 'MANUAL';
   actualClassification?: VelocityClass;
   isMismatch?: boolean;
+  minStock?: number;
+  available?: number;
+  avgWeeklyOut?: number;
+  estimatedWeeksLeft?: number | null;
+  isLowStock?: boolean;
+  isDepletingSoon?: boolean;
+  stockAlertMessage?: string | null;
   totalOnHand: number;
   totalOutQty: number;
   outTxCount: number;
@@ -461,6 +468,7 @@ export default function ReportsPage() {
                 <th className="px-3 py-2.5">Klasifikasi</th>
                 <th className="px-3 py-2.5 text-right">On Hand</th>
                 <th className="px-3 py-2.5 text-right">Keluar ({periodDays} Hr)</th>
+                <th className="px-3 py-2.5 text-right">Est. Habis</th>
                 <th className="px-3 py-2.5 text-right">Frekuensi</th>
                 <th className="px-3 py-2.5">Terakhir Keluar</th>
                 <th className="px-3 py-2.5">Rekomendasi Operasional</th>
@@ -469,7 +477,7 @@ export default function ReportsPage() {
             <tbody className="divide-y divide-zinc-200">
               {filteredVelocity.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-3 py-8 text-center text-zinc-500">
+                  <td colSpan={8} className="px-3 py-8 text-center text-zinc-500">
                     Tidak ada item pada kategori klasifikasi ini.
                   </td>
                 </tr>
@@ -507,13 +515,37 @@ export default function ReportsPage() {
                       <td className="px-3 py-2.5 text-right font-mono font-bold text-zinc-950 whitespace-nowrap">
                         {formatNumberID(row.totalOutQty)} {row.uomCode}
                       </td>
+                      <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                        {row.estimatedWeeksLeft !== null && row.estimatedWeeksLeft !== undefined ? (
+                          <span
+                            className={cn(
+                              'font-semibold',
+                              row.estimatedWeeksLeft <= 2
+                                ? 'text-red-700'
+                                : row.estimatedWeeksLeft <= 4
+                                  ? 'text-amber-700'
+                                  : 'text-zinc-700',
+                            )}
+                          >
+                            {row.estimatedWeeksLeft < 1 ? '< 1 mgg' : `±${row.estimatedWeeksLeft} mgg`}
+                          </span>
+                        ) : (
+                          <span className="text-zinc-400">-</span>
+                        )}
+                      </td>
                       <td className="px-3 py-2.5 text-right font-mono text-zinc-700 whitespace-nowrap">
                         {formatNumberID(row.outTxCount)}x
                       </td>
                       <td className="px-3 py-2.5 font-mono text-[11px] text-zinc-600 whitespace-nowrap">
                         {row.lastOutDate ? formatDateTimeID(row.lastOutDate) : 'Belum pernah'}
                       </td>
-                      <td className="px-3 py-2.5 text-[11px] text-zinc-700">{row.recommendation}</td>
+                      <td className="px-3 py-2.5 text-[11px] text-zinc-700">
+                        {row.stockAlertMessage ? (
+                          <p className="font-semibold text-amber-800">{row.stockAlertMessage}</p>
+                        ) : (
+                          row.recommendation
+                        )}
+                      </td>
                     </tr>
                   );
                 })

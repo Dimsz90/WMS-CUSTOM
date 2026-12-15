@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Boxes,
   ClipboardList,
+  Clock,
   Package,
   PackageCheck,
   ReceiptText,
@@ -31,6 +33,34 @@ interface LedgerRow {
   createdAt: string;
   item: { sku: string; name: string };
   bin: { code: string; warehouse: { code: string } };
+}
+
+interface DashboardVelocityAlert {
+  id: string;
+  sku: string;
+  name: string;
+  uomCode: string;
+  minStock: number;
+  totalOnHand: number;
+  available: number;
+  avgWeeklyOut: number;
+  estimatedWeeksLeft: number | null;
+  classification: 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING' | 'NO_STOCK';
+  stockAlertMessage: string | null;
+}
+
+interface DashboardOperationalSummary {
+  velocitySummary?: {
+    periodDays: number;
+    fastMoving: number;
+    fastMovingQty: number;
+    slowMoving: number;
+    slowMovingQty: number;
+    nonMoving: number;
+    nonMovingQty: number;
+    noStock: number;
+  };
+  stockDepletionAlerts?: DashboardVelocityAlert[];
 }
 
 export default function DashboardHomePage() {
@@ -67,6 +97,12 @@ export default function DashboardHomePage() {
   const ledgerQuery = useQuery({
     queryKey: ['dashboard-recent-ledger'],
     queryFn: () => apiClient.getPaginated<LedgerRow>('/inventory/ledger', { page: 1, limit: 8 }),
+    enabled: canInventory,
+  });
+
+  const fsnQuery = useQuery({
+    queryKey: ['dashboard-fsn-summary'],
+    queryFn: () => apiClient.get<DashboardOperationalSummary>('/reports/operational', { days: 90 }),
     enabled: canInventory,
   });
 
@@ -328,6 +364,171 @@ export default function DashboardHomePage() {
           </div>
         )}
       </div>
+
+      {/* FSN Stock Summary & Stockout Depletion Alerts */}
+      {canInventory ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Ringkasan Stok FSN (90 Hari Terakhir)</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Sisa stok barang berdasarkan kecepatan perputaran Fast Moving, Slow Moving, dan Non-Moving.
+                </p>
+              </div>
+              <Link
+                href="/reports"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200"
+              >
+                Buka Analitik FSN
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wide text-emerald-800">Fast Moving</span>
+                  <Badge variant="success">Cepat</Badge>
+                </div>
+                <p className="mt-2 font-mono text-2xl font-bold text-slate-900">
+                  {fsnQuery.isLoading ? '...' : formatNumberID(fsnQuery.data?.velocitySummary?.fastMovingQty ?? 0)}
+                  <span className="ml-1.5 text-xs font-sans font-medium text-slate-500">unit tersisa</span>
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {fsnQuery.isLoading ? '...' : formatNumberID(fsnQuery.data?.velocitySummary?.fastMoving ?? 0)} SKU aktif · Prioritas rak depan
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wide text-amber-800">Slow Moving</span>
+                  <Badge variant="warning">Lambat</Badge>
+                </div>
+                <p className="mt-2 font-mono text-2xl font-bold text-slate-900">
+                  {fsnQuery.isLoading ? '...' : formatNumberID(fsnQuery.data?.velocitySummary?.slowMovingQty ?? 0)}
+                  <span className="ml-1.5 text-xs font-sans font-medium text-slate-500">unit tersisa</span>
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {fsnQuery.isLoading ? '...' : formatNumberID(fsnQuery.data?.velocitySummary?.slowMoving ?? 0)} SKU aktif · Hindari overstock
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wide text-rose-800">Non-Moving / Dead Stock</span>
+                  <Badge variant="destructive">Mengendap</Badge>
+                </div>
+                <p className="mt-2 font-mono text-2xl font-bold text-slate-900">
+                  {fsnQuery.isLoading ? '...' : formatNumberID(fsnQuery.data?.velocitySummary?.nonMovingQty ?? 0)}
+                  <span className="ml-1.5 text-xs font-sans font-medium text-slate-500">unit tersisa</span>
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {fsnQuery.isLoading ? '...' : formatNumberID(fsnQuery.data?.velocitySummary?.nonMoving ?? 0)} SKU · 0 transaksi keluar 90 hr
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Stock Depletion & Min-Stock Warning Panel */}
+          <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 bg-amber-50/60 px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <AlertTriangle className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Peringatan Stok Minimum &amp; Estimasi Habis ({(fsnQuery.data?.stockDepletionAlerts ?? []).length})
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    Item yang mencapai batas stok minimum atau diperkirakan habis dalam &le; 4 minggu berdasarkan laju pemakaian.
+                  </p>
+                </div>
+              </div>
+              {canPurchasing && hasPermission('purchasing:create') ? (
+                <Link href="/purchasing">
+                  <Button size="sm" variant="outline">
+                    <ShoppingCart className="h-3.5 w-3.5" />
+                    Buat PO Restock
+                  </Button>
+                </Link>
+              ) : null}
+            </div>
+
+            {(fsnQuery.data?.stockDepletionAlerts ?? []).length === 0 ? (
+              <div className="px-5 py-6 text-center text-xs text-slate-500">
+                Seluruh stok berada di atas batas minimum dan aman untuk &gt; 4 minggu ke depan.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {(fsnQuery.data?.stockDepletionAlerts ?? []).slice(0, 8).map((alert) => {
+                  const isCritical = alert.available <= 0 || (alert.estimatedWeeksLeft !== null && alert.estimatedWeeksLeft <= 2);
+                  const weeksLabel =
+                    alert.available <= 0
+                      ? 'STOK HABIS'
+                      : alert.estimatedWeeksLeft === null
+                        ? '≤ Min. Stok'
+                        : alert.estimatedWeeksLeft < 1
+                          ? 'Habis < 1 minggu'
+                          : `Habis ±${alert.estimatedWeeksLeft} minggu`;
+                  return (
+                    <div
+                      key={alert.id}
+                      className="flex flex-col gap-2 px-5 py-3.5 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/master/items/detail?id=${alert.id}`}
+                            className="font-mono text-xs font-bold text-slate-900 hover:text-blue-700 hover:underline"
+                          >
+                            {alert.sku}
+                          </Link>
+                          <span className="truncate text-xs font-semibold text-slate-700">{alert.name}</span>
+                          <Badge
+                            variant={
+                              alert.classification === 'FAST_MOVING'
+                                ? 'success'
+                                : alert.classification === 'SLOW_MOVING'
+                                  ? 'warning'
+                                  : 'secondary'
+                            }
+                          >
+                            {alert.classification === 'FAST_MOVING'
+                              ? 'Fast Moving'
+                              : alert.classification === 'SLOW_MOVING'
+                                ? 'Slow Moving'
+                                : alert.classification === 'NON_MOVING'
+                                  ? 'Non-Moving'
+                                  : 'No Stock'}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-slate-600">{alert.stockAlertMessage}</p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-3">
+                        <div className="text-right">
+                          <p className="font-mono text-xs font-bold text-slate-900">
+                            Sisa {formatNumberID(alert.available)} {alert.uomCode}
+                          </p>
+                          <p className="font-mono text-[11px] text-slate-500">
+                            Min. {formatNumberID(alert.minStock)} {alert.uomCode}
+                          </p>
+                        </div>
+                        <Badge variant={isCritical ? 'destructive' : 'warning'} className="whitespace-nowrap">
+                          <Clock className="mr-1 h-3 w-3" />
+                          {weeksLabel}
+                        </Badge>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       {/* Main Operational Split Workspace */}
       <div className="grid gap-5 lg:grid-cols-12">
