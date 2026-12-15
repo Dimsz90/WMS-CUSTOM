@@ -41,21 +41,21 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-[#f8fafc] px-4 py-10">
+    <div className="flex min-h-screen flex-col justify-between bg-[#f8f9fa] px-4 py-10">
       <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center">
         {/* Clean Minimal Brand Header */}
         <div className="mb-7 flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold tracking-wider text-white">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-red-600 text-[11px] font-extrabold tracking-wider text-white shadow-sm shadow-orange-500/25">
             MTI
           </div>
           <div className="leading-tight">
-            <p className="text-sm font-semibold tracking-tight text-slate-900">WMS MTI</p>
+            <p className="text-[15px] font-extrabold tracking-tight text-slate-900">WMS MTI</p>
             <p className="text-xs text-slate-500">Sistem Manajemen Gudang &amp; Bengkel</p>
           </div>
         </div>
 
         {/* Clean Corporate Sign-in Card */}
-        <div className="rounded-xl border border-slate-200/90 bg-white p-7 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+        <div className="rounded-2xl border border-slate-100 bg-white p-7 shadow-[0_4px_20px_rgba(15,23,42,0.05)]">
           <div className="mb-6">
             <h1 className="text-lg font-semibold tracking-tight text-slate-900">Masuk ke Akun</h1>
             <p className="mt-1 text-xs text-slate-500">

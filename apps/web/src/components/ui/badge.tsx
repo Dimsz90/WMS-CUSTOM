@@ -6,12 +6,12 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const badgeVariants: Record<NonNullable<BadgeProps['variant']>, string> = {
-  default: 'bg-slate-900 text-white',
-  secondary: 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200',
-  success: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
-  warning: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25',
-  destructive: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20',
-  outline: 'bg-white text-slate-700 ring-1 ring-inset ring-slate-300',
+  default: 'bg-gradient-to-r from-orange-500 to-orange-600 text-white',
+  secondary: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
+  success: 'bg-emerald-500/12 text-emerald-700 ring-1 ring-inset ring-emerald-500/25',
+  warning: 'bg-amber-400/18 text-amber-800 ring-1 ring-inset ring-amber-500/30',
+  destructive: 'bg-rose-500/12 text-rose-700 ring-1 ring-inset ring-rose-500/25',
+  outline: 'bg-white text-slate-700 ring-1 ring-inset ring-slate-200',
 };
 
 export function Badge({ className, variant = 'default', ...props }: BadgeProps) {

@@ -394,7 +394,7 @@ export default function MasterItemsPage() {
         <div>
           <Link
             href={`/master/items/detail?id=${row.original.id}`}
-            className="font-mono text-xs font-bold text-slate-900 hover:text-blue-700 hover:underline"
+            className="font-mono text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
           >
             {row.original.sku}
           </Link>

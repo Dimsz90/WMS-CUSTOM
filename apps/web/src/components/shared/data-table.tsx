@@ -15,6 +15,8 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Inbox,
   Loader2,
   RefreshCw,
@@ -116,33 +118,68 @@ export function DataTable<TData>({
   const totalPages = meta?.totalPages ?? 1;
   const totalItems = meta?.total ?? data.length;
 
+  const pageNumbers = React.useMemo(() => {
+    const maxButtons = 5;
+    if (totalPages <= maxButtons) {
+      return Array.from({ length: Math.max(1, totalPages) }, (_, i) => i + 1);
+    }
+    let start = Math.max(1, currentPage - 2);
+    const end = Math.min(totalPages, start + maxButtons - 1);
+    if (end - start < maxButtons - 1) {
+      start = Math.max(1, end - maxButtons + 1);
+    }
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  }, [currentPage, totalPages]);
+
   return (
     <div className="space-y-4">
-      {(onSearchChange || filters || actions) && (
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-1 flex-wrap items-center gap-2.5">
+      {/* Warm Peach Filter Panel (matches Mologiz Pembelian / Penjualan reference) */}
+      {filters ? (
+        <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-orange-100/90 bg-[#FFF7ED]/75 p-3.5 shadow-[0_1px_6px_rgba(234,88,12,0.03)]">
+          {filters}
+        </div>
+      ) : null}
+
+      {/* Search + Actions Toolbar */}
+      {(onSearchChange || actions) && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
             {onSearchChange ? (
-              <div className="relative w-full sm:w-72">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <Input
-                  value={localSearch}
-                  onChange={(e) => setLocalSearch(e.target.value)}
-                  placeholder={searchPlaceholder}
-                  className="pl-9"
-                  aria-label={searchPlaceholder}
-                />
+              <div className="flex w-full items-center gap-2 sm:w-auto">
+                <div className="relative flex-1 sm:w-72">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    value={localSearch}
+                    onChange={(e) => setLocalSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        onSearchChange(localSearch);
+                      }
+                    }}
+                    placeholder={searchPlaceholder}
+                    className="rounded-full border-slate-200/80 bg-slate-100/80 pl-10 focus-visible:bg-white"
+                    aria-label={searchPlaceholder}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => onSearchChange(localSearch)}
+                  className="h-9 shrink-0 rounded-full px-4"
+                >
+                  Cari
+                </Button>
               </div>
             ) : null}
-            {filters}
           </div>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
         <div className="relative">
           {isFetching && !isLoading ? (
-            <div className="absolute right-3 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-white shadow-sm">
+            <div className="absolute right-3 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-orange-600/95 px-2.5 py-1 text-xs font-medium text-white shadow-sm">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Memperbarui...
             </div>
@@ -165,9 +202,9 @@ export function DataTable<TData>({
                           >
                             {flexRender(header.column.columnDef.header, header.getContext())}
                             {sorted === 'asc' ? (
-                              <ArrowUp className="h-3.5 w-3.5 text-slate-900" />
+                              <ArrowUp className="h-3.5 w-3.5 text-orange-600" />
                             ) : sorted === 'desc' ? (
-                              <ArrowDown className="h-3.5 w-3.5 text-slate-900" />
+                              <ArrowDown className="h-3.5 w-3.5 text-orange-600" />
                             ) : (
                               <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
                             )}
@@ -242,41 +279,71 @@ export function DataTable<TData>({
           </Table>
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-slate-100 bg-slate-50/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-slate-600">
+        <div className="flex flex-col gap-3 border-t border-slate-100 bg-white px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-500">
             Menampilkan <span className="font-semibold text-slate-900">{data.length}</span> dari{' '}
             <span className="font-semibold text-slate-900">{totalItems}</span> data
-            {totalPages > 0 ? (
-              <>
-                {' '}
-                (Halaman <span className="font-semibold text-slate-900">{currentPage}</span> dari{' '}
-                <span className="font-semibold text-slate-900">{totalPages}</span>)
-              </>
-            ) : null}
           </p>
 
           {onPageChange ? (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onPageChange(1)}
+                disabled={currentPage <= 1 || isLoading}
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-orange-50 hover:text-orange-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                aria-label="Halaman pertama"
+              >
+                <ChevronsLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => onPageChange(Math.max(1, currentPage - 1))}
                 disabled={currentPage <= 1 || isLoading}
-                className={cn('min-h-[36px]')}
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-orange-50 hover:text-orange-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                aria-label="Sebelumnya"
               >
-                <ChevronLeft className="h-4 w-4" />
-                Sebelumnya
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+
+              {pageNumbers.map((num) => {
+                const isActive = num === currentPage;
+                return (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => onPageChange(num)}
+                    disabled={isLoading}
+                    className={cn(
+                      'flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-semibold transition-all cursor-pointer',
+                      isActive
+                        ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/30'
+                        : 'text-slate-600 hover:bg-orange-50 hover:text-orange-600',
+                    )}
+                  >
+                    {num}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
                 onClick={() => onPageChange(Math.min(totalPages || 1, currentPage + 1))}
                 disabled={currentPage >= totalPages || totalPages === 0 || isLoading}
-                className={cn('min-h-[36px]')}
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-orange-50 hover:text-orange-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                aria-label="Berikutnya"
               >
-                Berikutnya
-                <ChevronRight className="h-4 w-4" />
-              </Button>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onPageChange(Math.max(1, totalPages))}
+                disabled={currentPage >= totalPages || totalPages === 0 || isLoading}
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-orange-50 hover:text-orange-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                aria-label="Halaman terakhir"
+              >
+                <ChevronsRight className="h-3.5 w-3.5" />
+              </button>
             </div>
           ) : null}
         </div>

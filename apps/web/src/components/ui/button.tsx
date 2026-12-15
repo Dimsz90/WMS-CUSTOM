@@ -8,19 +8,20 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantClasses: Record<NonNullable<ButtonProps['variant']>, string> = {
   default:
-    'bg-slate-900 text-white hover:bg-slate-800 active:bg-slate-950 border border-slate-900 shadow-xs',
-  secondary: 'bg-slate-100 text-slate-900 hover:bg-slate-200/80 border border-slate-200',
+    'bg-gradient-to-r from-orange-500 to-orange-600 text-white hover:from-orange-600 hover:to-orange-700 active:from-orange-700 active:to-orange-800 border border-orange-500/30 shadow-xs shadow-orange-500/20',
+  secondary:
+    'bg-orange-50 text-orange-700 hover:bg-orange-100/80 border border-orange-200/70',
   outline:
-    'border border-slate-200/90 bg-white text-slate-800 hover:bg-slate-50 hover:border-slate-300 shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
-  ghost: 'text-slate-700 hover:bg-slate-100 hover:text-slate-950',
-  destructive: 'bg-red-600 text-white hover:bg-red-700 shadow-xs border border-red-700',
+    'border border-slate-200/90 bg-white text-slate-700 hover:bg-orange-50/60 hover:border-orange-300 hover:text-orange-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
+  ghost: 'text-slate-700 hover:bg-orange-50/70 hover:text-orange-700',
+  destructive: 'bg-rose-600 text-white hover:bg-rose-700 shadow-xs border border-rose-600/30',
 };
 
 const sizeClasses: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'h-8 px-3 text-xs font-semibold rounded-lg',
-  md: 'h-9 px-4 text-xs font-semibold rounded-lg',
-  lg: 'h-11 px-5 text-sm font-semibold rounded-xl',
-  icon: 'h-9 w-9 rounded-lg',
+  sm: 'h-8 px-3.5 text-xs font-semibold rounded-full',
+  md: 'h-9 px-4 text-xs font-semibold rounded-full',
+  lg: 'h-11 px-5 text-sm font-semibold rounded-full',
+  icon: 'h-9 w-9 rounded-full',
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -30,7 +31,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          'inline-flex items-center justify-center gap-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+          'inline-flex items-center justify-center gap-2 font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/50 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
           variantClasses[variant],
           sizeClasses[size],
           className,

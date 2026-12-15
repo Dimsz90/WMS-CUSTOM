@@ -14,7 +14,7 @@ export const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn('border-b border-slate-200/80 bg-slate-50/80', className)} {...props} />
+  <thead ref={ref} className={cn('border-b border-slate-100 bg-slate-50/70', className)} {...props} />
 ));
 TableHeader.displayName = 'TableHeader';
 
@@ -30,7 +30,7 @@ export const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttribut
   ({ className, ...props }, ref) => (
     <tr
       ref={ref}
-      className={cn('transition-colors hover:bg-blue-50/35', className)}
+      className={cn('transition-colors hover:bg-orange-50/40', className)}
       {...props}
     />
   ),
@@ -44,7 +44,7 @@ export const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      'h-10 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap',
+      'h-11 px-4 text-left align-middle text-[11px] font-bold tracking-wide text-slate-700 whitespace-nowrap',
       className,
     )}
     {...props}

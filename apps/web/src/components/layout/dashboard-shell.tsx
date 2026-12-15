@@ -362,12 +362,19 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="h-4 w-4" />
             </Button>
-            <div className="flex items-center gap-2 text-sm">
+            <div className="flex items-center gap-2 text-xs sm:text-sm">
+              <Link
+                href="/"
+                className="hidden font-semibold text-orange-500 hover:text-orange-600 sm:inline"
+              >
+                Dasbor
+              </Link>
+              <span className="hidden text-slate-300 sm:inline">&rsaquo;</span>
               <span className="hidden font-medium text-slate-400 sm:inline">
                 {activeNavLabel.group}
               </span>
-              <span className="hidden text-slate-300 sm:inline">/</span>
-              <span className="font-semibold tracking-tight text-slate-900">
+              <span className="hidden text-slate-300 sm:inline">&rsaquo;</span>
+              <span className="font-bold tracking-tight text-slate-900">
                 {activeNavLabel.label}
               </span>
             </div>
@@ -425,7 +432,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           key={n.id}
                           href={n.href}
                           onClick={() => setNotifOpen(false)}
-                          className="block px-4 py-3 transition-colors hover:bg-blue-50/50"
+                          className="block px-4 py-3 transition-colors hover:bg-orange-50/50"
                         >
                           <p
                             className={`text-xs font-semibold ${
@@ -433,7 +440,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                                 ? 'text-rose-700'
                                 : n.severity === 'warning'
                                   ? 'text-amber-700'
-                                  : 'text-blue-700'
+                                  : 'text-orange-700'
                             }`}
                           >
                             {n.title}
