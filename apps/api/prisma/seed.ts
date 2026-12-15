@@ -734,7 +734,68 @@ async function hasSeedMovement(referenceId: string): Promise<boolean> {
   return Boolean(existing);
 }
 
+async function resetDatabaseIfRequested(): Promise<void> {
+  const shouldReset = process.env.RESET_DB === 'true' || process.argv.includes('--reset');
+  if (!shouldReset) return;
+
+  console.log('RESET_DB=true detected — cleaning existing database records before seeding...');
+
+  const coreTables = [
+    'supplier_invoices',
+    'wo_items',
+    'work_orders',
+    'delivery_orders',
+    'so_items',
+    'sales_orders',
+    'stocktake_items',
+    'stocktakes',
+    'grn_items',
+    'goods_receipts',
+    'import_clearances',
+    'purchase_items',
+    'purchases',
+    'stock_ledger',
+    'stock_balances',
+    'document_attachments',
+    'item_units',
+    'items',
+    'item_categories',
+    'uoms',
+    'warehouse_bins',
+    'warehouses',
+    'vendors',
+    'customers',
+    'approval_matrices',
+    'audit_logs',
+    'role_permissions',
+    'users',
+    'permissions',
+    'roles',
+  ];
+
+  const optionalTables = ['item_compatibilities', 'document_blobs', 'user_dashboard_layouts'];
+
+  await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0');
+  try {
+    for (const tbl of coreTables) {
+      await prisma.$executeRawUnsafe(`DELETE FROM \`${tbl}\``);
+    }
+    for (const tbl of optionalTables) {
+      try {
+        await prisma.$executeRawUnsafe(`DELETE FROM \`${tbl}\``);
+      } catch {
+        // Optional table may not exist yet — safe to skip
+      }
+    }
+  } finally {
+    await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 1');
+  }
+
+  console.log('Database cleaned successfully.');
+}
+
 async function main() {
+  await resetDatabaseIfRequested();
   console.log('Seeding full operational WMS MTI database...');
 
   // 1. Roles
