@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import {
   ClearanceStatus,
   CustomsLane,
@@ -1997,6 +1998,374 @@ async function main() {
         matchStatus: InvoiceMatchStatus.MATCHED,
         paymentStatus: PaymentStatus.UNPAID,
         notes: 'Demo 3-Way Match sesuai & siap ditandai lunas (PAID)',
+      },
+    });
+  }
+
+  // ==========================================================================
+  // 14. FULL LIVE-OPERATION SHOWCASE (ISUZU COMPATIBILITY, MULTI-DAY CHARTS, ALL STATUSES)
+  // ==========================================================================
+  const catSparepart = await prisma.itemCategory.findUniqueOrThrow({ where: { code: 'SPAREPART' } });
+  const catCbu = await prisma.itemCategory.findUniqueOrThrow({ where: { code: 'CBU_UNIT' } });
+  const uomPcs = await prisma.uom.findUniqueOrThrow({ where: { code: 'PCS' } });
+  const uomUnit = await prisma.uom.findUniqueOrThrow({ where: { code: 'UNIT' } });
+
+  const showcaseItems: Array<{
+    sku: string;
+    barcode: string;
+    name: string;
+    description: string;
+    categoryId: string;
+    uomId: string;
+    itemType: ItemType;
+    trackingMode: TrackingMode;
+    minStock: number;
+  }> = [
+    {
+      sku: 'CBU-ISZ-TIPEA',
+      barcode: '8990009000011',
+      name: 'Isuzu Elf NMR 71 (Tipe A)',
+      description: 'Truk ringan Isuzu Elf NMR 71 — Unit Induk CBU Tipe A',
+      categoryId: catCbu.id,
+      uomId: uomUnit.id,
+      itemType: ItemType.CBU_UNIT,
+      trackingMode: TrackingMode.SERIAL_VIN,
+      minStock: 2,
+    },
+    {
+      sku: 'CBU-ISZ-TIPEB',
+      barcode: '8990009000028',
+      name: 'Isuzu Giga FVR 34 (Tipe B)',
+      description: 'Truk medium Isuzu Giga FVR 34 — Unit Induk CBU Tipe B',
+      categoryId: catCbu.id,
+      uomId: uomUnit.id,
+      itemType: ItemType.CBU_UNIT,
+      trackingMode: TrackingMode.SERIAL_VIN,
+      minStock: 1,
+    },
+    {
+      sku: 'SP-MUR-001',
+      barcode: '8990009000035',
+      name: 'Mur Roda M20 Baja (Mur A)',
+      description: 'Mur roda heavy duty kompatibel dengan Isuzu Tipe A & Tipe B',
+      categoryId: catSparepart.id,
+      uomId: uomPcs.id,
+      itemType: ItemType.SPAREPART,
+      trackingMode: TrackingMode.NONE,
+      minStock: 40,
+    },
+    {
+      sku: 'SP-FAN-001',
+      barcode: '8990009000042',
+      name: 'Fan Belt Heavy Duty Isuzu',
+      description: 'V-Belt kipas radiator khusus mesin diesel Isuzu Tipe A (stok kritis)',
+      categoryId: catSparepart.id,
+      uomId: uomPcs.id,
+      itemType: ItemType.SPAREPART,
+      trackingMode: TrackingMode.NONE,
+      minStock: 20,
+    },
+    {
+      sku: 'SP-DEAD-001',
+      barcode: '8990009000059',
+      name: 'Kaca Spion Kabin Model Lama',
+      description: 'Stok mengendap (Non-Moving / Dead Stock) untuk uji analitik FSN',
+      categoryId: catSparepart.id,
+      uomId: uomPcs.id,
+      itemType: ItemType.SPAREPART,
+      trackingMode: TrackingMode.NONE,
+      minStock: 2,
+    },
+  ];
+
+  for (const sItem of showcaseItems) {
+    const upserted = await prisma.item.upsert({
+      where: { sku: sItem.sku },
+      update: { name: sItem.name, description: sItem.description, minStock: sItem.minStock },
+      create: sItem,
+    });
+    itemMap.set(sItem.sku, upserted.id);
+  }
+
+  // Seed physical VIN units for Isuzu Tipe A & Tipe B
+  const isuzuUnits = [
+    {
+      sku: 'CBU-ISZ-TIPEA',
+      vinNo: 'MHCNMR710TK000101',
+      engineNo: '4HG1-T-88101',
+      color: 'Putih',
+      productionYear: 2026,
+      status: ItemUnitStatus.IN_SERVICE,
+      binId: mainA1,
+      customerId: custDlr1.id,
+    },
+    {
+      sku: 'CBU-ISZ-TIPEA',
+      vinNo: 'MHCNMR710TK000102',
+      engineNo: '4HG1-T-88102',
+      color: 'Putih',
+      productionYear: 2026,
+      status: ItemUnitStatus.IN_STOCK,
+      binId: mainA1,
+      customerId: null,
+    },
+    {
+      sku: 'CBU-ISZ-TIPEB',
+      vinNo: 'MHCFVR340TK000201',
+      engineNo: '6HK1-T-99201',
+      color: 'Silver',
+      productionYear: 2026,
+      status: ItemUnitStatus.IN_TRANSIT,
+      binId: null,
+      customerId: null,
+    },
+  ];
+
+  for (const u of isuzuUnits) {
+    await prisma.itemUnit.upsert({
+      where: { vinNo: u.vinNo },
+      update: {},
+      create: {
+        itemId: itemMap.get(u.sku)!,
+        vinNo: u.vinNo,
+        engineNo: u.engineNo,
+        color: u.color,
+        productionYear: u.productionYear,
+        currentStatus: u.status,
+        currentBinId: u.binId,
+        customerId: u.customerId,
+      },
+    });
+  }
+
+  // Ensure item_compatibilities table & seed Many-to-Many Part-to-Parent relations
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS item_compatibilities (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      parent_item_id CHAR(36) NOT NULL,
+      child_item_id CHAR(36) NOT NULL,
+      qty_per_unit DECIMAL(18, 4) NULL,
+      position_notes VARCHAR(160) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      UNIQUE KEY uq_item_compat_pair (parent_item_id, child_item_id),
+      INDEX idx_item_compat_parent (parent_item_id),
+      INDEX idx_item_compat_child (child_item_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  const compatPairs: Array<{
+    parentSku: string;
+    childSku: string;
+    qtyPerUnit: number;
+    positionNotes: string;
+  }> = [
+    { parentSku: 'CBU-ISZ-TIPEA', childSku: 'SP-MUR-001', qtyPerUnit: 6, positionNotes: 'Roda Depan & Belakang' },
+    { parentSku: 'CBU-ISZ-TIPEB', childSku: 'SP-MUR-001', qtyPerUnit: 8, positionNotes: 'Roda Belakang Double' },
+    { parentSku: 'CBU-ISZ-TIPEA', childSku: 'SP-FAN-001', qtyPerUnit: 1, positionNotes: 'Mesin Depan / Radiator' },
+    { parentSku: 'CBU-ISZ-TIPEA', childSku: 'SP-FLT-001', qtyPerUnit: 1, positionNotes: 'Mesin Samping Kiri' },
+    { parentSku: 'CBU-ISZ-TIPEB', childSku: 'SP-FLT-001', qtyPerUnit: 2, positionNotes: 'Dual Oil Filter' },
+    { parentSku: 'CBU-ISZ-TIPEA', childSku: 'SP-BRK-002', qtyPerUnit: 2, positionNotes: 'Rem Depan Kiri/Kanan' },
+    { parentSku: 'CBU-MTI-EV1', childSku: 'SP-BRK-002', qtyPerUnit: 2, positionNotes: 'Cakram Depan EV-1' },
+    { parentSku: 'CBU-MTI-EV1', childSku: 'SP-BAT-003', qtyPerUnit: 1, positionNotes: 'Aki Auxiliary 12V' },
+    { parentSku: 'CBU-ISZ-TIPEA', childSku: 'CON-OIL-001', qtyPerUnit: 8, positionNotes: 'Oli Mesin Servis Berkala' },
+    { parentSku: 'CBU-ISZ-TIPEB', childSku: 'CON-OIL-001', qtyPerUnit: 12, positionNotes: 'Oli Mesin Heavy Duty' },
+  ];
+
+  for (const cp of compatPairs) {
+    const parentId = itemMap.get(cp.parentSku);
+    const childId = itemMap.get(cp.childSku);
+    if (!parentId || !childId) continue;
+    const compatId = crypto.randomUUID();
+    await prisma.$executeRaw`
+      INSERT IGNORE INTO item_compatibilities (id, parent_item_id, child_item_id, qty_per_unit, position_notes, created_at)
+      VALUES (${compatId}, ${parentId}, ${childId}, ${cp.qtyPerUnit}, ${cp.positionNotes}, NOW(3))
+    `;
+  }
+
+  // Ensure showcase items have stock balances (idempotent check via StockBalance)
+  const ensureStock = async (sku: string, binId: string, qty: number, refId: string) => {
+    const itemId = itemMap.get(sku);
+    if (!itemId) return;
+    const existing = await prisma.stockBalance.findFirst({
+      where: { itemId, binId, batchNo: '', vinNo: '' },
+    });
+    if (!existing) {
+      await runWithAuditUser(whStaffId, () =>
+        inventoryService.recordMovement({
+          itemId,
+          binId,
+          direction: 'IN',
+          qty,
+          referenceType: 'SEED_LIVE',
+          referenceId: refId,
+          userId: whStaffId,
+          notes: 'Initial showcase stock balance',
+        }),
+      );
+    }
+  };
+
+  await ensureStock('SP-MUR-001', mainA1, 320, 'SEED-MUR-001');
+  await ensureStock('SP-FAN-001', mainA2, 6, 'SEED-FAN-001'); // Low stock (< minStock 20)
+  await ensureStock('SP-DEAD-001', mainA2, 18, 'SEED-DEAD-001'); // Non-moving / dead stock
+
+  // Seed multi-day Purchases, Sales Orders, Delivery Orders & Ledger waves across current month & last month
+  const now = new Date();
+  const daysAgo = (d: number) => new Date(now.getFullYear(), now.getMonth(), Math.max(1, now.getDate() - d), 10, 30, 0);
+  const lastMonthDay = (day: number) => new Date(now.getFullYear(), now.getMonth() - 1, Math.min(28, day), 11, 0, 0);
+
+  const livePurchases: Array<{
+    poNumber: string;
+    supplierId: string;
+    poType: PoType;
+    status: PurchaseStatus;
+    sku: string;
+    qty: number;
+    received: number;
+    price: number;
+    createdAt: Date;
+  }> = [
+    { poNumber: 'PO-LIVE-001', supplierId: vendorLoc1.id, poType: PoType.LOCAL, status: PurchaseStatus.COMPLETED, sku: 'SP-MUR-001', qty: 240, received: 240, price: 18500, createdAt: daysAgo(12) },
+    { poNumber: 'PO-LIVE-002', supplierId: vendorLoc1.id, poType: PoType.LOCAL, status: PurchaseStatus.COMPLETED, sku: 'SP-FLT-001', qty: 180, received: 180, price: 85000, createdAt: daysAgo(9) },
+    { poNumber: 'PO-LIVE-003', supplierId: vendorLoc2.id, poType: PoType.LOCAL, status: PurchaseStatus.PARTIAL_RECEIVED, sku: 'CON-OIL-001', qty: 140, received: 90, price: 115000, createdAt: daysAgo(6) },
+    { poNumber: 'PO-LIVE-004', supplierId: vendorLoc1.id, poType: PoType.LOCAL, status: PurchaseStatus.APPROVED, sku: 'SP-BRK-002', qty: 110, received: 0, price: 245000, createdAt: daysAgo(3) },
+    { poNumber: 'PO-LIVE-005', supplierId: vendorLoc1.id, poType: PoType.LOCAL, status: PurchaseStatus.DRAFT, sku: 'SP-FAN-001', qty: 60, received: 0, price: 165000, createdAt: daysAgo(1) },
+    { poNumber: 'PO-LIVE-006', supplierId: vendorLoc1.id, poType: PoType.LOCAL, status: PurchaseStatus.COMPLETED, sku: 'SP-MUR-001', qty: 190, received: 190, price: 18500, createdAt: lastMonthDay(8) },
+    { poNumber: 'PO-LIVE-007', supplierId: vendorLoc2.id, poType: PoType.LOCAL, status: PurchaseStatus.COMPLETED, sku: 'CON-OIL-001', qty: 120, received: 120, price: 115000, createdAt: lastMonthDay(19) },
+  ];
+
+  for (const lp of livePurchases) {
+    const exists = await prisma.purchase.findUnique({ where: { poNumber: lp.poNumber } });
+    if (exists) continue;
+    const itemId = itemMap.get(lp.sku);
+    if (!itemId) continue;
+    await prisma.purchase.create({
+      data: {
+        poNumber: lp.poNumber,
+        supplierId: lp.supplierId,
+        poType: lp.poType,
+        currency: 'IDR',
+        status: lp.status,
+        notes: 'Transaksi operasional pembelian (live showcase)',
+        createdAt: lp.createdAt,
+        items: {
+          create: [
+            {
+              itemId,
+              qtyOrdered: new Prisma.Decimal(lp.qty),
+              qtyReceived: new Prisma.Decimal(lp.received),
+              unitPrice: new Prisma.Decimal(lp.price),
+              createdAt: lp.createdAt,
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  const liveSales: Array<{
+    soNumber: string;
+    doNumber?: string;
+    doStatus?: DeliveryOrderStatus;
+    customerId: string;
+    status: SalesOrderStatus;
+    sku: string;
+    qty: number;
+    createdAt: Date;
+  }> = [
+    { soNumber: 'SO-LIVE-001', doNumber: 'DO-LIVE-001', doStatus: DeliveryOrderStatus.DELIVERED, customerId: custDlr1.id, status: SalesOrderStatus.SHIPPED, sku: 'SP-MUR-001', qty: 120, createdAt: daysAgo(13) },
+    { soNumber: 'SO-LIVE-002', doNumber: 'DO-LIVE-002', doStatus: DeliveryOrderStatus.DELIVERED, customerId: custDlr2.id, status: SalesOrderStatus.SHIPPED, sku: 'SP-FLT-001', qty: 95, createdAt: daysAgo(10) },
+    { soNumber: 'SO-LIVE-003', doNumber: 'DO-LIVE-003', doStatus: DeliveryOrderStatus.DISPATCHED, customerId: custDlr1.id, status: SalesOrderStatus.SHIPPED, sku: 'SP-BRK-002', qty: 75, createdAt: daysAgo(7) },
+    { soNumber: 'SO-LIVE-004', customerId: custDlr2.id, status: SalesOrderStatus.PACKED, sku: 'CON-OIL-001', qty: 64, createdAt: daysAgo(5) },
+    { soNumber: 'SO-LIVE-005', customerId: custDlr1.id, status: SalesOrderStatus.PICKING, sku: 'SP-MUR-001', qty: 80, createdAt: daysAgo(4) },
+    { soNumber: 'SO-LIVE-006', customerId: custDlr2.id, status: SalesOrderStatus.RESERVED, sku: 'SP-BAT-003', qty: 28, createdAt: daysAgo(2) },
+    { soNumber: 'SO-LIVE-007', customerId: custDlr1.id, status: SalesOrderStatus.OPEN, sku: 'SP-FAN-001', qty: 12, createdAt: daysAgo(0) },
+    { soNumber: 'SO-LIVE-008', doNumber: 'DO-LIVE-008', doStatus: DeliveryOrderStatus.DELIVERED, customerId: custDlr1.id, status: SalesOrderStatus.SHIPPED, sku: 'SP-MUR-001', qty: 150, createdAt: lastMonthDay(6) },
+    { soNumber: 'SO-LIVE-009', doNumber: 'DO-LIVE-009', doStatus: DeliveryOrderStatus.DELIVERED, customerId: custDlr2.id, status: SalesOrderStatus.SHIPPED, sku: 'SP-FLT-001', qty: 110, createdAt: lastMonthDay(16) },
+    { soNumber: 'SO-LIVE-010', doNumber: 'DO-LIVE-010', doStatus: DeliveryOrderStatus.DELIVERED, customerId: custDlr1.id, status: SalesOrderStatus.SHIPPED, sku: 'SP-BRK-002', qty: 88, createdAt: lastMonthDay(24) },
+  ];
+
+  for (const ls of liveSales) {
+    const exists = await prisma.salesOrder.findUnique({ where: { soNumber: ls.soNumber } });
+    if (exists) continue;
+    const itemId = itemMap.get(ls.sku);
+    if (!itemId) continue;
+    const createdSo = await prisma.salesOrder.create({
+      data: {
+        soNumber: ls.soNumber,
+        customerId: ls.customerId,
+        status: ls.status,
+        notes: 'Transaksi penjualan dealer / fleet (live showcase)',
+        createdAt: ls.createdAt,
+        items: {
+          create: [
+            {
+              itemId,
+              qtyOrdered: new Prisma.Decimal(ls.qty),
+              qtyReserved: new Prisma.Decimal(ls.status === SalesOrderStatus.OPEN ? 0 : ls.qty),
+              qtyPicked: new Prisma.Decimal(
+                ls.status === SalesOrderStatus.PACKED || ls.status === SalesOrderStatus.SHIPPED ? ls.qty : 0,
+              ),
+              createdAt: ls.createdAt,
+            },
+          ],
+        },
+      },
+    });
+
+    if (ls.doNumber && ls.doStatus) {
+      await prisma.deliveryOrder.create({
+        data: {
+          doNumber: ls.doNumber,
+          soId: createdSo.id,
+          shippingDate: ls.createdAt,
+          driverInfo: 'Armada MTI Express · B 9421 KXA',
+          status: ls.doStatus,
+          createdAt: ls.createdAt,
+        },
+      });
+    }
+  }
+
+  // Seed additional Workshop Work Orders covering IN_PROGRESS, WAITING_PARTS, COMPLETED (with Isuzu Tipe A!)
+  const isuzuUnit1 = await prisma.itemUnit.findUnique({ where: { vinNo: 'MHCNMR710TK000101' } });
+  const liveWos: Array<{
+    woNumber: string;
+    status: WorkOrderStatus;
+    itemUnitId: string | null;
+    notes: string;
+  }> = [
+    {
+      woNumber: 'WO-LIVE-001',
+      status: WorkOrderStatus.IN_PROGRESS,
+      itemUnitId: isuzuUnit1?.id ?? null,
+      notes: 'Servis berkala 20.000 km Isuzu Tipe A — ganti mur roda & filter oli (cek rekomendasi part cocok!)',
+    },
+    {
+      woNumber: 'WO-LIVE-002',
+      status: WorkOrderStatus.WAITING_PARTS,
+      itemUnitId: isuzuUnit1?.id ?? null,
+      notes: 'Menunggu stok Fan Belt Heavy Duty Isuzu (SP-FAN-001)',
+    },
+    {
+      woNumber: 'WO-LIVE-003',
+      status: WorkOrderStatus.COMPLETED,
+      itemUnitId: null,
+      notes: 'Servis umum & penggantian oli mesin pelanggan fleet',
+    },
+  ];
+
+  for (const lwo of liveWos) {
+    const exists = await prisma.workOrder.findUnique({ where: { woNumber: lwo.woNumber } });
+    if (exists) continue;
+    await prisma.workOrder.create({
+      data: {
+        woNumber: lwo.woNumber,
+        itemUnitId: lwo.itemUnitId,
+        customerId: custDlr1.id,
+        mechanicId,
+        complaintNotes: lwo.notes,
+        status: lwo.status,
       },
     });
   }
