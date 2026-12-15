@@ -5,13 +5,17 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowLeftToLine,
+  ArrowRightToLine,
   BarChart3,
   Bell,
   Boxes,
   Building2,
   Car,
+  ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  Database,
   FileSpreadsheet,
   History,
   LayoutDashboard,
@@ -21,6 +25,7 @@ import {
   PackageCheck,
   ReceiptText,
   ScanBarcode,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
@@ -45,78 +50,28 @@ interface NavItem {
   permissions?: string[];
 }
 
-interface NavGroup {
-  title: string;
-  items: NavItem[];
+interface NavSection {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  href?: string; // Standalone link if provided
+  permissions?: string[];
+  children?: NavItem[]; // Collapsible accordion children
 }
 
-const NAV_GROUPS: NavGroup[] = [
+// Mologiz-style collapsible accordion sidebar tree
+const NAV_SECTIONS: NavSection[] = [
   {
-    title: 'Utama',
-    items: [
-      {
-        label: 'Ringkasan Gudang',
-        href: '/',
-        icon: LayoutDashboard,
-      },
-      {
-        label: 'Saldo & Kartu Stok',
-        href: '/inventory',
-        icon: Boxes,
-        permissions: ['inventory:read'],
-      },
-      {
-        label: 'Laporan & Discrepancy',
-        href: '/reports',
-        icon: BarChart3,
-        permissions: ['inventory:read'],
-      },
-    ],
+    id: 'dashboard',
+    label: 'Dasbor',
+    icon: LayoutDashboard,
+    href: '/',
   },
   {
-    title: 'Operasional Gudang',
-    items: [
-      {
-        label: 'Purchasing & Bea Cukai',
-        href: '/purchasing',
-        icon: ShoppingCart,
-        permissions: ['purchasing:read'],
-      },
-      {
-        label: 'Receiving & Inspeksi GRN',
-        href: '/receiving',
-        icon: PackageCheck,
-        permissions: ['receiving:read'],
-      },
-      {
-        label: 'Stocktake (Audit Fisik)',
-        href: '/stocktake',
-        icon: ClipboardList,
-        permissions: ['stocktake:read'],
-      },
-      {
-        label: 'Outbound (SO & DO)',
-        href: '/outbound',
-        icon: Truck,
-        permissions: ['outbound:read'],
-      },
-      {
-        label: 'Workshop & Work Order',
-        href: '/workshop',
-        icon: Wrench,
-        permissions: ['workshop:read'],
-      },
-      {
-        label: '3-Way Match Invoice',
-        href: '/finance/invoices',
-        icon: ReceiptText,
-        permissions: ['finance.invoice:read'],
-      },
-    ],
-  },
-  {
-    title: 'Master Data',
-    items: [
+    id: 'master',
+    label: 'Master',
+    icon: Database,
+    children: [
       {
         label: 'Master Item & SKU',
         href: '/master/items',
@@ -150,8 +105,80 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    title: 'Pengaturan & RBAC',
-    items: [
+    id: 'inbound',
+    label: 'Barang Masuk',
+    icon: ArrowRightToLine,
+    children: [
+      {
+        label: 'Pembelian (PO & Bea Cukai)',
+        href: '/purchasing',
+        icon: ShoppingCart,
+        permissions: ['purchasing:read'],
+      },
+      {
+        label: 'Penerimaan Barang (GRN)',
+        href: '/receiving',
+        icon: PackageCheck,
+        permissions: ['receiving:read'],
+      },
+    ],
+  },
+  {
+    id: 'inventory-mgmt',
+    label: 'Pengelolaan Barang',
+    icon: Boxes,
+    children: [
+      {
+        label: 'Saldo & Kartu Stok',
+        href: '/inventory',
+        icon: Boxes,
+        permissions: ['inventory:read'],
+      },
+      {
+        label: 'Stocktake (Audit Fisik)',
+        href: '/stocktake',
+        icon: ClipboardList,
+        permissions: ['stocktake:read'],
+      },
+      {
+        label: 'Workshop & Work Order',
+        href: '/workshop',
+        icon: Wrench,
+        permissions: ['workshop:read'],
+      },
+    ],
+  },
+  {
+    id: 'outbound',
+    label: 'Barang Keluar',
+    icon: ArrowLeftToLine,
+    children: [
+      {
+        label: 'Penjualan (SO & DO)',
+        href: '/outbound',
+        icon: Truck,
+        permissions: ['outbound:read'],
+      },
+      {
+        label: '3-Way Match Invoice',
+        href: '/finance/invoices',
+        icon: ReceiptText,
+        permissions: ['finance.invoice:read'],
+      },
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'Laporan',
+    icon: BarChart3,
+    href: '/reports',
+    permissions: ['inventory:read'],
+  },
+  {
+    id: 'settings',
+    label: 'Pengaturan',
+    icon: Settings,
+    children: [
       {
         label: 'Manajemen Pengguna',
         href: '/settings/users',
@@ -184,8 +211,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, logout, hasAnyPermission } = useAuth();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [quickScanOpen, setQuickScanOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
+  const [expandedGroups, setExpandedGroups] = React.useState<Record<string, boolean>>({});
 
   const notificationsQuery = useQuery({
     queryKey: ['in-app-notifications'],
@@ -203,33 +232,73 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   });
   const notifications = notificationsQuery.data ?? [];
 
+  const warehousesQuery = useQuery({
+    queryKey: ['shell-warehouses-list'],
+    queryFn: () =>
+      apiClient.getPaginated<{ id: string; code: string; name: string }>('/warehouses', {
+        page: 1,
+        limit: 5,
+      }),
+    staleTime: 5 * 60 * 1000,
+    enabled: hasAnyPermission(['master.warehouse:read', 'inventory:read']),
+  });
+  const warehouseSummaryLabel = React.useMemo(() => {
+    const list = warehousesQuery.data?.data ?? [];
+    if (list.length === 0) return 'SEMUA GUDANG';
+    if (list.length === 1) return list[0].name;
+    return `${list[0].name} (+${list.length - 1})`;
+  }, [warehousesQuery.data]);
+
   React.useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  const visibleGroups = React.useMemo(() => {
-    return NAV_GROUPS.map((group) => ({
-      ...group,
-      items: group.items.filter((item) =>
-        item.permissions ? hasAnyPermission(item.permissions) : true,
-      ),
-    })).filter((group) => group.items.length > 0);
+  const visibleSections = React.useMemo(() => {
+    return NAV_SECTIONS.map((section) => {
+      if (section.children) {
+        const visibleChildren = section.children.filter((item) =>
+          item.permissions ? hasAnyPermission(item.permissions) : true,
+        );
+        if (visibleChildren.length === 0) return null;
+        return { ...section, children: visibleChildren };
+      }
+      if (section.permissions && !hasAnyPermission(section.permissions)) return null;
+      return section;
+    }).filter((s): s is NavSection => s !== null);
   }, [hasAnyPermission]);
+
+  const activeNavLabel = React.useMemo(() => {
+    for (const section of NAV_SECTIONS) {
+      if (section.href) {
+        const match = section.href === '/' ? pathname === '/' : pathname.startsWith(section.href);
+        if (match) return { group: section.label, label: section.label };
+      }
+      if (section.children) {
+        const found = section.children.find((item) => pathname.startsWith(item.href));
+        if (found) return { group: section.label, label: found.label };
+      }
+    }
+    return { group: 'WMS MTI', label: 'Modul' };
+  }, [pathname]);
+
+  // Auto-expand the section matching the current active route
+  React.useEffect(() => {
+    for (const section of NAV_SECTIONS) {
+      if (section.children?.some((c) => pathname.startsWith(c.href))) {
+        setExpandedGroups((prev) => ({ ...prev, [section.id]: true }));
+        break;
+      }
+    }
+  }, [pathname]);
+
+  const toggleGroup = (id: string) => {
+    setExpandedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const isRouteAuthorized = React.useMemo(
     () => canAccessPath(pathname, hasAnyPermission),
     [pathname, hasAnyPermission],
   );
-
-  const activeNavLabel = React.useMemo(() => {
-    for (const group of NAV_GROUPS) {
-      const found = group.items.find((item) =>
-        item.href === '/' ? pathname === '/' : pathname.startsWith(item.href),
-      );
-      if (found) return { group: group.title, label: found.label };
-    }
-    return { group: 'WMS MTI', label: 'Modul' };
-  }, [pathname]);
 
   const userInitials = React.useMemo(() => {
     const name = user?.fullName?.trim();
@@ -238,103 +307,228 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return (parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? parts[0]?.[1] ?? '');
   }, [user?.fullName]);
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col border-r border-slate-200/90 bg-white text-slate-800">
-      {/* Brand Header */}
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-5">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-red-600 text-[11px] font-extrabold tracking-wider text-white shadow-sm">
-            MTI
-          </div>
-          <div className="leading-tight">
-            <p className="text-[14px] font-extrabold tracking-tight text-slate-900">WMS MTI</p>
-            <p className="text-[10px] font-medium text-slate-500">Gudang &amp; Bengkel</p>
-          </div>
-        </Link>
-        <button
-          type="button"
-          onClick={() => setMobileOpen(false)}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden cursor-pointer"
-          aria-label="Tutup menu"
+  const renderSidebarContent = (isMobileDrawer = false) => {
+    const collapsed = !isMobileDrawer && sidebarCollapsed;
+
+    return (
+      <div className="flex h-full flex-col border-r border-slate-100 bg-white text-slate-800">
+        {/* Top Brand Header (Hamburger + Wordmark like Mologiz) */}
+        <div
+          className={cn(
+            'flex h-16 shrink-0 items-center px-4',
+            collapsed ? 'justify-center' : 'justify-between',
+          )}
         >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+          <div className="flex items-center gap-3">
+            {!isMobileDrawer ? (
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed((prev) => !prev)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+            ) : null}
 
-      {/* Scrollable Navigation (independent from main content) */}
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3.5 py-4">
-        {visibleGroups.map((group) => (
-          <div key={group.title}>
-            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
-              {group.title}
-            </p>
-            <div className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive =
-                  item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={cn(
-                      'group flex min-h-[38px] items-center gap-3 rounded-xl px-3 py-2 text-[13px] transition-all',
-                      isActive
-                        ? 'bg-orange-50 font-semibold text-orange-600 shadow-[inset_0_0_0_1px_rgba(234,88,12,0.16)]'
-                        : 'font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900',
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        'h-4 w-4 shrink-0 transition-colors',
-                        isActive ? 'text-orange-500' : 'text-slate-400 group-hover:text-slate-700',
-                      )}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
+            {!collapsed ? (
+              <Link href="/" className="flex items-center gap-2">
+                <span className="text-[17px] font-black tracking-[0.08em] text-slate-900">
+                  WMS<span className="text-orange-500">·</span>MTI
+                </span>
+              </Link>
+            ) : null}
           </div>
-        ))}
-      </nav>
 
-      {/* Fixed Sidebar User Footer */}
-      <div className="shrink-0 border-t border-slate-100 p-3.5">
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold uppercase text-white">
-              {userInitials}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-slate-900">
-                {user?.fullName || '-'}
-              </p>
-              <p className="truncate text-[11px] text-slate-500">{user?.email || '-'}</p>
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
-            <span className="inline-flex items-center rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700 ring-1 ring-inset ring-orange-600/15">
-              {user?.role?.name || user?.role?.code || 'User'}
-            </span>
+          {isMobileDrawer ? (
             <button
               type="button"
-              onClick={logout}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 cursor-pointer"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              aria-label="Tutup menu"
             >
-              <LogOut className="h-3 w-3" />
-              Keluar
+              <X className="h-4 w-4" />
             </button>
+          ) : null}
+        </div>
+
+        {/* Warm Peach Warehouse Context Card (exact Mologiz style) */}
+        {!collapsed ? (
+          <div className="px-3.5 pb-3">
+            <Link
+              href={hasAnyPermission(['master.warehouse:create', 'master.warehouse:update']) ? '/master/warehouses' : '/inventory'}
+              className="group flex items-center justify-between rounded-xl bg-[#FFF4EC] px-3.5 py-2.5 transition-colors hover:bg-[#FFEBDD]"
+            >
+              <div className="min-w-0 leading-tight">
+                <p className="text-[10px] font-medium text-slate-500">Gudang</p>
+                <p className="mt-0.5 truncate text-[11px] font-extrabold uppercase tracking-wide text-slate-900">
+                  {warehouseSummaryLabel}
+                </p>
+              </div>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-y-0.5" />
+            </Link>
           </div>
+        ) : null}
+
+        {/* Accordion Scrollable Navigation */}
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1">
+          {visibleSections.map((section) => {
+            const Icon = section.icon;
+
+            // Standalone Item (Dasbor, Laporan)
+            if (section.href) {
+              const isActive =
+                section.href === '/' ? pathname === '/' : pathname.startsWith(section.href);
+              return (
+                <Link
+                  key={section.id}
+                  href={section.href}
+                  title={collapsed ? section.label : undefined}
+                  className={cn(
+                    'flex min-h-[40px] items-center rounded-xl px-3 py-2 text-[13px] transition-all',
+                    collapsed ? 'justify-center' : 'gap-3',
+                    isActive
+                      ? 'bg-[#FFF4EC] font-bold text-slate-900'
+                      : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                  )}
+                >
+                  <Icon
+                    className={cn(
+                      'h-4 w-4 shrink-0',
+                      isActive ? 'text-orange-600' : 'text-slate-500',
+                    )}
+                  />
+                  {!collapsed ? <span className="truncate">{section.label}</span> : null}
+                </Link>
+              );
+            }
+
+            // Collapsible Accordion Group (Master, Barang Masuk, Pengelolaan Barang, Barang Keluar, Pengaturan)
+            const children = section.children ?? [];
+            const hasActiveChild = children.some((c) => pathname.startsWith(c.href));
+            const isExpanded = !collapsed && Boolean(expandedGroups[section.id]);
+
+            return (
+              <div key={section.id} className="space-y-0.5">
+                <button
+                  type="button"
+                  title={collapsed ? section.label : undefined}
+                  onClick={() => {
+                    if (collapsed) {
+                      setSidebarCollapsed(false);
+                      setExpandedGroups((prev) => ({ ...prev, [section.id]: true }));
+                    } else {
+                      toggleGroup(section.id);
+                    }
+                  }}
+                  className={cn(
+                    'flex min-h-[40px] w-full items-center rounded-xl px-3 py-2 text-[13px] transition-all cursor-pointer',
+                    collapsed ? 'justify-center' : 'justify-between',
+                    hasActiveChild
+                      ? 'bg-[#FFF4EC] font-bold text-slate-900'
+                      : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                  )}
+                >
+                  <span className={cn('flex min-w-0 items-center', collapsed ? '' : 'gap-3')}>
+                    <Icon
+                      className={cn(
+                        'h-4 w-4 shrink-0',
+                        hasActiveChild ? 'text-orange-600' : 'text-slate-500',
+                      )}
+                    />
+                    {!collapsed ? <span className="truncate">{section.label}</span> : null}
+                  </span>
+                  {!collapsed ? (
+                    <ChevronDown
+                      className={cn(
+                        'h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform duration-200',
+                        isExpanded && 'rotate-180 text-slate-800',
+                      )}
+                    />
+                  ) : null}
+                </button>
+
+                {/* Indented Accordion Submenu */}
+                {isExpanded ? (
+                  <div className="space-y-0.5 py-1 pl-9 pr-2">
+                    {children.map((child) => {
+                      const isActive = pathname.startsWith(child.href);
+                      return (
+                        <Link
+                          key={child.href}
+                          href={child.href}
+                          className={cn(
+                            'block truncate rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors',
+                            isActive
+                              ? 'font-bold text-slate-900 bg-orange-50/60'
+                              : 'font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-900',
+                          )}
+                        >
+                          {child.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Minimal Footer */}
+        <div className="shrink-0 border-t border-slate-100 p-3">
+          {!collapsed ? (
+            <div className="rounded-xl bg-slate-50/80 p-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-[11px] font-bold uppercase text-white">
+                  {userInitials}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-bold text-slate-900">
+                    {user?.fullName || '-'}
+                  </p>
+                  <p className="truncate text-[10px] font-medium text-slate-500">
+                    {user?.role?.name || user?.role?.code || 'User'}
+                  </p>
+                </div>
+              </div>
+              {isMobileDrawer ? (
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1.5 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Keluar
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <div className="flex justify-center">
+              <div
+                title={user?.fullName || 'User'}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-[11px] font-bold uppercase text-white"
+              >
+                {userInitials}
+              </div>
+            </div>
+          )}
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[#f8f9fa]">
-      {/* Desktop Docked Sidebar (Independent Scroll) */}
-      <aside className="hidden h-full w-64 shrink-0 lg:block">{sidebarContent}</aside>
+      {/* Desktop Docked Sidebar (Collapsible) */}
+      <aside
+        className={cn(
+          'hidden h-full shrink-0 transition-[width] duration-200 lg:block',
+          sidebarCollapsed ? 'w-[72px]' : 'w-64',
+        )}
+      >
+        {renderSidebarContent(false)}
+      </aside>
 
       {/* Mobile / Tablet Drawer */}
       {mobileOpen ? (
@@ -343,8 +537,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 h-full w-64 max-w-[85vw] shadow-2xl">
-            {sidebarContent}
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] shadow-2xl">
+            {renderSidebarContent(true)}
           </aside>
         </div>
       ) : null}
