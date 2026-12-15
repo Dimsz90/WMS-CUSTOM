@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Download, Printer } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -8,6 +9,32 @@ import { Button } from '@/components/ui/button';
 import { apiClient } from '@/lib/api-client';
 import { printOperationalReportDocument } from '@/lib/print-document';
 import { cn, formatCurrencyIDR, formatDateTimeID, formatNumberID } from '@/lib/utils';
+
+type VelocityClass = 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING' | 'NO_STOCK';
+
+interface StockVelocityItem {
+  id: string;
+  sku: string;
+  name: string;
+  categoryName: string;
+  itemType: string;
+  uomCode: string;
+  totalOnHand: number;
+  totalOutQty: number;
+  outTxCount: number;
+  turnoverRatio: number;
+  lastOutDate: string | null;
+  classification: VelocityClass;
+  recommendation: string;
+}
+
+interface VelocitySummary {
+  periodDays: number;
+  fastMoving: number;
+  slowMoving: number;
+  nonMoving: number;
+  noStock: number;
+}
 
 interface OperationalReportsData {
   lowStockItems: Array<{
@@ -57,15 +84,54 @@ interface OperationalReportsData {
     purchase: { poNumber: string; status?: string; supplier: { name: string } };
     goodsReceipt: { grnNumber: string };
   }>;
+  stockVelocity?: StockVelocityItem[];
+  velocitySummary?: VelocitySummary;
 }
 
+const VELOCITY_META: Record<
+  VelocityClass,
+  {
+    label: string;
+    shortLabel: string;
+    badgeVariant: 'success' | 'warning' | 'destructive' | 'secondary';
+    desc: string;
+  }
+> = {
+  FAST_MOVING: {
+    label: 'Fast Moving',
+    shortLabel: 'Fast Moving',
+    badgeVariant: 'success',
+    desc: 'Sering keluar / perputaran cepat',
+  },
+  SLOW_MOVING: {
+    label: 'Slow Moving',
+    shortLabel: 'Slow Moving',
+    badgeVariant: 'warning',
+    desc: 'Pergerakan rendah pada periode ini',
+  },
+  NON_MOVING: {
+    label: 'Non-Moving (Dead Stock)',
+    shortLabel: 'Non-Moving',
+    badgeVariant: 'destructive',
+    desc: 'Ada stok, 0 keluar pada periode ini',
+  },
+  NO_STOCK: {
+    label: 'Belum Ada Stok',
+    shortLabel: 'No Stock',
+    badgeVariant: 'secondary',
+    desc: 'Stok 0 & tidak ada transaksi keluar',
+  },
+};
+
 export default function ReportsPage() {
-  const [tab, setTab] = React.useState<'low_stock' | 'grn_reject' | 'stocktake' | 'invoice'>('low_stock');
+  const [tab, setTab] = React.useState<'low_stock' | 'velocity' | 'grn_reject' | 'stocktake' | 'invoice'>('low_stock');
   const [statusMode, setStatusMode] = React.useState<'open' | 'all'>('open');
+  const [periodDays, setPeriodDays] = React.useState<30 | 60 | 90 | 180>(90);
+  const [velocityFilter, setVelocityFilter] = React.useState<'ALL' | VelocityClass>('ALL');
 
   const reportQuery = useQuery({
-    queryKey: ['operational-reports'],
-    queryFn: () => apiClient.get<OperationalReportsData>('/reports/operational'),
+    queryKey: ['operational-reports', periodDays],
+    queryFn: () => apiClient.get<OperationalReportsData>('/reports/operational', { days: periodDays }),
   });
 
   const data = reportQuery.data;
@@ -78,6 +144,18 @@ export default function ReportsPage() {
     inv.matchStatus === 'APPROVED_OVERRIDE' || inv.paymentStatus === 'PAID';
 
   const filteredLowStock = data?.lowStockItems ?? [];
+  const allVelocity = data?.stockVelocity ?? [];
+  const velocitySummary = data?.velocitySummary ?? {
+    periodDays,
+    fastMoving: 0,
+    slowMoving: 0,
+    nonMoving: 0,
+    noStock: 0,
+  };
+  const filteredVelocity = React.useMemo(
+    () => (velocityFilter === 'ALL' ? allVelocity : allVelocity.filter((v) => v.classification === velocityFilter)),
+    [allVelocity, velocityFilter],
+  );
   const filteredGrns = React.useMemo(
     () => (data?.rejectedGrns ?? []).filter((g) => (statusMode === 'open' ? !isGrnSolved(g) : true)),
     [data, statusMode],
@@ -97,7 +175,34 @@ export default function ReportsPage() {
     [data, statusMode],
   );
 
-  const exportLowStockCsv = () => {
+  const exportCsv = () => {
+    if (tab === 'velocity') {
+      const header = `SKU,Nama Item,Kategori,Klasifikasi,Stok On Hand,Keluar (${periodDays} Hari),Frekuensi,Turnover Ratio,Terakhir Keluar,UOM,Rekomendasi`;
+      const lines = filteredVelocity.map((r) =>
+        [
+          r.sku,
+          `"${r.name.replace(/"/g, '""')}"`,
+          `"${r.categoryName.replace(/"/g, '""')}"`,
+          VELOCITY_META[r.classification].label,
+          r.totalOnHand,
+          r.totalOutQty,
+          r.outTxCount,
+          r.turnoverRatio,
+          r.lastOutDate ? `"${formatDateTimeID(r.lastOutDate)}"` : '"Belum pernah"',
+          r.uomCode,
+          `"${r.recommendation.replace(/"/g, '""')}"`,
+        ].join(','),
+      );
+      const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `laporan-fsn-pergerakan-stok-${periodDays}hari-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
     const rows = data?.lowStockItems ?? [];
     const header = 'SKU,Nama Item,Tipe,MinStock,OnHand,Reserved,Tersedia,Defisit,UOM';
     const lines = rows.map((r) =>
@@ -116,15 +221,15 @@ export default function ReportsPage() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-zinc-950">Laporan Operasional &amp; Discrepancy Report</h1>
+          <h1 className="text-xl font-bold text-zinc-950">Laporan Operasional &amp; Analitik Stok</h1>
           <p className="text-xs text-zinc-600">
-            Pantau stok di bawah minimum, laporan barang reject GRN, selisih stocktake, dan discrepancy 3-Way Match.
+            Pantau stok kritis, klasifikasi pergerakan stok (Fast / Slow / Non-Moving), reject GRN, selisih stocktake, dan discrepancy invoice.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={exportLowStockCsv}>
+          <Button variant="outline" size="sm" onClick={exportCsv}>
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            {tab === 'velocity' ? 'Export CSV FSN' : 'Export CSV'}
           </Button>
           <Button
             size="sm"
@@ -175,6 +280,7 @@ export default function ReportsPage() {
         <div className="flex flex-wrap gap-1">
           {[
             { key: 'low_stock', label: `Stok Kritis (${filteredLowStock.length})` },
+            { key: 'velocity', label: `Fast / Slow / Non-Moving (${allVelocity.length})` },
             { key: 'grn_reject', label: `Discrepancy GRN (${filteredGrns.length})` },
             { key: 'stocktake', label: `Selisih Stocktake (${filteredStocktakes.length})` },
             { key: 'invoice', label: `Selisih Invoice (${filteredInvoices.length})` },
@@ -193,29 +299,109 @@ export default function ReportsPage() {
           ))}
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setStatusMode('open')}
-            className={cn(
-              'rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer',
-              statusMode === 'open' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
-            )}
-          >
-            Belum Selesai (Open)
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusMode('all')}
-            className={cn(
-              'rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer',
-              statusMode === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
-            )}
-          >
-            Semua Riwayat
-          </button>
-        </div>
+        {tab === 'velocity' ? (
+          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <span className="px-2 text-[11px] font-medium text-slate-500">Periode:</span>
+            {([30, 60, 90, 180] as const).map((days) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => setPeriodDays(days)}
+                className={cn(
+                  'rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer',
+                  periodDays === days ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
+                )}
+              >
+                {days} Hr
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setStatusMode('open')}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer',
+                statusMode === 'open' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
+              )}
+            >
+              Belum Selesai (Open)
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusMode('all')}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer',
+                statusMode === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
+              )}
+            >
+              Semua Riwayat
+            </button>
+          </div>
+        )}
       </div>
+
+      {tab === 'velocity' && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {(
+            [
+              {
+                key: 'FAST_MOVING' as const,
+                count: velocitySummary.fastMoving,
+                accent: 'text-emerald-700',
+                activeBorder: 'border-emerald-600 ring-1 ring-emerald-600/20 bg-emerald-50/40',
+              },
+              {
+                key: 'SLOW_MOVING' as const,
+                count: velocitySummary.slowMoving,
+                accent: 'text-amber-700',
+                activeBorder: 'border-amber-600 ring-1 ring-amber-600/20 bg-amber-50/40',
+              },
+              {
+                key: 'NON_MOVING' as const,
+                count: velocitySummary.nonMoving,
+                accent: 'text-red-700',
+                activeBorder: 'border-red-600 ring-1 ring-red-600/20 bg-red-50/40',
+              },
+              {
+                key: 'NO_STOCK' as const,
+                count: velocitySummary.noStock,
+                accent: 'text-zinc-700',
+                activeBorder: 'border-zinc-700 ring-1 ring-zinc-700/20 bg-zinc-50',
+              },
+            ] as const
+          ).map((card) => {
+            const isSelected = velocityFilter === card.key;
+            const meta = VELOCITY_META[card.key];
+            return (
+              <button
+                key={card.key}
+                type="button"
+                onClick={() => setVelocityFilter(isSelected ? 'ALL' : card.key)}
+                className={cn(
+                  'rounded-lg border border-zinc-200 bg-white p-3.5 text-left transition-all hover:border-zinc-400 cursor-pointer',
+                  isSelected && card.activeBorder,
+                )}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">
+                    {meta.shortLabel}
+                  </span>
+                  {isSelected && (
+                    <span className="text-[10px] font-semibold text-zinc-500">Aktif · Klik untuk semua</span>
+                  )}
+                </div>
+                <p className={cn('mt-1 font-mono text-2xl font-bold', card.accent)}>
+                  {formatNumberID(card.count)}
+                  <span className="ml-1 text-xs font-sans font-normal text-zinc-500">SKU</span>
+                </p>
+                <p className="mt-1 text-[11px] text-zinc-500">{meta.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="overflow-x-auto rounded-md border border-zinc-300 bg-white">
         {tab === 'low_stock' ? (
@@ -239,7 +425,12 @@ export default function ReportsPage() {
                 (data?.lowStockItems ?? []).map((r) => (
                   <tr key={r.id}>
                     <td className="px-3 py-2.5">
-                      <p className="font-mono font-bold text-zinc-950">{r.sku}</p>
+                      <Link
+                        href={`/master/items/detail?id=${r.id}`}
+                        className="font-mono font-bold text-zinc-950 hover:underline"
+                      >
+                        {r.sku}
+                      </Link>
                       <p className="text-[11px] text-zinc-600">{r.name}</p>
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono">
@@ -255,6 +446,63 @@ export default function ReportsPage() {
                     </td>
                   </tr>
                 ))
+              )}
+            </tbody>
+          </table>
+        ) : tab === 'velocity' ? (
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-bold uppercase text-zinc-700">
+              <tr>
+                <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                <th className="px-3 py-2.5">Klasifikasi</th>
+                <th className="px-3 py-2.5 text-right">On Hand</th>
+                <th className="px-3 py-2.5 text-right">Keluar ({periodDays} Hr)</th>
+                <th className="px-3 py-2.5 text-right">Frekuensi</th>
+                <th className="px-3 py-2.5">Terakhir Keluar</th>
+                <th className="px-3 py-2.5">Rekomendasi Operasional</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-200">
+              {filteredVelocity.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-3 py-8 text-center text-zinc-500">
+                    Tidak ada item pada kategori klasifikasi ini.
+                  </td>
+                </tr>
+              ) : (
+                filteredVelocity.map((row) => {
+                  const meta = VELOCITY_META[row.classification];
+                  return (
+                    <tr key={row.id} className="hover:bg-zinc-50/70">
+                      <td className="px-3 py-2.5">
+                        <Link
+                          href={`/master/items/detail?id=${row.id}`}
+                          className="font-mono font-bold text-zinc-950 hover:underline"
+                        >
+                          {row.sku}
+                        </Link>
+                        <p className="text-[11px] text-zinc-600">{row.name}</p>
+                        <p className="text-[10px] text-zinc-400">{row.categoryName}</p>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-zinc-900 whitespace-nowrap">
+                        {formatNumberID(row.totalOnHand)} {row.uomCode}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono font-bold text-zinc-950 whitespace-nowrap">
+                        {formatNumberID(row.totalOutQty)} {row.uomCode}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono text-zinc-700 whitespace-nowrap">
+                        {formatNumberID(row.outTxCount)}x
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-zinc-600 whitespace-nowrap">
+                        {row.lastOutDate ? formatDateTimeID(row.lastOutDate) : 'Belum pernah'}
+                      </td>
+                      <td className="px-3 py-2.5 text-[11px] text-zinc-700">{row.recommendation}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

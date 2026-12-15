@@ -147,55 +147,90 @@ export async function getNotifications(req: Request, res: Response, next: NextFu
   }
 }
 
-export async function getOperationalReports(_req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function getOperationalReports(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const [itemsWithStock, rejectedGrns, stocktakesWithVariance, discrepancyInvoices] = await Promise.all([
-      prisma.item.findMany({
-        where: { isActive: true, itemType: { not: ItemType.SERVICE_LTS } },
-        select: {
-          id: true,
-          sku: true,
-          name: true,
-          itemType: true,
-          trackingMode: true,
-          minStock: true,
-          uom: { select: { code: true } },
-          stockBalances: { select: { qtyOnHand: true, qtyReserved: true } },
-        },
-        orderBy: { sku: 'asc' },
-      }),
-      prisma.goodsReceipt.findMany({
-        where: { inspectionStatus: { in: [InspectionStatus.PARTIAL_REJECT, InspectionStatus.REJECTED] } },
-        include: {
-          purchase: { select: { poNumber: true, status: true, supplier: { select: { name: true } } } },
-          items: {
-            where: { qtyRejected: { gt: 0 } },
-            include: { item: { select: { sku: true, name: true } } },
+    const rawDays = Number(req.query.days ?? 90);
+    const periodDays = [30, 60, 90, 180].includes(rawDays) ? rawDays : 90;
+    const sinceDate = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000);
+
+    const [itemsWithStock, rejectedGrns, stocktakesWithVariance, discrepancyInvoices, outLedgers, lastOutRows] =
+      await Promise.all([
+        prisma.item.findMany({
+          where: { isActive: true, itemType: { not: ItemType.SERVICE_LTS } },
+          select: {
+            id: true,
+            sku: true,
+            name: true,
+            itemType: true,
+            trackingMode: true,
+            minStock: true,
+            uom: { select: { code: true } },
+            category: { select: { name: true } },
+            stockBalances: { select: { qtyOnHand: true, qtyReserved: true } },
           },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 30,
-      }),
-      prisma.stocktakeItem.findMany({
-        where: { varianceQty: { not: 0 } },
-        include: {
-          stocktake: { select: { stNumber: true, status: true, createdAt: true } },
-          bin: { select: { code: true } },
-          item: { select: { sku: true, name: true } },
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: 30,
-      }),
-      prisma.supplierInvoice.findMany({
-        where: { matchStatus: { in: [InvoiceMatchStatus.DISCREPANCY, InvoiceMatchStatus.APPROVED_OVERRIDE] } },
-        include: {
-          purchase: { select: { poNumber: true, supplier: { select: { name: true } } } },
-          goodsReceipt: { select: { grnNumber: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 30,
-      }),
-    ]);
+          orderBy: { sku: 'asc' },
+        }),
+        prisma.goodsReceipt.findMany({
+          where: { inspectionStatus: { in: [InspectionStatus.PARTIAL_REJECT, InspectionStatus.REJECTED] } },
+          include: {
+            purchase: { select: { poNumber: true, status: true, supplier: { select: { name: true } } } },
+            items: {
+              where: { qtyRejected: { gt: 0 } },
+              include: { item: { select: { sku: true, name: true } } },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+        }),
+        prisma.stocktakeItem.findMany({
+          where: { varianceQty: { not: 0 } },
+          include: {
+            stocktake: { select: { stNumber: true, status: true, createdAt: true } },
+            bin: { select: { code: true } },
+            item: { select: { sku: true, name: true } },
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: 30,
+        }),
+        prisma.supplierInvoice.findMany({
+          where: { matchStatus: { in: [InvoiceMatchStatus.DISCREPANCY, InvoiceMatchStatus.APPROVED_OVERRIDE] } },
+          include: {
+            purchase: { select: { poNumber: true, supplier: { select: { name: true } } } },
+            goodsReceipt: { select: { grnNumber: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+        }),
+        prisma.stockLedger.findMany({
+          where: {
+            movementType: 'OUT',
+            createdAt: { gte: sinceDate },
+          },
+          select: {
+            itemId: true,
+            qtyDelta: true,
+            createdAt: true,
+          },
+        }),
+        prisma.stockLedger.groupBy({
+          by: ['itemId'],
+          where: { movementType: 'OUT' },
+          _max: { createdAt: true },
+        }),
+      ]);
+
+    const outStatsMap = new Map<string, { totalOutQty: number; outTxCount: number }>();
+    for (const row of outLedgers) {
+      const prev = outStatsMap.get(row.itemId) ?? { totalOutQty: 0, outTxCount: 0 };
+      prev.totalOutQty += Math.abs(Number(row.qtyDelta));
+      prev.outTxCount += 1;
+      outStatsMap.set(row.itemId, prev);
+    }
+
+    const lastOutMap = new Map<string, Date | null>();
+    for (const row of lastOutRows) {
+      lastOutMap.set(row.itemId, row._max.createdAt);
+    }
 
     const lowStockItems = itemsWithStock
       .map((item) => {
@@ -217,11 +252,63 @@ export async function getOperationalReports(_req: Request, res: Response, next: 
       })
       .filter((row) => row.totalOnHand < row.minStock);
 
+    type VelocityClass = 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING' | 'NO_STOCK';
+
+    const stockVelocity = itemsWithStock
+      .map((item) => {
+        const totalOnHand = item.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
+        const stats = outStatsMap.get(item.id) ?? { totalOutQty: 0, outTxCount: 0 };
+        const lastOutDate = lastOutMap.get(item.id) ?? null;
+        const turnoverRatio =
+          totalOnHand > 0 ? Number((stats.totalOutQty / totalOnHand).toFixed(2)) : stats.totalOutQty > 0 ? stats.totalOutQty : 0;
+
+        let classification: VelocityClass = 'NO_STOCK';
+        let recommendation = 'Belum ada stok maupun pergerakan keluar.';
+
+        if (stats.outTxCount >= 3 || stats.totalOutQty >= 10 || (stats.totalOutQty > 0 && turnoverRatio >= 0.5)) {
+          classification = 'FAST_MOVING';
+          recommendation = 'Simpan di rak depan (fast-pick) & jaga stok di atas minimum.';
+        } else if (stats.totalOutQty > 0) {
+          classification = 'SLOW_MOVING';
+          recommendation = 'Pergerakan lambat — hindari pembelian berlebih (overstock).';
+        } else if (totalOnHand > 0) {
+          classification = 'NON_MOVING';
+          recommendation = `Stok mengendap (${periodDays} hari tanpa keluar) — evaluasi promo/retur/clearance.`;
+        }
+
+        return {
+          id: item.id,
+          sku: item.sku,
+          name: item.name,
+          categoryName: item.category.name,
+          itemType: item.itemType,
+          uomCode: item.uom.code,
+          totalOnHand,
+          totalOutQty: stats.totalOutQty,
+          outTxCount: stats.outTxCount,
+          turnoverRatio,
+          lastOutDate: lastOutDate ? lastOutDate.toISOString() : null,
+          classification,
+          recommendation,
+        };
+      })
+      .sort((a, b) => b.totalOutQty - a.totalOutQty || b.totalOnHand - a.totalOnHand);
+
+    const velocitySummary = {
+      periodDays,
+      fastMoving: stockVelocity.filter((v) => v.classification === 'FAST_MOVING').length,
+      slowMoving: stockVelocity.filter((v) => v.classification === 'SLOW_MOVING').length,
+      nonMoving: stockVelocity.filter((v) => v.classification === 'NON_MOVING').length,
+      noStock: stockVelocity.filter((v) => v.classification === 'NO_STOCK').length,
+    };
+
     sendSuccess(res, {
       lowStockItems,
       rejectedGrns,
       stocktakeVariances: stocktakesWithVariance,
       discrepancyInvoices,
+      stockVelocity,
+      velocitySummary,
     });
   } catch (error) {
     next(error);
