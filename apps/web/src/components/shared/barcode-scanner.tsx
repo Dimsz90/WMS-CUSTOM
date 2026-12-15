@@ -723,8 +723,8 @@ export function CameraScannerModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 backdrop-blur-[2px] sm:p-4">
-      <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-950 text-white shadow-2xl sm:h-[640px] sm:max-w-sm sm:rounded-3xl sm:border sm:border-white/10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 backdrop-blur-[2px] md:p-6">
+      <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-950 text-white shadow-2xl md:h-[520px] md:max-w-4xl md:flex-row md:rounded-3xl md:border md:border-white/10 md:bg-white md:text-slate-900">
         {/* Offscreen full-resolution helper node for html5-qrcode ZXing (must NOT be display:none or clientWidth=0 squishes to 300px!) */}
         <div
           id={hiddenZxingContainerId}
@@ -732,57 +732,63 @@ export function CameraScannerModal({
           className="pointer-events-none fixed -left-[9999px] top-0 h-[1280px] w-[1280px] overflow-hidden opacity-0"
         />
 
-        {/* Top Floating Controls */}
-        <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/35 to-transparent px-4 py-4">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-500/90 text-white shadow-sm">
-              <Camera className="h-3.5 w-3.5" />
-            </span>
-            <div className="leading-tight">
-              <h3 className="text-xs font-bold tracking-wide text-white drop-shadow">{title}</h3>
-              <p className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-300">
-                <Zap className="h-2.5 w-2.5" />
-                {engineLabel}
-              </p>
+        {/* LEFT (PC) / FULL (Mobile): Live Camera Viewport */}
+        <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
+          {/* Top Floating Controls (Mobile full / PC minimal overlay) */}
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/35 to-transparent px-4 py-4">
+            <div className="flex items-center gap-2 md:hidden">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-500/90 text-white shadow-sm">
+                <Camera className="h-3.5 w-3.5" />
+              </span>
+              <div className="leading-tight">
+                <h3 className="text-xs font-bold tracking-wide text-white drop-shadow">{title}</h3>
+                <p className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-300">
+                  <Zap className="h-2.5 w-2.5" />
+                  {engineLabel}
+                </p>
+              </div>
+            </div>
+
+            {/* PC Engine Status Pill */}
+            <div className="hidden items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[11px] font-semibold text-emerald-300 backdrop-blur-sm md:inline-flex">
+              <Zap className="h-3 w-3" />
+              <span>{engineLabel}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {torchSupported ? (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleTorch()}
+                  className={cn(
+                    'flex h-8 w-8 items-center justify-center rounded-full backdrop-blur transition-colors cursor-pointer',
+                    torchOn
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-white/15 text-white hover:bg-white/25',
+                  )}
+                  aria-label={torchOn ? 'Matikan lampu flash' : 'Nyalakan lampu flash'}
+                >
+                  {torchOn ? <Flashlight className="h-4 w-4" /> : <FlashlightOff className="h-4 w-4" />}
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur hover:bg-white/25 cursor-pointer md:hidden"
+                aria-label="Tutup pemindai kamera"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {torchSupported ? (
-              <button
-                type="button"
-                onClick={() => void handleToggleTorch()}
-                className={cn(
-                  'flex h-8 w-8 items-center justify-center rounded-full backdrop-blur transition-colors cursor-pointer',
-                  torchOn
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'bg-white/15 text-white hover:bg-white/25',
-                )}
-                aria-label={torchOn ? 'Matikan lampu flash' : 'Nyalakan lampu flash'}
-              >
-                {torchOn ? <Flashlight className="h-4 w-4" /> : <FlashlightOff className="h-4 w-4" />}
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur hover:bg-white/25 cursor-pointer"
-              aria-label="Tutup pemindai kamera"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Full-Frame Live Video Viewfinder (no cropping box restriction!) */}
-        <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
           <video
             ref={videoRef}
             playsInline
             muted
             autoPlay
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover md:object-contain"
           />
 
           {/* Non-blocking visual guide only — full frame is actively scanned */}
@@ -799,8 +805,8 @@ export function CameraScannerModal({
           </p>
         </div>
 
-        {/* White Rounded Bottom Sheet */}
-        <div className="relative z-20 -mt-3 rounded-t-3xl bg-white px-6 pb-6 pt-5 text-center text-slate-800 shadow-[0_-8px_30px_rgba(0,0,0,0.2)]">
+        {/* MOBILE Bottom Sheet (hidden on PC) */}
+        <div className="relative z-20 -mt-3 rounded-t-3xl bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 text-center text-slate-800 shadow-[0_-8px_30px_rgba(0,0,0,0.2)] md:hidden">
           {cameraError ? (
             <div className="mb-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-left text-xs text-rose-700">
               <p className="font-bold">Gagal mengakses kamera</p>
@@ -823,13 +829,13 @@ export function CameraScannerModal({
           {cameras.length > 1 ? (
             <div className="mt-3.5 flex items-center gap-2">
               <label
-                htmlFor={`cam-select-${containerId}`}
+                htmlFor={`cam-select-m-${containerId}`}
                 className="shrink-0 text-[11px] font-semibold text-slate-500"
               >
                 Kamera:
               </label>
               <select
-                id={`cam-select-${containerId}`}
+                id={`cam-select-m-${containerId}`}
                 value={selectedCameraId}
                 onChange={(e) => {
                   const nextId = e.target.value;
@@ -848,6 +854,83 @@ export function CameraScannerModal({
               </select>
             </div>
           ) : null}
+        </div>
+
+        {/* DESKTOP Right Sidebar Control Panel (hidden on Mobile) */}
+        <div className="hidden w-80 shrink-0 flex-col justify-between border-l border-slate-100 bg-white p-6 md:flex">
+          <div className="space-y-5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-sm shadow-orange-500/25">
+                  <ScanBarcode className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold leading-tight text-slate-900">{title}</h3>
+                  <p className="text-[11px] text-slate-500">Mode Desktop Widescreen</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                aria-label="Tutup pemindai kamera"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {cameraError ? (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700">
+                <p className="font-bold">Gagal mengakses kamera</p>
+                <p className="mt-1 leading-relaxed">{cameraError}</p>
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/70 p-4 text-xs text-slate-700">
+                <p className="font-bold text-slate-900">Panduan Scan Cepat</p>
+                <ul className="space-y-1.5 text-[11px] leading-relaxed text-slate-600">
+                  <li>&bull; Deteksi aktif di <span className="font-semibold text-slate-800">seluruh layar</span> tanpa kotak sempit.</li>
+                  <li>&bull; Mendukung posisi <span className="font-semibold text-slate-800">lurus, vertikal 90&deg;, &amp; miring</span>.</li>
+                  <li>&bull; Format: Code-128, QR Code, EAN-13, Code-39.</li>
+                  <li>&bull; Pastikan cahaya cukup &amp; label tidak silau.</li>
+                </ul>
+              </div>
+            )}
+
+            {cameras.length > 0 ? (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={`cam-select-d-${containerId}`}
+                  className="text-[11px] font-semibold text-slate-600"
+                >
+                  Pilih Perangkat Kamera
+                </label>
+                <select
+                  id={`cam-select-d-${containerId}`}
+                  value={selectedCameraId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedCameraId(nextId);
+                    if (typeof window !== 'undefined') {
+                      window.localStorage.setItem(CAMERA_PREF_KEY, nextId);
+                    }
+                  }}
+                  className="h-9 w-full truncate rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none"
+                >
+                  {cameras.map((cam) => (
+                    <option key={cam.id} value={cam.id}>
+                      {cam.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="space-y-2.5 border-t border-slate-100 pt-4">
+            <Button variant="outline" className="w-full" onClick={onClose}>
+              Tutup Pemindai
+            </Button>
+          </div>
         </div>
       </div>
     </div>
