@@ -9,7 +9,23 @@ import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { sendSuccess } from '../utils/response';
 
-export const STORAGE_ROOT = path.resolve(process.cwd(), 'storage', 'uploads');
+export const STORAGE_ROOT = process.env.STORAGE_DIR
+  ? path.resolve(process.env.STORAGE_DIR)
+  : path.resolve(process.cwd(), 'storage', 'uploads');
+
+let documentBlobsTableReady = false;
+
+async function ensureDocumentBlobsTable(): Promise<void> {
+  if (documentBlobsTableReady) return;
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS document_blobs (
+      document_id CHAR(36) NOT NULL PRIMARY KEY,
+      data LONGBLOB NOT NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  documentBlobsTableReady = true;
+}
 
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -162,6 +178,19 @@ export async function uploadDocument(req: Request, res: Response, next: NextFunc
       },
     });
 
+    // Persist binary in MySQL so uploaded images/docs survive ephemeral redeploys (e.g. Hostinger)
+    try {
+      const fileBuffer = fs.readFileSync(req.file.path);
+      await ensureDocumentBlobsTable();
+      await prisma.$executeRaw`
+        INSERT INTO document_blobs (document_id, data, created_at)
+        VALUES (${created.id}, ${fileBuffer}, NOW(3))
+        ON DUPLICATE KEY UPDATE data = ${fileBuffer}
+      `;
+    } catch {
+      // Non-fatal: local disk copy is still available
+    }
+
     sendSuccess(res, created, { statusCode: 201, message: 'Dokumen berhasil diunggah.' });
   } catch (error) {
     next(error);
@@ -184,18 +213,50 @@ export async function downloadDocument(req: Request, res: Response, next: NextFu
       throw new AppError(403, 'Akses path file tidak diizinkan.');
     }
 
-    if (!fs.existsSync(resolvedPath)) {
-      throw new AppError(404, 'File fisik tidak ditemukan di penyimpanan server.');
-    }
-
     res.setHeader('Content-Type', doc.mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Cache-Control', 'private, max-age=300');
     res.setHeader(
       'Content-Disposition',
       `inline; filename="${encodeURIComponent(doc.originalName)}"`,
     );
-    fs.createReadStream(resolvedPath).pipe(res);
+
+    if (fs.existsSync(resolvedPath)) {
+      fs.createReadStream(resolvedPath).pipe(res);
+      return;
+    }
+
+    // Fallback: check alternate monorepo path (apps/api/storage/uploads)
+    const altRoot = path.resolve(process.cwd(), 'apps', 'api', 'storage', 'uploads');
+    const altPath = path.resolve(altRoot, cleanedRelative);
+    if (altPath.startsWith(altRoot + path.sep) && fs.existsSync(altPath)) {
+      fs.createReadStream(altPath).pipe(res);
+      return;
+    }
+
+    // Fallback: restore from persistent MySQL document_blobs (survives Hostinger redeploys)
+    try {
+      await ensureDocumentBlobsTable();
+      const rows = await prisma.$queryRaw<Array<{ data: Buffer | Uint8Array }>>`
+        SELECT data FROM document_blobs WHERE document_id = ${doc.id} LIMIT 1
+      `;
+      if (rows.length > 0 && rows[0].data) {
+        const buf = Buffer.isBuffer(rows[0].data) ? rows[0].data : Buffer.from(rows[0].data);
+        // Re-hydrate local disk cache best-effort
+        try {
+          fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+          fs.writeFileSync(resolvedPath, buf);
+        } catch {
+          // ignore disk cache write failure
+        }
+        res.send(buf);
+        return;
+      }
+    } catch {
+      // Fall through to 404
+    }
+
+    throw new AppError(404, 'File fisik tidak ditemukan di penyimpanan server. Silakan unggah ulang.');
   } catch (error) {
     next(error);
   }

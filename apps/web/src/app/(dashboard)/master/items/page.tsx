@@ -50,6 +50,16 @@ interface UomOption {
   name: string;
 }
 
+interface ParentUnitCompat {
+  id: string;
+  parentItemId: string;
+  sku: string;
+  name: string;
+  itemType: ItemTypeValue;
+  qtyPerUnit: number | null;
+  positionNotes: string | null;
+}
+
 interface ItemRecord {
   id: string;
   sku: string;
@@ -66,6 +76,8 @@ interface ItemRecord {
   isActive: boolean;
   category: CategoryOption;
   uom: UomOption;
+  parentUnits?: ParentUnitCompat[];
+  childPartsCount?: number;
 }
 
 const ITEM_TYPE_LABELS: Record<ItemTypeValue, string> = {
@@ -136,12 +148,16 @@ export default function MasterItemsPage() {
   const [sortBy, setSortBy] = React.useState('createdAt');
   const [sortOrder, setSortOrder] = React.useState<'asc' | 'desc'>('desc');
   const [filterItemType, setFilterItemType] = React.useState('');
+  const [filterParentItemId, setFilterParentItemId] = React.useState('');
   const [filterTrackingMode, setFilterTrackingMode] = React.useState('');
   const [filterMovementClass, setFilterMovementClass] = React.useState('');
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<ItemRecord | null>(null);
   const [specRows, setSpecRows] = React.useState<Array<{ label: string; value: string }>>([]);
+  const [compatRows, setCompatRows] = React.useState<
+    Array<{ parentItemId: string; qtyPerUnit: string; positionNotes: string }>
+  >([]);
   const [pendingPhotos, setPendingPhotos] = React.useState<File[]>([]);
   const [pendingDocs, setPendingDocs] = React.useState<File[]>([]);
   const [uploadingFiles, setUploadingFiles] = React.useState(false);
@@ -154,7 +170,10 @@ export default function MasterItemsPage() {
   const canDelete = hasPermission('master.item:delete');
 
   const itemsQuery = useQuery({
-    queryKey: ['items', { page, search, sortBy, sortOrder, filterItemType, filterTrackingMode, filterMovementClass }],
+    queryKey: [
+      'items',
+      { page, search, sortBy, sortOrder, filterItemType, filterParentItemId, filterTrackingMode, filterMovementClass },
+    ],
     queryFn: () =>
       apiClient.getPaginated<ItemRecord>('/items', {
         page,
@@ -163,11 +182,32 @@ export default function MasterItemsPage() {
         sortBy,
         sortOrder,
         itemType: filterItemType || undefined,
+        parentItemId: filterParentItemId || undefined,
         trackingMode: filterTrackingMode || undefined,
         movementClass: filterMovementClass || undefined,
       }),
     enabled: hasPermission('master.item:read'),
   });
+
+  // Load CBU_UNIT & CKD_SKD items as parent unit options for part compatibility
+  const parentCbuQuery = useQuery({
+    queryKey: ['items', 'parent-options', 'CBU_UNIT'],
+    queryFn: () => apiClient.getPaginated<ItemRecord>('/items', { page: 1, limit: 100, itemType: 'CBU_UNIT' }),
+    enabled: hasPermission('master.item:read'),
+    staleTime: 60 * 1000,
+  });
+
+  const parentCkdQuery = useQuery({
+    queryKey: ['items', 'parent-options', 'CKD_SKD'],
+    queryFn: () => apiClient.getPaginated<ItemRecord>('/items', { page: 1, limit: 100, itemType: 'CKD_SKD' }),
+    enabled: hasPermission('master.item:read'),
+    staleTime: 60 * 1000,
+  });
+
+  const parentUnitOptions = React.useMemo(() => {
+    const merged = [...(parentCbuQuery.data?.data ?? []), ...(parentCkdQuery.data?.data ?? [])];
+    return merged.sort((a, b) => a.name.localeCompare(b.name));
+  }, [parentCbuQuery.data, parentCkdQuery.data]);
 
   const categoriesQuery = useQuery({
     queryKey: ['item-categories', 'options'],
@@ -319,6 +359,7 @@ export default function MasterItemsPage() {
       { label: 'Merk / OEM', value: '' },
       { label: 'Dimensi / Ukuran', value: '' },
     ]);
+    setCompatRows([]);
     setPendingPhotos([]);
     setPendingDocs([]);
     itemForm.reset({
@@ -344,6 +385,15 @@ export default function MasterItemsPage() {
         ? item.specifications.map((s) => ({ label: s.label, value: s.value }))
         : [],
     );
+    setCompatRows(
+      Array.isArray(item.parentUnits) && item.parentUnits.length > 0
+        ? item.parentUnits.map((pu) => ({
+            parentItemId: pu.parentItemId,
+            qtyPerUnit: pu.qtyPerUnit !== null ? String(pu.qtyPerUnit) : '',
+            positionNotes: pu.positionNotes ?? '',
+          }))
+        : [],
+    );
     setPendingPhotos([]);
     setPendingDocs([]);
     itemForm.reset({
@@ -367,11 +417,20 @@ export default function MasterItemsPage() {
       .map((s) => ({ label: s.label.trim(), value: s.value.trim() }))
       .filter((s) => s.label.length > 0 && s.value.length > 0);
 
+    const cleanedCompats = compatRows
+      .filter((c) => c.parentItemId.trim().length > 0)
+      .map((c) => ({
+        parentItemId: c.parentItemId,
+        qtyPerUnit: c.qtyPerUnit.trim() !== '' && Number(c.qtyPerUnit) > 0 ? Number(c.qtyPerUnit) : null,
+        positionNotes: c.positionNotes.trim() || null,
+      }));
+
     const normalized: CreateItemInput = {
       ...values,
       barcode: values.barcode ? values.barcode : null,
       description: values.description ? values.description : null,
       specifications: cleanedSpecs.length > 0 ? cleanedSpecs : null,
+      compatibilities: cleanedCompats,
     };
 
     if (editingItem) {
@@ -422,6 +481,45 @@ export default function MasterItemsPage() {
       cell: ({ row }) => (
         <Badge variant="outline">{ITEM_TYPE_LABELS[row.original.itemType] ?? row.original.itemType}</Badge>
       ),
+    },
+    {
+      id: 'parentUnits',
+      header: 'Induk / Kompatibilitas',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const isParentType = row.original.itemType === 'CBU_UNIT' || row.original.itemType === 'CKD_SKD';
+        if (isParentType) {
+          const count = row.original.childPartsCount ?? 0;
+          return count > 0 ? (
+            <Badge variant="default">{count} Part Terkait</Badge>
+          ) : (
+            <span className="text-[11px] text-slate-400">Unit Induk</span>
+          );
+        }
+        const parents = row.original.parentUnits ?? [];
+        if (parents.length === 0) {
+          return <span className="text-[11px] text-slate-400">Universal / Umum</span>;
+        }
+        return (
+          <div className="flex flex-wrap gap-1">
+            {parents.slice(0, 2).map((p) => (
+              <Link
+                key={p.id}
+                href={`/master/items/detail?id=${p.parentItemId}`}
+                className="inline-flex items-center rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700 ring-1 ring-inset ring-orange-200 hover:bg-orange-100"
+                title={`${p.sku} — ${p.name}${p.positionNotes ? ` (${p.positionNotes})` : ''}`}
+              >
+                {p.name}
+              </Link>
+            ))}
+            {parents.length > 2 ? (
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                +{parents.length - 2}
+              </span>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       accessorKey: 'trackingMode',
@@ -582,6 +680,22 @@ export default function MasterItemsPage() {
               {ItemTypeEnum.options.map((t) => (
                 <option key={t} value={t}>
                   {ITEM_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={filterParentItemId}
+              onChange={(e) => {
+                setFilterParentItemId(e.target.value);
+                setPage(1);
+              }}
+              className="w-52"
+              aria-label="Filter induk unit"
+            >
+              <option value="">Semua Induk Unit</option>
+              {parentUnitOptions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  Induk: {u.name} ({u.sku})
                 </option>
               ))}
             </Select>
@@ -791,6 +905,104 @@ export default function MasterItemsPage() {
             <Label htmlFor="item-desc">Deskripsi Barang (Opsional)</Label>
             <Textarea id="item-desc" placeholder="Keterangan singkat fungsi atau kompatibilitas..." {...itemForm.register('description')} />
           </div>
+
+          {/* Induk Unit / Kompatibilitas (Many-to-Many) */}
+          {itemForm.watch('itemType') !== 'CBU_UNIT' && itemForm.watch('itemType') !== 'CKD_SKD' ? (
+            <div className="space-y-2 rounded-xl border border-orange-200/80 bg-[#FFF7ED]/60 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <Label className="mb-0 text-xs font-bold text-slate-900">
+                    Induk Unit / Kompatibilitas (Opsional · Bisa Lebih Dari 1)
+                  </Label>
+                  <p className="text-[11px] text-slate-500">
+                    Hubungkan part ini ke 1 atau beberapa unit CBU / CKD (mis. Mur A → Isuzu Tipe A &amp; Tipe B).
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setCompatRows((prev) => [
+                      ...prev,
+                      { parentItemId: '', qtyPerUnit: '', positionNotes: '' },
+                    ])
+                  }
+                >
+                  <Plus className="h-3 w-3" />
+                  Tambah Induk
+                </Button>
+              </div>
+
+              {compatRows.length === 0 ? (
+                <p className="text-[11px] italic text-slate-500">
+                  Belum dikaitkan ke unit induk (berlaku umum / universal).
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {compatRows.map((row, idx) => (
+                    <div key={idx} className="grid grid-cols-1 gap-1.5 sm:grid-cols-12 sm:items-center">
+                      <div className="sm:col-span-6">
+                        <Select
+                          value={row.parentItemId}
+                          onChange={(e) => {
+                            const next = [...compatRows];
+                            next[idx] = { ...next[idx], parentItemId: e.target.value };
+                            setCompatRows(next);
+                          }}
+                          className="h-8 text-xs"
+                        >
+                          <option value="">Pilih Unit Induk (CBU / CKD)...</option>
+                          {parentUnitOptions
+                            .filter((u) => u.id !== editingItem?.id)
+                            .map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.name} ({u.sku})
+                              </option>
+                            ))}
+                        </Select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Input
+                          type="number"
+                          min={0.01}
+                          step="0.01"
+                          value={row.qtyPerUnit}
+                          onChange={(e) => {
+                            const next = [...compatRows];
+                            next[idx] = { ...next[idx], qtyPerUnit: e.target.value };
+                            setCompatRows(next);
+                          }}
+                          placeholder="Qty/Unit"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1 sm:col-span-4">
+                        <Input
+                          value={row.positionNotes}
+                          onChange={(e) => {
+                            const next = [...compatRows];
+                            next[idx] = { ...next[idx], positionNotes: e.target.value };
+                            setCompatRows(next);
+                          }}
+                          placeholder="Posisi (mis. Roda Depan)"
+                          className="h-8 text-xs"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setCompatRows((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {/* Spesifikasi Teknis */}
           <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3">

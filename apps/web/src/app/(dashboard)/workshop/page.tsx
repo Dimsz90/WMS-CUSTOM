@@ -38,7 +38,12 @@ interface WorkOrderRecord {
   complaintNotes: string | null;
   createdAt: string;
   customer: { id: string; code: string; name: string };
-  itemUnit: { id: string; vinNo: string; color: string | null } | null;
+  itemUnit: {
+    id: string;
+    vinNo: string;
+    color: string | null;
+    item?: { id: string; sku: string; name: string } | null;
+  } | null;
   mechanic: { id: string; fullName: string } | null;
   items: WoItemRecord[];
 }
@@ -54,6 +59,7 @@ interface ItemOption {
   sku: string;
   name: string;
   itemType: ItemTypeValue;
+  parentUnits?: Array<{ parentItemId: string; positionNotes: string | null }>;
 }
 
 interface BinOption {
@@ -559,11 +565,29 @@ export default function WorkshopPage() {
                       placeholder="Pilih Item / Jasa..."
                       searchPlaceholder="Cari SKU atau nama part/jasa..."
                       required
-                      options={(itemsQuery.data?.data ?? []).map((it) => ({
-                        value: it.id,
-                        label: `${it.sku} — ${it.name}`,
-                        sublabel: it.itemType,
-                      }))}
+                      options={(() => {
+                        const unitItemId = detailWo.itemUnit?.item?.id;
+                        const list = [...(itemsQuery.data?.data ?? [])];
+                        if (unitItemId) {
+                          list.sort((a, b) => {
+                            const aMatch = (a.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
+                            const bMatch = (b.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
+                            return bMatch - aMatch;
+                          });
+                        }
+                        return list.map((it) => {
+                          const match = unitItemId
+                            ? (it.parentUnits ?? []).find((p) => p.parentItemId === unitItemId)
+                            : undefined;
+                          return {
+                            value: it.id,
+                            label: `${match ? '★ ' : ''}${it.sku} — ${it.name}`,
+                            sublabel: match
+                              ? `Cocok untuk Unit Ini${match.positionNotes ? ` (${match.positionNotes})` : ''} • ${it.itemType}`
+                              : it.itemType,
+                          };
+                        });
+                      })()}
                     />
                   </div>
                   {!isServiceItem ? (

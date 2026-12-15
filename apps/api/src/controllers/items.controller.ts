@@ -1,6 +1,7 @@
+import crypto from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
 import { DocumentReferenceType, Prisma } from '@prisma/client';
-import { CreateItemInput, ItemQuery, UpdateItemInput } from '@wms/shared';
+import { CreateItemInput, ItemCompatibilityInput, ItemQuery, UpdateItemInput } from '@wms/shared';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { buildPaginationMeta, sendSuccess } from '../utils/response';
@@ -9,6 +10,62 @@ const ITEM_INCLUDE = {
   category: { select: { id: true, code: true, name: true } },
   uom: { select: { id: true, code: true, name: true } },
 } satisfies Prisma.ItemInclude;
+
+let itemCompatTableReady = false;
+
+async function ensureItemCompatibilitiesTable(): Promise<void> {
+  if (itemCompatTableReady) return;
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS item_compatibilities (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      parent_item_id CHAR(36) NOT NULL,
+      child_item_id CHAR(36) NOT NULL,
+      qty_per_unit DECIMAL(18, 4) NULL,
+      position_notes VARCHAR(160) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      UNIQUE KEY uq_item_compat_pair (parent_item_id, child_item_id),
+      INDEX idx_item_compat_parent (parent_item_id),
+      INDEX idx_item_compat_child (child_item_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  itemCompatTableReady = true;
+}
+
+interface RawCompatRow {
+  id: string;
+  parent_item_id: string;
+  child_item_id: string;
+  qty_per_unit: Prisma.Decimal | string | number | null;
+  position_notes: string | null;
+}
+
+async function syncItemCompatibilities(
+  childItemId: string,
+  entries: ItemCompatibilityInput[],
+): Promise<void> {
+  await ensureItemCompatibilitiesTable();
+
+  // Deduplicate by parentItemId and disallow self-reference
+  const deduped = new Map<string, ItemCompatibilityInput>();
+  for (const entry of entries) {
+    if (entry.parentItemId === childItemId) continue;
+    deduped.set(entry.parentItemId, entry);
+  }
+
+  await prisma.$executeRaw`
+    DELETE FROM item_compatibilities WHERE child_item_id = ${childItemId}
+  `;
+
+  for (const entry of deduped.values()) {
+    const rowId = crypto.randomUUID();
+    const qtyVal = entry.qtyPerUnit !== undefined && entry.qtyPerUnit !== null ? Number(entry.qtyPerUnit) : null;
+    const notesVal = entry.positionNotes?.trim() || null;
+    await prisma.$executeRaw`
+      INSERT INTO item_compatibilities (id, parent_item_id, child_item_id, qty_per_unit, position_notes, created_at)
+      VALUES (${rowId}, ${entry.parentItemId}, ${childItemId}, ${qtyVal}, ${notesVal}, NOW(3))
+    `;
+  }
+}
 
 function generateInternalEan13(): string {
   // Prefix 899 (Indonesia internal) + 9 digits from timestamp/random + EAN-13 check digit
@@ -40,12 +97,34 @@ async function generateUniqueBarcode(): Promise<string> {
 
 export async function listItems(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { page, limit, search, sortBy, sortOrder, categoryId, itemType, trackingMode, movementClass, isActive } =
-      req.query as unknown as ItemQuery;
+    const {
+      page,
+      limit,
+      search,
+      sortBy,
+      sortOrder,
+      categoryId,
+      parentItemId,
+      itemType,
+      trackingMode,
+      movementClass,
+      isActive,
+    } = req.query as unknown as ItemQuery;
     const skip = (page - 1) * limit;
+
+    await ensureItemCompatibilitiesTable();
+
+    let compatibleChildIds: string[] | null = null;
+    if (parentItemId) {
+      const compatRows = await prisma.$queryRaw<Array<{ child_item_id: string }>>`
+        SELECT child_item_id FROM item_compatibilities WHERE parent_item_id = ${parentItemId}
+      `;
+      compatibleChildIds = compatRows.map((r) => r.child_item_id);
+    }
 
     const where: Prisma.ItemWhereInput = {
       ...(categoryId ? { categoryId } : {}),
+      ...(compatibleChildIds !== null ? { id: { in: compatibleChildIds } } : {}),
       ...(itemType ? { itemType } : {}),
       ...(trackingMode ? { trackingMode } : {}),
       ...(movementClass ? { movementClass } : {}),
@@ -75,7 +154,74 @@ export async function listItems(req: Request, res: Response, next: NextFunction)
       prisma.item.count({ where }),
     ]);
 
-    sendSuccess(res, items, { meta: buildPaginationMeta(page, limit, total) });
+    // Attach parentUnits & childPartsCount to each returned item in 1 batch query
+    const itemIds = items.map((it) => it.id);
+    const parentMap = new Map<
+      string,
+      Array<{
+        id: string;
+        parentItemId: string;
+        sku: string;
+        name: string;
+        itemType: string;
+        qtyPerUnit: number | null;
+        positionNotes: string | null;
+      }>
+    >();
+    const childCountMap = new Map<string, number>();
+
+    if (itemIds.length > 0) {
+      const [asChildRows, asParentCounts] = await Promise.all([
+        prisma.$queryRaw<RawCompatRow[]>`
+          SELECT id, parent_item_id, child_item_id, qty_per_unit, position_notes
+          FROM item_compatibilities
+          WHERE child_item_id IN (${Prisma.join(itemIds)})
+        `,
+        prisma.$queryRaw<Array<{ parent_item_id: string; cnt: bigint | number }>>`
+          SELECT parent_item_id, COUNT(*) AS cnt
+          FROM item_compatibilities
+          WHERE parent_item_id IN (${Prisma.join(itemIds)})
+          GROUP BY parent_item_id
+        `,
+      ]);
+
+      for (const row of asParentCounts) {
+        childCountMap.set(row.parent_item_id, Number(row.cnt));
+      }
+
+      if (asChildRows.length > 0) {
+        const parentIds = Array.from(new Set(asChildRows.map((r) => r.parent_item_id)));
+        const parentItems = await prisma.item.findMany({
+          where: { id: { in: parentIds } },
+          select: { id: true, sku: true, name: true, itemType: true },
+        });
+        const parentById = new Map(parentItems.map((p) => [p.id, p]));
+
+        for (const r of asChildRows) {
+          const parent = parentById.get(r.parent_item_id);
+          if (!parent) continue;
+          const list = parentMap.get(r.child_item_id) ?? [];
+          list.push({
+            id: r.id,
+            parentItemId: parent.id,
+            sku: parent.sku,
+            name: parent.name,
+            itemType: parent.itemType,
+            qtyPerUnit: r.qty_per_unit !== null ? Number(r.qty_per_unit) : null,
+            positionNotes: r.position_notes,
+          });
+          parentMap.set(r.child_item_id, list);
+        }
+      }
+    }
+
+    const enriched = items.map((it) => ({
+      ...it,
+      parentUnits: parentMap.get(it.id) ?? [],
+      childPartsCount: childCountMap.get(it.id) ?? 0,
+    }));
+
+    sendSuccess(res, enriched, { meta: buildPaginationMeta(page, limit, total) });
   } catch (error) {
     next(error);
   }
@@ -84,7 +230,9 @@ export async function listItems(req: Request, res: Response, next: NextFunction)
 export async function getItemById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params as { id: string };
-    const [item, attachments] = await Promise.all([
+    await ensureItemCompatibilitiesTable();
+
+    const [item, attachments, parentCompatRows, childCompatRows] = await Promise.all([
       prisma.item.findUnique({
         where: { id },
         include: {
@@ -135,12 +283,89 @@ export async function getItemById(req: Request, res: Response, next: NextFunctio
         },
         orderBy: { createdAt: 'desc' },
       }),
+      prisma.$queryRaw<RawCompatRow[]>`
+        SELECT id, parent_item_id, child_item_id, qty_per_unit, position_notes
+        FROM item_compatibilities
+        WHERE child_item_id = ${id}
+        ORDER BY created_at ASC
+      `,
+      prisma.$queryRaw<RawCompatRow[]>`
+        SELECT id, parent_item_id, child_item_id, qty_per_unit, position_notes
+        FROM item_compatibilities
+        WHERE parent_item_id = ${id}
+        ORDER BY created_at ASC
+      `,
     ]);
 
     if (!item) {
       throw new AppError(404, 'Item tidak ditemukan.');
     }
-    sendSuccess(res, { ...item, attachments });
+
+    const [parentRecords, childRecords] = await Promise.all([
+      parentCompatRows.length > 0
+        ? prisma.item.findMany({
+            where: { id: { in: parentCompatRows.map((r) => r.parent_item_id) } },
+            select: { id: true, sku: true, name: true, itemType: true },
+          })
+        : Promise.resolve([]),
+      childCompatRows.length > 0
+        ? prisma.item.findMany({
+            where: { id: { in: childCompatRows.map((r) => r.child_item_id) } },
+            select: {
+              id: true,
+              sku: true,
+              name: true,
+              itemType: true,
+              minStock: true,
+              uom: { select: { code: true } },
+              stockBalances: { select: { qtyOnHand: true, qtyReserved: true } },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const parentRecordMap = new Map(parentRecords.map((p) => [p.id, p]));
+    const childRecordMap = new Map(childRecords.map((c) => [c.id, c]));
+
+    const parentUnits = parentCompatRows
+      .map((r) => {
+        const p = parentRecordMap.get(r.parent_item_id);
+        if (!p) return null;
+        return {
+          id: r.id,
+          parentItemId: p.id,
+          sku: p.sku,
+          name: p.name,
+          itemType: p.itemType,
+          qtyPerUnit: r.qty_per_unit !== null ? Number(r.qty_per_unit) : null,
+          positionNotes: r.position_notes,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    const childParts = childCompatRows
+      .map((r) => {
+        const c = childRecordMap.get(r.child_item_id);
+        if (!c) return null;
+        const totalOnHand = c.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
+        const totalReserved = c.stockBalances.reduce((s, b) => s + Number(b.qtyReserved), 0);
+        return {
+          id: r.id,
+          childItemId: c.id,
+          sku: c.sku,
+          name: c.name,
+          itemType: c.itemType,
+          uomCode: c.uom.code,
+          qtyPerUnit: r.qty_per_unit !== null ? Number(r.qty_per_unit) : null,
+          positionNotes: r.position_notes,
+          totalOnHand,
+          available: Math.max(0, totalOnHand - totalReserved),
+          minStock: Number(c.minStock),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    sendSuccess(res, { ...item, attachments, parentUnits, childParts });
   } catch (error) {
     next(error);
   }
@@ -173,6 +398,11 @@ export async function createItem(req: Request, res: Response, next: NextFunction
       },
       include: ITEM_INCLUDE,
     });
+
+    if (body.compatibilities && body.compatibilities.length > 0) {
+      await syncItemCompatibilities(item.id, body.compatibilities);
+    }
+
     sendSuccess(res, item, { statusCode: 201, message: 'Item berhasil dibuat.' });
   } catch (error) {
     next(error);
@@ -234,6 +464,11 @@ export async function updateItem(req: Request, res: Response, next: NextFunction
       },
       include: ITEM_INCLUDE,
     });
+
+    if (body.compatibilities !== undefined) {
+      await syncItemCompatibilities(id, body.compatibilities);
+    }
+
     sendSuccess(res, item, { message: 'Item berhasil diperbarui.' });
   } catch (error) {
     next(error);

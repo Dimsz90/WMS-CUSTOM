@@ -87,6 +87,28 @@ interface ItemDetailData {
     customer: { id: string; code: string; name: string } | null;
   }>;
   attachments: ItemAttachment[];
+  parentUnits?: Array<{
+    id: string;
+    parentItemId: string;
+    sku: string;
+    name: string;
+    itemType: ItemTypeValue;
+    qtyPerUnit: number | null;
+    positionNotes: string | null;
+  }>;
+  childParts?: Array<{
+    id: string;
+    childItemId: string;
+    sku: string;
+    name: string;
+    itemType: ItemTypeValue;
+    uomCode: string;
+    qtyPerUnit: number | null;
+    positionNotes: string | null;
+    totalOnHand: number;
+    available: number;
+    minStock: number;
+  }>;
 }
 
 function AuthenticatedPhoto({
@@ -99,10 +121,13 @@ function AuthenticatedPhoto({
   onClick?: (src: string) => void;
 }) {
   const [src, setSrc] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
 
   React.useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
+    setFailed(false);
+    setSrc(null);
     const token = getAuthToken();
 
     fetch(`${API_BASE_URL}/files/${fileId}`, {
@@ -110,17 +135,33 @@ function AuthenticatedPhoto({
     })
       .then((res) => (res.ok ? res.blob() : null))
       .then((blob) => {
-        if (!active || !blob) return;
+        if (!active) return;
+        if (!blob) {
+          setFailed(true);
+          return;
+        }
         objectUrl = URL.createObjectURL(blob);
         setSrc(objectUrl);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setFailed(true);
+      });
 
     return () => {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [fileId]);
+
+  if (failed) {
+    return (
+      <div className="flex h-36 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-rose-200 bg-rose-50/40 px-3 text-center text-[11px] text-rose-600">
+        <ImageIcon className="h-5 w-5 opacity-60" />
+        <span className="font-semibold">File gambar tidak tersedia</span>
+        <span className="text-[10px] text-slate-500">Silakan unggah ulang via &quot;Tambah Foto&quot;</span>
+      </div>
+    );
+  }
 
   if (!src) {
     return (
@@ -395,6 +436,49 @@ function ItemDetailContent() {
             )}
           </div>
 
+          {/* Induk Unit / Kompatibilitas (untuk Sparepart/Consumable) */}
+          {item.itemType !== 'CBU_UNIT' && item.itemType !== 'CKD_SKD' ? (
+            <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+              <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-orange-600" />
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Induk Unit / Kompatibilitas ({(item.parentUnits ?? []).length})
+                  </h2>
+                </div>
+              </div>
+
+              {(item.parentUnits ?? []).length === 0 ? (
+                <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
+                  Belum dikaitkan ke unit induk (berlaku universal). Anda dapat mengatur induk unit lewat tombol &quot;Ubah&quot; di Master Item.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {(item.parentUnits ?? []).map((pu) => (
+                    <Link
+                      key={pu.id}
+                      href={`/master/items/detail?id=${pu.parentItemId}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-orange-100 bg-[#FFF7ED]/60 px-3.5 py-2.5 transition-colors hover:bg-orange-50"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-900">{pu.name}</p>
+                        <p className="font-mono text-[11px] text-orange-700">
+                          {pu.sku}
+                          {pu.positionNotes ? ` · ${pu.positionNotes}` : ''}
+                        </p>
+                      </div>
+                      {pu.qtyPerUnit !== null ? (
+                        <Badge variant="outline" className="shrink-0">
+                          {formatNumberID(pu.qtyPerUnit)} {item.uom.code}/unit
+                        </Badge>
+                      ) : null}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+
           {/* Spesifikasi & Deskripsi */}
           <div className="rounded-xl border border-slate-200/80 bg-white p-5">
             <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
@@ -440,6 +524,74 @@ function ItemDetailContent() {
 
         {/* Right: Stock Balances, Units & Recent Ledger */}
         <div className="space-y-6 lg:col-span-7">
+          {/* Daftar Sparepart / BOM (untuk Unit Induk CBU_UNIT / CKD_SKD) */}
+          {item.itemType === 'CBU_UNIT' || item.itemType === 'CKD_SKD' ? (
+            <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-orange-600" />
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Daftar Sparepart / Komponen Unit ({(item.childParts ?? []).length})
+                  </h2>
+                </div>
+                <Link
+                  href="/master/items"
+                  className="text-xs font-semibold text-orange-600 hover:underline"
+                >
+                  Kelola di Master Item
+                </Link>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-600">
+                    <tr>
+                      <th className="px-4 py-2.5">SKU &amp; Nama Part</th>
+                      <th className="px-4 py-2.5">Posisi</th>
+                      <th className="px-4 py-2.5 text-right">Qty / Unit</th>
+                      <th className="px-4 py-2.5 text-right">Stok Tersedia</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(item.childParts ?? []).length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
+                          Belum ada sparepart yang dikaitkan ke unit induk ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      (item.childParts ?? []).map((cp) => (
+                        <tr key={cp.id} className="hover:bg-orange-50/30">
+                          <td className="px-4 py-2.5">
+                            <Link
+                              href={`/master/items/detail?id=${cp.childItemId}`}
+                              className="font-mono font-bold text-slate-900 hover:text-orange-600 hover:underline"
+                            >
+                              {cp.sku}
+                            </Link>
+                            <p className="text-[11px] text-slate-600">{cp.name}</p>
+                          </td>
+                          <td className="px-4 py-2.5 text-slate-600">{cp.positionNotes || '-'}</td>
+                          <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-800">
+                            {cp.qtyPerUnit !== null ? `${formatNumberID(cp.qtyPerUnit)} ${cp.uomCode}` : '-'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <span
+                              className={`font-mono font-bold ${
+                                cp.available <= cp.minStock ? 'text-rose-600' : 'text-emerald-700'
+                              }`}
+                            >
+                              {formatNumberID(cp.available)} {cp.uomCode}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
           {/* Posisi Stok per Bin */}
           <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
             <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5">

@@ -60,12 +60,21 @@ export const ItemSpecificationSchema = z.object({
 
 export type ItemSpecification = z.infer<typeof ItemSpecificationSchema>;
 
+export const ItemCompatibilityInputSchema = z.object({
+  parentItemId: z.string().uuid('Parent Item ID harus berupa UUID yang valid'),
+  qtyPerUnit: z.coerce.number().positive('Qty per unit harus lebih dari 0').optional().nullable(),
+  positionNotes: z.string().trim().max(160).optional().nullable(),
+});
+
+export type ItemCompatibilityInput = z.infer<typeof ItemCompatibilityInputSchema>;
+
 export const CreateItemSchema = z.object({
   sku: z.string().trim().min(1, 'SKU wajib diisi').max(80),
   barcode: z.string().trim().max(100).optional().nullable(),
   name: z.string().trim().min(1, 'Nama item wajib diisi').max(200),
   description: z.string().trim().optional().nullable(),
   specifications: z.array(ItemSpecificationSchema).optional().nullable(),
+  compatibilities: z.array(ItemCompatibilityInputSchema).optional(),
   categoryId: z.string().uuid('Category ID harus berupa UUID yang valid'),
   uomId: z.string().uuid('UOM ID harus berupa UUID yang valid'),
   itemType: ItemTypeEnum,
@@ -82,6 +91,7 @@ export type UpdateItemInput = z.infer<typeof UpdateItemSchema>;
 
 export const ItemQuerySchema = PaginationQuerySchema.extend({
   categoryId: z.string().uuid().optional(),
+  parentItemId: z.string().uuid().optional(),
   itemType: ItemTypeEnum.optional(),
   trackingMode: TrackingModeEnum.optional(),
   movementClass: MovementClassEnum.optional(),
