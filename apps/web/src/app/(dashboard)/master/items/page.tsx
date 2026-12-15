@@ -153,6 +153,7 @@ export default function MasterItemsPage() {
   const [filterMovementClass, setFilterMovementClass] = React.useState('');
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [modalTab, setModalTab] = React.useState<'basic' | 'compat' | 'media'>('basic');
   const [editingItem, setEditingItem] = React.useState<ItemRecord | null>(null);
   const [specRows, setSpecRows] = React.useState<Array<{ label: string; value: string }>>([]);
   const [compatRows, setCompatRows] = React.useState<
@@ -355,6 +356,7 @@ export default function MasterItemsPage() {
 
   const openCreateDialog = () => {
     setEditingItem(null);
+    setModalTab('basic');
     setSpecRows([
       { label: 'Merk / OEM', value: '' },
       { label: 'Dimensi / Ukuran', value: '' },
@@ -380,6 +382,7 @@ export default function MasterItemsPage() {
 
   const openEditDialog = (item: ItemRecord) => {
     setEditingItem(item);
+    setModalTab('basic');
     setSpecRows(
       Array.isArray(item.specifications) && item.specifications.length > 0
         ? item.specifications.map((s) => ({ label: s.label, value: s.value }))
@@ -736,337 +739,415 @@ export default function MasterItemsPage() {
         emptyTitle="Belum ada master item"
       />
 
-      {/* Dialog Create/Edit Item */}
+      {/* Dialog Create/Edit Item (Tabbed Mologiz UX) */}
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => {
           setDialogOpen(open);
           if (!open) setEditingItem(null);
         }}
-        title={editingItem ? `Ubah Item: ${editingItem.sku}` : 'Tambah Master Item Baru'}
-        maxWidthClassName="max-w-xl"
+        title={editingItem ? `Ubah Item · ${editingItem.sku}` : 'Tambah Master Item Baru'}
+        description={
+          editingItem
+            ? editingItem.name
+            : 'Lengkapi informasi dasar, kompatibilitas induk unit, spesifikasi, dan lampiran barang.'
+        }
+        maxWidthClassName="max-w-3xl"
       >
-        <form onSubmit={itemForm.handleSubmit(onSubmitItem)} className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="item-sku">SKU</Label>
-              <Input id="item-sku" placeholder="SP-OIL-001" {...itemForm.register('sku')} />
-              {itemForm.formState.errors.sku ? (
-                <p className="mt-1 text-xs text-red-600">{itemForm.formState.errors.sku.message}</p>
-              ) : null}
-            </div>
-            <div>
-              <Label htmlFor="item-barcode">Barcode (Auto-Generate jika kosong)</Label>
-              <div className="flex items-center gap-1.5">
-                <Input
-                  id="item-barcode"
-                  placeholder="Kosongkan untuk auto-generate"
-                  className="font-mono"
-                  {...itemForm.register('barcode')}
-                />
-                <Button
+        <form onSubmit={itemForm.handleSubmit(onSubmitItem)} className="space-y-5">
+          {/* Pill Tab Switcher */}
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-orange-100/90 bg-[#FFF7ED]/70 p-1.5">
+            {(
+              [
+                { key: 'basic', label: 'Informasi Dasar' },
+                {
+                  key: 'compat',
+                  label: 'Induk & Spesifikasi',
+                  badge: compatRows.length + specRows.filter((s) => s.label.trim()).length,
+                },
+                {
+                  key: 'media',
+                  label: 'Foto & Dokumen',
+                  badge: pendingPhotos.length + pendingDocs.length,
+                },
+              ] as const
+            ).map((tab) => {
+              const active = modalTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const generated = generateClientEan13();
-                    itemForm.setValue('barcode', generated, { shouldDirty: true });
-                  }}
-                  title="Generate kode barcode EAN-13 internal"
+                  onClick={() => setModalTab(tab.key)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                    active
+                      ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/25'
+                      : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  }`}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Generate
-                </Button>
+                  <span>{tab.label}</span>
+                  {'badge' in tab && tab.badge > 0 ? (
+                    <span
+                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
+                        active ? 'bg-white/25 text-white' : 'bg-orange-100 text-orange-700'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* TAB 1: Informasi Dasar */}
+          <div className={modalTab === 'basic' ? 'space-y-4' : 'hidden'}>
+            <div className="space-y-3.5 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
+                Identitas Barang
+              </p>
+
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="item-sku">SKU *</Label>
+                  <Input id="item-sku" placeholder="SP-OIL-001" {...itemForm.register('sku')} />
+                  {itemForm.formState.errors.sku ? (
+                    <p className="mt-1 text-xs text-rose-600">{itemForm.formState.errors.sku.message}</p>
+                  ) : null}
+                </div>
+                <div>
+                  <Label htmlFor="item-barcode">Barcode (Auto-Generate jika kosong)</Label>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      id="item-barcode"
+                      placeholder="Kosongkan untuk auto-generate"
+                      className="font-mono"
+                      {...itemForm.register('barcode')}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const generated = generateClientEan13();
+                        itemForm.setValue('barcode', generated, { shouldDirty: true });
+                      }}
+                      title="Generate kode barcode EAN-13 internal"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Generate
+                    </Button>
+                  </div>
+                </div>
               </div>
-              <p className="mt-1 text-[11px] text-zinc-600">
-                Otomatis dibuatkan kode EAN-13 unik saat disimpan (kecuali Jasa/LTS).
-              </p>
+
+              <div>
+                <Label htmlFor="item-name">Nama Item *</Label>
+                <Input id="item-name" placeholder="Filter Oli Mesin..." {...itemForm.register('name')} />
+                {itemForm.formState.errors.name ? (
+                  <p className="mt-1 text-xs text-rose-600">{itemForm.formState.errors.name.message}</p>
+                ) : null}
+              </div>
+
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="item-category">Kategori *</Label>
+                  <Select id="item-category" {...itemForm.register('categoryId')}>
+                    <option value="">Pilih Kategori...</option>
+                    {(categoriesQuery.data?.data ?? []).map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name} ({cat.code})
+                      </option>
+                    ))}
+                  </Select>
+                  {itemForm.formState.errors.categoryId ? (
+                    <p className="mt-1 text-xs text-rose-600">{itemForm.formState.errors.categoryId.message}</p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <Label htmlFor="item-uom">Satuan (UOM) *</Label>
+                  <Select id="item-uom" {...itemForm.register('uomId')}>
+                    <option value="">Pilih Satuan...</option>
+                    {(uomsQuery.data?.data ?? []).map((uom) => (
+                      <option key={uom.id} value={uom.id}>
+                        {uom.name} ({uom.code})
+                      </option>
+                    ))}
+                  </Select>
+                  {itemForm.formState.errors.uomId ? (
+                    <p className="mt-1 text-xs text-rose-600">{itemForm.formState.errors.uomId.message}</p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3.5 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
+                  Pengaturan Stok &amp; Pelacakan
+                </p>
+                <label className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 rounded accent-orange-500"
+                    {...itemForm.register('isActive')}
+                  />
+                  Item Aktif
+                </label>
+              </div>
+
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="item-type">Tipe Item</Label>
+                  <Select id="item-type" {...itemForm.register('itemType')}>
+                    {ItemTypeEnum.options.map((t) => (
+                      <option key={t} value={t}>
+                        {ITEM_TYPE_LABELS[t]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="item-tracking">Mode Pelacakan Stok</Label>
+                  <Select id="item-tracking" {...itemForm.register('trackingMode')}>
+                    {TrackingModeEnum.options.map((m) => (
+                      <option key={m} value={m}>
+                        {TRACKING_MODE_LABELS[m]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-xl border border-orange-200/70 bg-[#FFF7ED]/80 p-3 text-xs text-slate-700">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
+                <div>
+                  <p className="font-bold text-slate-900">Mode Pelacakan: {watchedTrackingMode}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">{TRACKING_MODE_NOTES[watchedTrackingMode]}</p>
+                </div>
+              </div>
+
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="item-movementClass">Klasifikasi Pergerakan (FSN)</Label>
+                  <Select id="item-movementClass" {...itemForm.register('movementClass')}>
+                    {MovementClassEnum.options.map((mc) => (
+                      <option key={mc} value={mc}>
+                        {MOVEMENT_CLASS_META[mc].optionLabel}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="item-minStock">Stok Minimum</Label>
+                  <Input
+                    id="item-minStock"
+                    type="number"
+                    min={0}
+                    step="0.001"
+                    value={itemForm.watch('minStock') ?? 0}
+                    onChange={(e) =>
+                      itemForm.setValue('minStock', e.target.value === '' ? 0 : Number(e.target.value), {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      })
+                    }
+                  />
+                  {itemForm.formState.errors.minStock ? (
+                    <p className="mt-1 text-xs text-rose-600">{itemForm.formState.errors.minStock.message}</p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div>
+                <Label htmlFor="item-desc">Deskripsi Barang (Opsional)</Label>
+                <Textarea
+                  id="item-desc"
+                  rows={2}
+                  placeholder="Keterangan singkat fungsi atau catatan gudang..."
+                  {...itemForm.register('description')}
+                />
+              </div>
             </div>
           </div>
 
-          <div>
-            <Label htmlFor="item-name">Nama Item</Label>
-            <Input id="item-name" placeholder="Filter Oli Mesin..." {...itemForm.register('name')} />
-            {itemForm.formState.errors.name ? (
-              <p className="mt-1 text-xs text-red-600">{itemForm.formState.errors.name.message}</p>
-            ) : null}
-          </div>
+          {/* TAB 2: Induk Unit & Spesifikasi Teknis */}
+          <div className={modalTab === 'compat' ? 'space-y-4' : 'hidden'}>
+            {itemForm.watch('itemType') !== 'CBU_UNIT' && itemForm.watch('itemType') !== 'CKD_SKD' ? (
+              <div className="space-y-3 rounded-2xl border border-orange-200/80 bg-[#FFF7ED]/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900">
+                      Induk Unit / Kompatibilitas (Bisa Lebih Dari 1)
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Hubungkan part ini ke 1 atau beberapa unit CBU / CKD (mis. Mur A &rarr; Isuzu Tipe A &amp; Tipe B).
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setCompatRows((prev) => [
+                        ...prev,
+                        { parentItemId: '', qtyPerUnit: '', positionNotes: '' },
+                      ])
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Induk
+                  </Button>
+                </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="item-category">Kategori</Label>
-              <Select id="item-category" {...itemForm.register('categoryId')}>
-                <option value="">Pilih Kategori...</option>
-                {(categoriesQuery.data?.data ?? []).map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name} ({cat.code})
-                  </option>
-                ))}
-              </Select>
-              {itemForm.formState.errors.categoryId ? (
-                <p className="mt-1 text-xs text-red-600">{itemForm.formState.errors.categoryId.message}</p>
-              ) : null}
-            </div>
+                {compatRows.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-orange-200 bg-white/70 px-4 py-5 text-center text-xs text-slate-500">
+                    Belum dikaitkan ke unit induk (berlaku umum / universal).
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {compatRows.map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-1 gap-2 rounded-xl border border-orange-100 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
+                      >
+                        <div className="sm:col-span-6">
+                          <Select
+                            value={row.parentItemId}
+                            onChange={(e) => {
+                              const next = [...compatRows];
+                              next[idx] = { ...next[idx], parentItemId: e.target.value };
+                              setCompatRows(next);
+                            }}
+                            className="h-8 text-xs"
+                          >
+                            <option value="">Pilih Unit Induk (CBU / CKD)...</option>
+                            {parentUnitOptions
+                              .filter((u) => u.id !== editingItem?.id)
+                              .map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.name} ({u.sku})
+                                </option>
+                              ))}
+                          </Select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <Input
+                            type="number"
+                            min={0.01}
+                            step="0.01"
+                            value={row.qtyPerUnit}
+                            onChange={(e) => {
+                              const next = [...compatRows];
+                              next[idx] = { ...next[idx], qtyPerUnit: e.target.value };
+                              setCompatRows(next);
+                            }}
+                            placeholder="Qty/Unit"
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1 sm:col-span-4">
+                          <Input
+                            value={row.positionNotes}
+                            onChange={(e) => {
+                              const next = [...compatRows];
+                              next[idx] = { ...next[idx], positionNotes: e.target.value };
+                              setCompatRows(next);
+                            }}
+                            placeholder="Posisi (mis. Roda Depan)"
+                            className="h-8 text-xs"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            onClick={() => setCompatRows((prev) => prev.filter((_, i) => i !== idx))}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-600">
+                Item bertipe <strong>{ITEM_TYPE_LABELS[itemForm.watch('itemType')]}</strong> berperan sebagai <strong>Unit Induk</strong>. Sparepart dapat dikaitkan ke unit ini dari masing-masing Master Sparepart.
+              </div>
+            )}
 
-            <div>
-              <Label htmlFor="item-uom">Satuan (UOM)</Label>
-              <Select id="item-uom" {...itemForm.register('uomId')}>
-                <option value="">Pilih Satuan...</option>
-                {(uomsQuery.data?.data ?? []).map((uom) => (
-                  <option key={uom.id} value={uom.id}>
-                    {uom.name} ({uom.code})
-                  </option>
-                ))}
-              </Select>
-              {itemForm.formState.errors.uomId ? (
-                <p className="mt-1 text-xs text-red-600">{itemForm.formState.errors.uomId.message}</p>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="item-type">Tipe Item</Label>
-              <Select id="item-type" {...itemForm.register('itemType')}>
-                {ItemTypeEnum.options.map((t) => (
-                  <option key={t} value={t}>
-                    {ITEM_TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="item-tracking">Mode Pelacakan Stok</Label>
-              <Select id="item-tracking" {...itemForm.register('trackingMode')}>
-                {TrackingModeEnum.options.map((m) => (
-                  <option key={m} value={m}>
-                    {TRACKING_MODE_LABELS[m]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2.5 rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
-            <div>
-              <p className="font-semibold">Konsekuensi Mode Pelacakan ({watchedTrackingMode}):</p>
-              <p className="mt-0.5">{TRACKING_MODE_NOTES[watchedTrackingMode]}</p>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="item-movementClass">Klasifikasi Pergerakan (FSN)</Label>
-              <Select id="item-movementClass" {...itemForm.register('movementClass')}>
-                {MovementClassEnum.options.map((mc) => (
-                  <option key={mc} value={mc}>
-                    {MOVEMENT_CLASS_META[mc].optionLabel}
-                  </option>
-                ))}
-              </Select>
-              <p className="mt-1 text-[11px] text-zinc-500">
-                Pilih <strong>Otomatis</strong> agar dihitung dari riwayat transaksi keluar, atau atur manual untuk barang baru.
-              </p>
-            </div>
-            <div>
-              <Label htmlFor="item-minStock">Stok Minimum</Label>
-              <Input
-                id="item-minStock"
-                type="number"
-                min={0}
-                step="0.001"
-                value={itemForm.watch('minStock') ?? 0}
-                onChange={(e) =>
-                  itemForm.setValue('minStock', e.target.value === '' ? 0 : Number(e.target.value), {
-                    shouldValidate: true,
-                    shouldDirty: true,
-                  })
-                }
-              />
-              {itemForm.formState.errors.minStock ? (
-                <p className="mt-1 text-xs text-red-600">{itemForm.formState.errors.minStock.message}</p>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex items-center">
-            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-slate-300"
-                {...itemForm.register('isActive')}
-              />
-              Item Aktif
-            </label>
-          </div>
-
-          <div>
-            <Label htmlFor="item-desc">Deskripsi Barang (Opsional)</Label>
-            <Textarea id="item-desc" placeholder="Keterangan singkat fungsi atau kompatibilitas..." {...itemForm.register('description')} />
-          </div>
-
-          {/* Induk Unit / Kompatibilitas (Many-to-Many) */}
-          {itemForm.watch('itemType') !== 'CBU_UNIT' && itemForm.watch('itemType') !== 'CKD_SKD' ? (
-            <div className="space-y-2 rounded-xl border border-orange-200/80 bg-[#FFF7ED]/60 p-3.5">
+            <div className="space-y-3 rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <Label className="mb-0 text-xs font-bold text-slate-900">
-                    Induk Unit / Kompatibilitas (Opsional · Bisa Lebih Dari 1)
-                  </Label>
+                  <p className="text-xs font-bold text-slate-900">Spesifikasi Teknis (Opsional)</p>
                   <p className="text-[11px] text-slate-500">
-                    Hubungkan part ini ke 1 atau beberapa unit CBU / CKD (mis. Mur A → Isuzu Tipe A &amp; Tipe B).
+                    Tambahkan atribut seperti Merk/OEM, Berat, Dimensi, Material, atau Tegangan.
                   </p>
                 </div>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    setCompatRows((prev) => [
-                      ...prev,
-                      { parentItemId: '', qtyPerUnit: '', positionNotes: '' },
-                    ])
-                  }
+                  onClick={() => setSpecRows((prev) => [...prev, { label: '', value: '' }])}
                 >
-                  <Plus className="h-3 w-3" />
-                  Tambah Induk
+                  <Plus className="h-3.5 w-3.5" />
+                  Tambah Baris
                 </Button>
               </div>
-
-              {compatRows.length === 0 ? (
-                <p className="text-[11px] italic text-slate-500">
-                  Belum dikaitkan ke unit induk (berlaku umum / universal).
-                </p>
+              {specRows.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-5 text-center text-xs text-slate-500">
+                  Belum ada spesifikasi teknis.
+                </div>
               ) : (
                 <div className="space-y-2">
-                  {compatRows.map((row, idx) => (
-                    <div key={idx} className="grid grid-cols-1 gap-1.5 sm:grid-cols-12 sm:items-center">
-                      <div className="sm:col-span-6">
-                        <Select
-                          value={row.parentItemId}
-                          onChange={(e) => {
-                            const next = [...compatRows];
-                            next[idx] = { ...next[idx], parentItemId: e.target.value };
-                            setCompatRows(next);
-                          }}
-                          className="h-8 text-xs"
-                        >
-                          <option value="">Pilih Unit Induk (CBU / CKD)...</option>
-                          {parentUnitOptions
-                            .filter((u) => u.id !== editingItem?.id)
-                            .map((u) => (
-                              <option key={u.id} value={u.id}>
-                                {u.name} ({u.sku})
-                              </option>
-                            ))}
-                        </Select>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <Input
-                          type="number"
-                          min={0.01}
-                          step="0.01"
-                          value={row.qtyPerUnit}
-                          onChange={(e) => {
-                            const next = [...compatRows];
-                            next[idx] = { ...next[idx], qtyPerUnit: e.target.value };
-                            setCompatRows(next);
-                          }}
-                          placeholder="Qty/Unit"
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                      <div className="flex items-center gap-1 sm:col-span-4">
-                        <Input
-                          value={row.positionNotes}
-                          onChange={(e) => {
-                            const next = [...compatRows];
-                            next[idx] = { ...next[idx], positionNotes: e.target.value };
-                            setCompatRows(next);
-                          }}
-                          placeholder="Posisi (mis. Roda Depan)"
-                          className="h-8 text-xs"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setCompatRows((prev) => prev.filter((_, i) => i !== idx))}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                        </Button>
-                      </div>
+                  {specRows.map((row, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <Input
+                        value={row.label}
+                        onChange={(e) => {
+                          const next = [...specRows];
+                          next[idx] = { ...next[idx], label: e.target.value };
+                          setSpecRows(next);
+                        }}
+                        placeholder="Nama (mis. Berat)"
+                        className="h-8 text-xs"
+                      />
+                      <Input
+                        value={row.value}
+                        onChange={(e) => {
+                          const next = [...specRows];
+                          next[idx] = { ...next[idx], value: e.target.value };
+                          setSpecRows(next);
+                        }}
+                        placeholder="Nilai (mis. 1,5 kg)"
+                        className="h-8 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0"
+                        onClick={() => setSpecRows((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                      </Button>
                     </div>
                   ))}
                 </div>
               )}
             </div>
-          ) : null}
-
-          {/* Spesifikasi Teknis */}
-          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-            <div className="flex items-center justify-between">
-              <Label className="mb-0 text-xs font-bold text-slate-800">Spesifikasi Teknis (Opsional)</Label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSpecRows((prev) => [...prev, { label: '', value: '' }])}
-              >
-                <Plus className="h-3 w-3" />
-                Tambah Baris
-              </Button>
-            </div>
-            {specRows.length === 0 ? (
-              <p className="text-[11px] text-slate-500">
-                Belum ada spesifikasi. Klik &quot;Tambah Baris&quot; untuk menambahkan Merk, Berat, Dimensi, Material, dll.
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                {specRows.map((row, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <Input
-                      value={row.label}
-                      onChange={(e) => {
-                        const next = [...specRows];
-                        next[idx] = { ...next[idx], label: e.target.value };
-                        setSpecRows(next);
-                      }}
-                      placeholder="Nama (mis. Berat)"
-                      className="h-8 text-xs"
-                    />
-                    <Input
-                      value={row.value}
-                      onChange={(e) => {
-                        const next = [...specRows];
-                        next[idx] = { ...next[idx], value: e.target.value };
-                        setSpecRows(next);
-                      }}
-                      placeholder="Nilai (mis. 1,5 kg)"
-                      className="h-8 text-xs"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSpecRows((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
-          {/* Upload Gambar & Dokumen Pendukung */}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <ImagePlus className="h-3.5 w-3.5 text-slate-600" />
+          {/* TAB 3: Foto & Dokumen Pendukung */}
+          <div className={modalTab === 'media' ? 'grid gap-4 sm:grid-cols-2' : 'hidden'}>
+            <div className="rounded-2xl border border-dashed border-orange-200 bg-[#FFF7ED]/40 p-4">
+              <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <ImagePlus className="h-4 w-4 text-orange-600" />
                 Gambar / Foto Barang
               </Label>
+              <p className="mt-0.5 text-[11px] text-slate-500">Format JPG, PNG, atau WEBP (maks. 10 MB).</p>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -1075,16 +1156,16 @@ export default function MasterItemsPage() {
                   const files = Array.from(e.target.files ?? []);
                   if (files.length > 0) setPendingPhotos((prev) => [...prev, ...files]);
                 }}
-                className="mt-1.5 block w-full text-xs text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-200"
+                className="mt-3 block w-full text-xs text-slate-600 file:mr-2.5 file:rounded-full file:border-0 file:bg-orange-500 file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-orange-600 cursor-pointer"
               />
               {pendingPhotos.length > 0 ? (
-                <div className="mt-2 space-y-1">
+                <div className="mt-3 space-y-1.5 rounded-xl border border-orange-100 bg-white p-2.5">
                   {pendingPhotos.map((f, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11px] text-slate-600">
-                      <span className="truncate">{f.name}</span>
+                    <div key={idx} className="flex items-center justify-between text-[11px] text-slate-700">
+                      <span className="truncate font-medium">{f.name}</span>
                       <button
                         type="button"
-                        className="ml-2 text-rose-600 hover:underline cursor-pointer"
+                        className="ml-2 font-semibold text-rose-600 hover:underline cursor-pointer"
                         onClick={() => setPendingPhotos((prev) => prev.filter((_, i) => i !== idx))}
                       >
                         Hapus
@@ -1095,11 +1176,12 @@ export default function MasterItemsPage() {
               ) : null}
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <FileText className="h-3.5 w-3.5 text-slate-600" />
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-4">
+              <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <FileText className="h-4 w-4 text-orange-600" />
                 Dokumen / Datasheet (PDF/Excel)
               </Label>
+              <p className="mt-0.5 text-[11px] text-slate-500">Format PDF, XLSX, XLS, atau CSV.</p>
               <input
                 type="file"
                 accept=".pdf,.xlsx,.xls,.csv"
@@ -1108,16 +1190,16 @@ export default function MasterItemsPage() {
                   const files = Array.from(e.target.files ?? []);
                   if (files.length > 0) setPendingDocs((prev) => [...prev, ...files]);
                 }}
-                className="mt-1.5 block w-full text-xs text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-200"
+                className="mt-3 block w-full text-xs text-slate-600 file:mr-2.5 file:rounded-full file:border-0 file:bg-slate-800 file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-900 cursor-pointer"
               />
               {pendingDocs.length > 0 ? (
-                <div className="mt-2 space-y-1">
+                <div className="mt-3 space-y-1.5 rounded-xl border border-slate-100 bg-white p-2.5">
                   {pendingDocs.map((f, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11px] text-slate-600">
-                      <span className="truncate">{f.name}</span>
+                    <div key={idx} className="flex items-center justify-between text-[11px] text-slate-700">
+                      <span className="truncate font-medium">{f.name}</span>
                       <button
                         type="button"
-                        className="ml-2 text-rose-600 hover:underline cursor-pointer"
+                        className="ml-2 font-semibold text-rose-600 hover:underline cursor-pointer"
                         onClick={() => setPendingDocs((prev) => prev.filter((_, i) => i !== idx))}
                       >
                         Hapus
@@ -1129,18 +1211,24 @@ export default function MasterItemsPage() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Batal
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-              {uploadingFiles
-                ? 'Mengunggah lampiran...'
-                : editingItem
-                  ? 'Simpan Perubahan'
-                  : 'Simpan Item'}
-            </Button>
+          {/* Sticky Clean Action Footer */}
+          <div className="sticky -bottom-5 -mx-5 flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 px-5 py-3.5 backdrop-blur sm:-mx-6 sm:px-6">
+            <p className="hidden text-[11px] text-slate-400 sm:block">
+              Semua perubahan di ketiga tab akan tersimpan sekaligus.
+            </p>
+            <div className="ml-auto flex items-center gap-2">
+              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+                Batal
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                {uploadingFiles
+                  ? 'Mengunggah lampiran...'
+                  : editingItem
+                    ? 'Simpan Perubahan'
+                    : 'Simpan Item'}
+              </Button>
+            </div>
           </div>
         </form>
       </Dialog>
