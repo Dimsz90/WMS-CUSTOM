@@ -163,6 +163,7 @@ export async function getOperationalReports(req: Request, res: Response, next: N
             name: true,
             itemType: true,
             trackingMode: true,
+            movementClass: true,
             minStock: true,
             uom: { select: { code: true } },
             category: { select: { name: true } },
@@ -254,6 +255,13 @@ export async function getOperationalReports(req: Request, res: Response, next: N
 
     type VelocityClass = 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING' | 'NO_STOCK';
 
+    const VELOCITY_LABEL: Record<VelocityClass, string> = {
+      FAST_MOVING: 'Fast Moving',
+      SLOW_MOVING: 'Slow Moving',
+      NON_MOVING: 'Non-Moving',
+      NO_STOCK: 'Belum Ada Stok',
+    };
+
     const stockVelocity = itemsWithStock
       .map((item) => {
         const totalOnHand = item.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
@@ -262,18 +270,33 @@ export async function getOperationalReports(req: Request, res: Response, next: N
         const turnoverRatio =
           totalOnHand > 0 ? Number((stats.totalOutQty / totalOnHand).toFixed(2)) : stats.totalOutQty > 0 ? stats.totalOutQty : 0;
 
-        let classification: VelocityClass = 'NO_STOCK';
+        let actualClassification: VelocityClass = 'NO_STOCK';
         let recommendation = 'Belum ada stok maupun pergerakan keluar.';
 
         if (stats.outTxCount >= 3 || stats.totalOutQty >= 10 || (stats.totalOutQty > 0 && turnoverRatio >= 0.5)) {
-          classification = 'FAST_MOVING';
+          actualClassification = 'FAST_MOVING';
           recommendation = 'Simpan di rak depan (fast-pick) & jaga stok di atas minimum.';
         } else if (stats.totalOutQty > 0) {
-          classification = 'SLOW_MOVING';
+          actualClassification = 'SLOW_MOVING';
           recommendation = 'Pergerakan lambat — hindari pembelian berlebih (overstock).';
         } else if (totalOnHand > 0) {
-          classification = 'NON_MOVING';
+          actualClassification = 'NON_MOVING';
           recommendation = `Stok mengendap (${periodDays} hari tanpa keluar) — evaluasi promo/retur/clearance.`;
+        }
+
+        const isManual = item.movementClass !== 'AUTO';
+        const classification: VelocityClass = isManual
+          ? (item.movementClass as VelocityClass)
+          : actualClassification;
+        const isMismatch =
+          isManual &&
+          actualClassification !== classification &&
+          !(actualClassification === 'NO_STOCK' && totalOnHand === 0);
+
+        if (isMismatch) {
+          recommendation = `Target Manual: ${VELOCITY_LABEL[classification]}, namun aktual ${periodDays} hari: ${VELOCITY_LABEL[actualClassification]} — evaluasi re-slotting rak.`;
+        } else if (isManual && actualClassification === 'NO_STOCK') {
+          recommendation = `Diatur manual sebagai ${VELOCITY_LABEL[classification]} (belum ada stok/riwayat keluar).`;
         }
 
         return {
@@ -283,6 +306,10 @@ export async function getOperationalReports(req: Request, res: Response, next: N
           categoryName: item.category.name,
           itemType: item.itemType,
           uomCode: item.uom.code,
+          movementClass: item.movementClass,
+          classificationSource: isManual ? ('MANUAL' as const) : ('AUTO' as const),
+          actualClassification,
+          isMismatch,
           totalOnHand,
           totalOutQty: stats.totalOutQty,
           outTxCount: stats.outTxCount,

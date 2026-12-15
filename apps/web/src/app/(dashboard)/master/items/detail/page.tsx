@@ -17,7 +17,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ItemSpecification, ItemTypeValue, TrackingModeValue } from '@wms/shared';
+import type { ItemSpecification, ItemTypeValue, MovementClassValue, TrackingModeValue } from '@wms/shared';
 import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { DocumentAttachmentsPanel } from '@/components/shared/document-attachments';
 import { Badge } from '@/components/ui/badge';
@@ -45,6 +45,7 @@ interface ItemDetailData {
   specifications: ItemSpecification[] | null;
   itemType: ItemTypeValue;
   trackingMode: TrackingModeValue;
+  movementClass?: MovementClassValue;
   minStock: string | number;
   isActive: boolean;
   createdAt: string;
@@ -268,6 +269,26 @@ function ItemDetailContent() {
             </Badge>
             <Badge variant="outline">{item.itemType}</Badge>
             <Badge variant="secondary">{item.trackingMode}</Badge>
+            <Badge
+              variant={
+                item.movementClass === 'FAST_MOVING'
+                  ? 'success'
+                  : item.movementClass === 'SLOW_MOVING'
+                    ? 'warning'
+                    : item.movementClass === 'NON_MOVING'
+                      ? 'destructive'
+                      : 'secondary'
+              }
+            >
+              FSN:{' '}
+              {item.movementClass === 'FAST_MOVING'
+                ? 'Fast Moving (Manual)'
+                : item.movementClass === 'SLOW_MOVING'
+                  ? 'Slow Moving (Manual)'
+                  : item.movementClass === 'NON_MOVING'
+                    ? 'Non-Moving (Manual)'
+                    : 'Auto (Transaksi)'}
+            </Badge>
           </div>
           <p className="font-mono text-xs text-slate-500">
             SKU: <strong className="text-slate-900">{item.sku}</strong>

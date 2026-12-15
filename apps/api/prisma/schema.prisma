@@ -113,6 +113,13 @@ enum InspectionStatus {
   REJECTED
 }
 
+enum MovementClass {
+  AUTO
+  FAST_MOVING
+  SLOW_MOVING
+  NON_MOVING
+}
+
 enum StocktakeStatus {
   DRAFT
   COUNTING
@@ -299,6 +306,7 @@ model Item {
   uomId         String         @map("uom_id") @db.Char(36)
   itemType      ItemType       @map("item_type")
   trackingMode  TrackingMode   @default(NONE) @map("tracking_mode")
+  movementClass MovementClass  @default(AUTO) @map("movement_class")
   minStock      Decimal        @default(0) @map("min_stock") @db.Decimal(18, 4)
   isActive      Boolean        @default(true) @map("is_active")
   createdAt     DateTime       @default(now()) @map("created_at")
@@ -319,6 +327,7 @@ model Item {
   @@index([barcode])
   @@index([itemType])
   @@index([trackingMode])
+  @@index([movementClass])
   @@map("items")
 }
 

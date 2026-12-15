@@ -12,6 +12,7 @@ import {
   CreateItemSchema,
   ItemCategorySchema,
   ItemTypeEnum,
+  MovementClassEnum,
   TrackingModeEnum,
   UomSchema,
   UpdateItemSchema,
@@ -19,6 +20,7 @@ import {
   type ItemCategoryInput,
   type ItemSpecification,
   type ItemTypeValue,
+  type MovementClassValue,
   type TrackingModeValue,
   type UomInput,
   type UpdateItemInput,
@@ -59,6 +61,7 @@ interface ItemRecord {
   uomId: string;
   itemType: ItemTypeValue;
   trackingMode: TrackingModeValue;
+  movementClass: MovementClassValue;
   minStock: string | number;
   isActive: boolean;
   category: CategoryOption;
@@ -85,6 +88,32 @@ const TRACKING_MODE_NOTES: Record<TrackingModeValue, string> = {
   SERIAL_VIN: 'Setiap unit memiliki Nomor Rangka/VIN unik dengan kuantitas tepat 1 per transaksi.',
 };
 
+const MOVEMENT_CLASS_META: Record<
+  MovementClassValue,
+  { label: string; optionLabel: string; variant: 'secondary' | 'success' | 'warning' | 'destructive' }
+> = {
+  AUTO: {
+    label: 'Auto (Transaksi)',
+    optionLabel: 'Otomatis (Ikut Transaksi Keluar)',
+    variant: 'secondary',
+  },
+  FAST_MOVING: {
+    label: 'Fast Moving',
+    optionLabel: 'Fast Moving (Manual)',
+    variant: 'success',
+  },
+  SLOW_MOVING: {
+    label: 'Slow Moving',
+    optionLabel: 'Slow Moving (Manual)',
+    variant: 'warning',
+  },
+  NON_MOVING: {
+    label: 'Non-Moving',
+    optionLabel: 'Non-Moving / Dead Stock (Manual)',
+    variant: 'destructive',
+  },
+};
+
 function generateClientEan13(): string {
   const timePart = String(Date.now()).slice(-6);
   const randPart = String(Math.floor(100 + Math.random() * 900));
@@ -108,6 +137,7 @@ export default function MasterItemsPage() {
   const [sortOrder, setSortOrder] = React.useState<'asc' | 'desc'>('desc');
   const [filterItemType, setFilterItemType] = React.useState('');
   const [filterTrackingMode, setFilterTrackingMode] = React.useState('');
+  const [filterMovementClass, setFilterMovementClass] = React.useState('');
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<ItemRecord | null>(null);
@@ -124,7 +154,7 @@ export default function MasterItemsPage() {
   const canDelete = hasPermission('master.item:delete');
 
   const itemsQuery = useQuery({
-    queryKey: ['items', { page, search, sortBy, sortOrder, filterItemType, filterTrackingMode }],
+    queryKey: ['items', { page, search, sortBy, sortOrder, filterItemType, filterTrackingMode, filterMovementClass }],
     queryFn: () =>
       apiClient.getPaginated<ItemRecord>('/items', {
         page,
@@ -134,6 +164,7 @@ export default function MasterItemsPage() {
         sortOrder,
         itemType: filterItemType || undefined,
         trackingMode: filterTrackingMode || undefined,
+        movementClass: filterMovementClass || undefined,
       }),
     enabled: hasPermission('master.item:read'),
   });
@@ -161,6 +192,7 @@ export default function MasterItemsPage() {
       uomId: '',
       itemType: 'SPAREPART',
       trackingMode: 'NONE',
+      movementClass: 'AUTO',
       minStock: 0,
       isActive: true,
     },
@@ -298,6 +330,7 @@ export default function MasterItemsPage() {
       uomId: uomsQuery.data?.data[0]?.id ?? '',
       itemType: 'SPAREPART',
       trackingMode: 'NONE',
+      movementClass: 'AUTO',
       minStock: 0,
       isActive: true,
     });
@@ -322,6 +355,7 @@ export default function MasterItemsPage() {
       uomId: item.uomId,
       itemType: item.itemType,
       trackingMode: item.trackingMode,
+      movementClass: item.movementClass ?? 'AUTO',
       minStock: Number(item.minStock),
       isActive: item.isActive,
     });
@@ -396,6 +430,15 @@ export default function MasterItemsPage() {
         const mode = row.original.trackingMode;
         const variant = mode === 'SERIAL_VIN' ? 'warning' : mode === 'BATCH' ? 'default' : 'secondary';
         return <Badge variant={variant}>{mode}</Badge>;
+      },
+    },
+    {
+      accessorKey: 'movementClass',
+      header: 'Klasifikasi FSN',
+      cell: ({ row }) => {
+        const mc = row.original.movementClass ?? 'AUTO';
+        const meta = MOVEMENT_CLASS_META[mc];
+        return <Badge variant={meta.variant}>{meta.label}</Badge>;
       },
     },
     {
@@ -558,6 +601,22 @@ export default function MasterItemsPage() {
                 </option>
               ))}
             </Select>
+            <Select
+              value={filterMovementClass}
+              onChange={(e) => {
+                setFilterMovementClass(e.target.value);
+                setPage(1);
+              }}
+              className="w-44"
+              aria-label="Filter klasifikasi FSN"
+            >
+              <option value="">Semua FSN</option>
+              {MovementClassEnum.options.map((mc) => (
+                <option key={mc} value={mc}>
+                  {MOVEMENT_CLASS_META[mc].label}
+                </option>
+              ))}
+            </Select>
           </>
         }
         emptyTitle="Belum ada master item"
@@ -684,6 +743,19 @@ export default function MasterItemsPage() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
+              <Label htmlFor="item-movementClass">Klasifikasi Pergerakan (FSN)</Label>
+              <Select id="item-movementClass" {...itemForm.register('movementClass')}>
+                {MovementClassEnum.options.map((mc) => (
+                  <option key={mc} value={mc}>
+                    {MOVEMENT_CLASS_META[mc].optionLabel}
+                  </option>
+                ))}
+              </Select>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Pilih <strong>Otomatis</strong> agar dihitung dari riwayat transaksi keluar, atau atur manual untuk barang baru.
+              </p>
+            </div>
+            <div>
               <Label htmlFor="item-minStock">Stok Minimum</Label>
               <Input
                 id="item-minStock"
@@ -702,16 +774,17 @@ export default function MasterItemsPage() {
                 <p className="mt-1 text-xs text-red-600">{itemForm.formState.errors.minStock.message}</p>
               ) : null}
             </div>
-            <div className="flex items-end pb-2">
-              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300"
-                  {...itemForm.register('isActive')}
-                />
-                Item Aktif
-              </label>
-            </div>
+          </div>
+
+          <div className="flex items-center">
+            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-slate-300"
+                {...itemForm.register('isActive')}
+              />
+              Item Aktif
+            </label>
           </div>
 
           <div>

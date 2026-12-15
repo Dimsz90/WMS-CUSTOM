@@ -40,7 +40,7 @@ async function generateUniqueBarcode(): Promise<string> {
 
 export async function listItems(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { page, limit, search, sortBy, sortOrder, categoryId, itemType, trackingMode, isActive } =
+    const { page, limit, search, sortBy, sortOrder, categoryId, itemType, trackingMode, movementClass, isActive } =
       req.query as unknown as ItemQuery;
     const skip = (page - 1) * limit;
 
@@ -48,6 +48,7 @@ export async function listItems(req: Request, res: Response, next: NextFunction)
       ...(categoryId ? { categoryId } : {}),
       ...(itemType ? { itemType } : {}),
       ...(trackingMode ? { trackingMode } : {}),
+      ...(movementClass ? { movementClass } : {}),
       ...(isActive !== undefined ? { isActive } : {}),
       ...(search
         ? {
@@ -60,7 +61,7 @@ export async function listItems(req: Request, res: Response, next: NextFunction)
         : {}),
     };
 
-    const allowedSortFields = new Set(['sku', 'name', 'itemType', 'trackingMode', 'createdAt', 'isActive']);
+    const allowedSortFields = new Set(['sku', 'name', 'itemType', 'trackingMode', 'movementClass', 'createdAt', 'isActive']);
     const orderField = sortBy && allowedSortFields.has(sortBy) ? sortBy : 'createdAt';
 
     const [items, total] = await Promise.all([
@@ -166,6 +167,7 @@ export async function createItem(req: Request, res: Response, next: NextFunction
         uomId: body.uomId,
         itemType: body.itemType,
         trackingMode: body.trackingMode ?? 'NONE',
+        movementClass: body.movementClass ?? 'AUTO',
         minStock: body.minStock ?? 0,
         isActive: body.isActive ?? true,
       },
@@ -226,6 +228,7 @@ export async function updateItem(req: Request, res: Response, next: NextFunction
         ...(body.uomId !== undefined ? { uom: { connect: { id: body.uomId } } } : {}),
         ...(body.itemType !== undefined ? { itemType: body.itemType } : {}),
         ...(body.trackingMode !== undefined ? { trackingMode: body.trackingMode } : {}),
+        ...(body.movementClass !== undefined ? { movementClass: body.movementClass } : {}),
         ...(body.minStock !== undefined ? { minStock: body.minStock } : {}),
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
       },

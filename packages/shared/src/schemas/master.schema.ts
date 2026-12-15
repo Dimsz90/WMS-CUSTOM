@@ -11,6 +11,9 @@ export type ItemTypeValue = z.infer<typeof ItemTypeEnum>;
 export const TrackingModeEnum = z.enum(['NONE', 'BATCH', 'SERIAL_VIN']);
 export type TrackingModeValue = z.infer<typeof TrackingModeEnum>;
 
+export const MovementClassEnum = z.enum(['AUTO', 'FAST_MOVING', 'SLOW_MOVING', 'NON_MOVING']);
+export type MovementClassValue = z.infer<typeof MovementClassEnum>;
+
 export const ItemUnitStatusEnum = z.enum(['IN_TRANSIT', 'IN_STOCK', 'RESERVED', 'SOLD', 'IN_SERVICE']);
 export type ItemUnitStatusValue = z.infer<typeof ItemUnitStatusEnum>;
 
@@ -67,6 +70,7 @@ export const CreateItemSchema = z.object({
   uomId: z.string().uuid('UOM ID harus berupa UUID yang valid'),
   itemType: ItemTypeEnum,
   trackingMode: TrackingModeEnum.default('NONE'),
+  movementClass: MovementClassEnum.optional().default('AUTO'),
   minStock: z.coerce.number().min(0, 'Stok minimum tidak boleh negatif').default(0),
   isActive: z.boolean().optional().default(true),
 });
@@ -80,6 +84,7 @@ export const ItemQuerySchema = PaginationQuerySchema.extend({
   categoryId: z.string().uuid().optional(),
   itemType: ItemTypeEnum.optional(),
   trackingMode: TrackingModeEnum.optional(),
+  movementClass: MovementClassEnum.optional(),
   isActive: z
     .enum(['true', 'false'])
     .transform((v) => v === 'true')

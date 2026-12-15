@@ -19,6 +19,10 @@ interface StockVelocityItem {
   categoryName: string;
   itemType: string;
   uomCode: string;
+  movementClass?: 'AUTO' | 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING';
+  classificationSource?: 'AUTO' | 'MANUAL';
+  actualClassification?: VelocityClass;
+  isMismatch?: boolean;
   totalOnHand: number;
   totalOutQty: number;
   outTxCount: number;
@@ -485,7 +489,17 @@ export default function ReportsPage() {
                         <p className="text-[10px] text-zinc-400">{row.categoryName}</p>
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
+                          <span className="text-[10px] text-zinc-500">
+                            {row.classificationSource === 'MANUAL' ? 'Manual (Master Item)' : 'Otomatis (Transaksi)'}
+                          </span>
+                          {row.isMismatch && row.actualClassification && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                              Aktual: {VELOCITY_META[row.actualClassification].shortLabel}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono font-semibold text-zinc-900 whitespace-nowrap">
                         {formatNumberID(row.totalOnHand)} {row.uomCode}
