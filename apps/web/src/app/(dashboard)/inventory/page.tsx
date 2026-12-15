@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select } from '@/components/ui/select';
 import { useAuth } from '@/hooks/use-auth';
@@ -107,12 +108,6 @@ export default function InventoryMonitoringPage() {
   const [adjBatch, setAdjBatch] = React.useState('');
   const [adjVin, setAdjVin] = React.useState('');
   const [adjNotes, setAdjNotes] = React.useState('');
-
-  const itemsOptQuery = useQuery({
-    queryKey: ['items', 'inv-ops'],
-    queryFn: () => apiClient.getPaginated<{ id: string; sku: string; name: string }>('/items', { page: 1, limit: 100 }),
-    enabled: transferOpen || adjustOpen,
-  });
 
   const binsOptQuery = useQuery({
     queryKey: ['bins', 'inv-ops'],
@@ -682,16 +677,17 @@ export default function InventoryMonitoringPage() {
         >
           <div>
             <Label>Item / SKU</Label>
-            <SearchableSelect
+            <AsyncSearchableSelect<{ id: string; sku: string; name: string }>
               value={trfItemId}
-              onChange={setTrfItemId}
-              placeholder="Pilih Item..."
-              searchPlaceholder="Cari SKU atau nama item..."
+              onChange={(val) => setTrfItemId(val)}
+              endpoint="/items"
+              placeholder="Cari & Pilih Item..."
+              searchPlaceholder="Ketik SKU, barcode, atau nama item..."
               required
-              options={(itemsOptQuery.data?.data ?? []).map((it) => ({
+              mapOption={(it) => ({
                 value: it.id,
                 label: `${it.sku} — ${it.name}`,
-              }))}
+              })}
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -741,18 +737,18 @@ export default function InventoryMonitoringPage() {
             </div>
             <div>
               <Label>Bin Tujuan</Label>
-              <SearchableSelect
+              <AsyncSearchableSelect<{ id: string; code: string; warehouse: { code: string } }>
                 value={trfToBinId}
-                onChange={setTrfToBinId}
-                placeholder="Pilih Bin Tujuan..."
-                searchPlaceholder="Cari kode bin..."
+                onChange={(val) => setTrfToBinId(val)}
+                endpoint="/warehouse-bins"
+                placeholder="Cari & Pilih Bin Tujuan..."
+                searchPlaceholder="Ketik kode bin atau gudang..."
                 required
-                options={(binsOptQuery.data?.data ?? [])
-                  .filter((b) => b.id !== trfFromBinId)
-                  .map((b) => ({
-                    value: b.id,
-                    label: `${b.warehouse.code} / ${b.code}`,
-                  }))}
+                filterItems={(list) => list.filter((b) => b.id !== trfFromBinId)}
+                mapOption={(b) => ({
+                  value: b.id,
+                  label: `${b.warehouse.code} / ${b.code}`,
+                })}
               />
             </div>
             <div>
@@ -806,16 +802,17 @@ export default function InventoryMonitoringPage() {
         >
           <div>
             <Label>Item / SKU</Label>
-            <SearchableSelect
+            <AsyncSearchableSelect<{ id: string; sku: string; name: string }>
               value={adjItemId}
-              onChange={setAdjItemId}
-              placeholder="Pilih Item..."
-              searchPlaceholder="Cari SKU atau nama item..."
+              onChange={(val) => setAdjItemId(val)}
+              endpoint="/items"
+              placeholder="Cari & Pilih Item..."
+              searchPlaceholder="Ketik SKU, barcode, atau nama item..."
               required
-              options={(itemsOptQuery.data?.data ?? []).map((it) => ({
+              mapOption={(it) => ({
                 value: it.id,
                 label: `${it.sku} — ${it.name}`,
-              }))}
+              })}
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select } from '@/components/ui/select';
 import { useAuth } from '@/hooks/use-auth';
@@ -172,18 +173,6 @@ export default function OutboundPage() {
         status: doStatusFilter || undefined,
       }),
     enabled: tab === 'do',
-  });
-
-  const customersQuery = useQuery({
-    queryKey: ['customers', 'all'],
-    queryFn: () => apiClient.getPaginated<CustomerOption>('/customers', { page: 1, limit: 100 }),
-    enabled: createSoOpen,
-  });
-
-  const itemsQuery = useQuery({
-    queryKey: ['items', 'all'],
-    queryFn: () => apiClient.getPaginated<ItemOption>('/items', { page: 1, limit: 100 }),
-    enabled: createSoOpen,
   });
 
   const binsQuery = useQuery({
@@ -734,16 +723,17 @@ export default function OutboundPage() {
         >
           <div>
             <Label>Customer / Dealer</Label>
-            <SearchableSelect
+            <AsyncSearchableSelect<CustomerOption>
               value={customerId}
-              onChange={setCustomerId}
-              placeholder="Pilih Customer..."
-              searchPlaceholder="Cari kode atau nama customer..."
+              onChange={(val) => setCustomerId(val)}
+              endpoint="/customers"
+              placeholder="Cari & Pilih Customer..."
+              searchPlaceholder="Ketik kode atau nama customer..."
               required
-              options={(customersQuery.data?.data ?? []).map((c) => ({
+              mapOption={(c) => ({
                 value: c.id,
                 label: `${c.code} — ${c.name}`,
-              }))}
+              })}
             />
           </div>
           <div className="space-y-2">
@@ -761,20 +751,21 @@ export default function OutboundPage() {
             </div>
             {soLines.map((line, idx) => (
               <div key={idx} className="flex items-center gap-2">
-                <SearchableSelect
+                <AsyncSearchableSelect<ItemOption>
                   value={line.itemId}
                   onChange={(val) => {
                     const next = [...soLines];
                     next[idx].itemId = val;
                     setSoLines(next);
                   }}
-                  placeholder="Pilih Item..."
-                  searchPlaceholder="Cari SKU atau nama item..."
+                  endpoint="/items"
+                  placeholder="Cari & Pilih Item..."
+                  searchPlaceholder="Ketik SKU, barcode, atau nama item..."
                   required
-                  options={(itemsQuery.data?.data ?? []).map((it) => ({
+                  mapOption={(it) => ({
                     value: it.id,
                     label: `${it.sku} — ${it.name}`,
-                  }))}
+                  })}
                 />
                 <Input
                   type="number"

@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Select } from '@/components/ui/select';
 import { useAuth } from '@/hooks/use-auth';
 import { apiClient, ApiError } from '@/lib/api-client';
@@ -86,17 +86,6 @@ export default function UnitCbuRegistryPage() {
         search: search || undefined,
         currentStatus: statusFilter || undefined,
       }),
-  });
-
-  const cbuItemsQuery = useQuery({
-    queryKey: ['items', 'serial-vin-only'],
-    queryFn: () =>
-      apiClient.getPaginated<{ id: string; sku: string; name: string }>('/items', {
-        page: 1,
-        limit: 100,
-        trackingMode: 'SERIAL_VIN',
-      }),
-    enabled: createOpen,
   });
 
   const detailQuery = useQuery({
@@ -254,16 +243,18 @@ export default function UnitCbuRegistryPage() {
         >
           <div>
             <Label>Model Item (SERIAL_VIN)</Label>
-            <SearchableSelect
+            <AsyncSearchableSelect<{ id: string; sku: string; name: string }>
               value={itemId}
-              onChange={setItemId}
-              placeholder="Pilih Model Unit..."
-              searchPlaceholder="Cari SKU atau nama model..."
+              onChange={(val) => setItemId(val)}
+              endpoint="/items"
+              extraParams={{ trackingMode: 'SERIAL_VIN' }}
+              placeholder="Cari & Pilih Model Unit..."
+              searchPlaceholder="Ketik SKU atau nama model unit..."
               required
-              options={(cbuItemsQuery.data?.data ?? []).map((it) => ({
+              mapOption={(it) => ({
                 value: it.id,
                 label: `${it.sku} — ${it.name}`,
-              }))}
+              })}
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

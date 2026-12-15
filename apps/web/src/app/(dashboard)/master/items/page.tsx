@@ -27,6 +27,7 @@ import {
 } from '@wms/shared';
 import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { DataTable } from '@/components/shared/data-table';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -686,22 +687,24 @@ export default function MasterItemsPage() {
                 </option>
               ))}
             </Select>
-            <Select
-              value={filterParentItemId}
-              onChange={(e) => {
-                setFilterParentItemId(e.target.value);
-                setPage(1);
-              }}
-              className="w-52"
-              aria-label="Filter induk unit"
-            >
-              <option value="">Semua Induk Unit</option>
-              {parentUnitOptions.map((u) => (
-                <option key={u.id} value={u.id}>
-                  Induk: {u.name} ({u.sku})
-                </option>
-              ))}
-            </Select>
+            <div className="w-60">
+              <AsyncSearchableSelect<ItemRecord>
+                value={filterParentItemId}
+                onChange={(val) => {
+                  setFilterParentItemId(val);
+                  setPage(1);
+                }}
+                endpoint="/items"
+                extraParams={{ itemType: 'CBU_UNIT' }}
+                placeholder="Semua Induk Unit"
+                searchPlaceholder="Cari induk unit (SKU / nama)..."
+                mapOption={(u) => ({
+                  value: u.id,
+                  label: `Induk: ${u.name}`,
+                  sublabel: u.sku,
+                })}
+              />
+            </div>
             <Select
               value={filterTrackingMode}
               onChange={(e) => {
@@ -1012,24 +1015,27 @@ export default function MasterItemsPage() {
                         className="grid grid-cols-1 gap-2 rounded-xl border border-orange-100 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
                       >
                         <div className="sm:col-span-6">
-                          <Select
+                          <AsyncSearchableSelect<ItemRecord>
                             value={row.parentItemId}
-                            onChange={(e) => {
+                            onChange={(val) => {
                               const next = [...compatRows];
-                              next[idx] = { ...next[idx], parentItemId: e.target.value };
+                              next[idx] = { ...next[idx], parentItemId: val };
                               setCompatRows(next);
                             }}
-                            className="h-8 text-xs"
-                          >
-                            <option value="">Pilih Unit Induk (CBU / CKD)...</option>
-                            {parentUnitOptions
-                              .filter((u) => u.id !== editingItem?.id)
-                              .map((u) => (
-                                <option key={u.id} value={u.id}>
-                                  {u.name} ({u.sku})
-                                </option>
-                              ))}
-                          </Select>
+                            endpoint="/items"
+                            extraParams={{ itemType: 'CBU_UNIT' }}
+                            initialLabel={
+                              parentUnitOptions.find((u) => u.id === row.parentItemId)?.name
+                            }
+                            filterItems={(list) => list.filter((u) => u.id !== editingItem?.id)}
+                            placeholder="Cari & Pilih Unit Induk..."
+                            searchPlaceholder="Ketik SKU atau nama unit..."
+                            mapOption={(u) => ({
+                              value: u.id,
+                              label: `${u.name} (${u.sku})`,
+                              sublabel: ITEM_TYPE_LABELS[u.itemType] ?? u.itemType,
+                            })}
+                          />
                         </div>
                         <div className="sm:col-span-2">
                           <Input

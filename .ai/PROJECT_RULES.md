@@ -15,3 +15,6 @@
 
 ## 3. Batasan Scope (Out of Scope Proposal)
 - Tidak ada integrasi API CEISA real-time, tidak ada kalkulasi Landed Cost/multi-currency (simpan `currency = 'IDR'`), tidak ada modul akuntansi GL penuh, dan cetak label/dokumen menggunakan export PDF / cetak browser.
+
+## 4. Standar Dropdown & Skala Ribuan Data (WAJIB)
+- Semua dropdown untuk entitas bervolume besar (`items`, `item-units`, `vendors`, `customers`, `warehouse-bins`, `purchases`, `sales-orders`) WAJIB menggunakan `AsyncSearchableSelect` (`apps/web/src/components/ui/async-searchable-select.tsx`) dengan pencarian server-side (`?search=...&limit=25`). Dilarang memuat seluruh data dengan `limit: 100` atau memakai `<Select>` polos. Lihat detail lengkap di `AGENT.md`.

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -108,6 +109,7 @@ export default function WorkshopPage() {
 
   const [detailWo, setDetailWo] = React.useState<WorkOrderRecord | null>(null);
   const [partItemId, setPartItemId] = React.useState('');
+  const [selectedPartItem, setSelectedPartItem] = React.useState<ItemOption | null>(null);
   const [partBalanceId, setPartBalanceId] = React.useState('');
   const [partBinId, setPartBinId] = React.useState('');
   const [partBatch, setPartBatch] = React.useState('');
@@ -125,22 +127,6 @@ export default function WorkshopPage() {
       }),
   });
 
-  const customersQuery = useQuery({
-    queryKey: ['customers', 'all'],
-    queryFn: () => apiClient.getPaginated<CustomerOption>('/customers', { page: 1, limit: 100 }),
-    enabled: createOpen,
-  });
-
-  const unitsQuery = useQuery({
-    queryKey: ['item-units', 'all'],
-    queryFn: () =>
-      apiClient.getPaginated<{ id: string; vinNo: string; color: string | null; item: { name: string } }>(
-        '/item-units',
-        { page: 1, limit: 100 },
-      ),
-    enabled: createOpen,
-  });
-
   const itemsQuery = useQuery({
     queryKey: ['items', 'all'],
     queryFn: () => apiClient.getPaginated<ItemOption>('/items', { page: 1, limit: 100 }),
@@ -154,8 +140,8 @@ export default function WorkshopPage() {
   });
 
   const selectedItem = React.useMemo(
-    () => (itemsQuery.data?.data ?? []).find((it) => it.id === partItemId) ?? null,
-    [itemsQuery.data, partItemId],
+    () => selectedPartItem ?? (itemsQuery.data?.data ?? []).find((it) => it.id === partItemId) ?? null,
+    [selectedPartItem, itemsQuery.data, partItemId],
   );
   const isServiceItem = selectedItem?.itemType === 'SERVICE_LTS';
 
@@ -360,30 +346,32 @@ export default function WorkshopPage() {
         >
           <div>
             <Label>Pelanggan</Label>
-            <SearchableSelect
+            <AsyncSearchableSelect<CustomerOption>
               value={customerId}
-              onChange={setCustomerId}
-              placeholder="Pilih Pelanggan..."
-              searchPlaceholder="Cari kode atau nama pelanggan..."
+              onChange={(val) => setCustomerId(val)}
+              endpoint="/customers"
+              placeholder="Cari & Pilih Pelanggan..."
+              searchPlaceholder="Ketik kode atau nama pelanggan..."
               required
-              options={(customersQuery.data?.data ?? []).map((c) => ({
+              mapOption={(c) => ({
                 value: c.id,
                 label: `${c.code} — ${c.name}`,
-              }))}
+              })}
             />
           </div>
           <div>
             <Label>Unit Kendaraan / VIN (Opsional)</Label>
-            <SearchableSelect
+            <AsyncSearchableSelect<{ id: string; vinNo: string; color: string | null; item: { name: string } }>
               value={itemUnitId}
-              onChange={setItemUnitId}
+              onChange={(val) => setItemUnitId(val)}
+              endpoint="/item-units"
               placeholder="Tanpa VIN / Servis Umum"
-              searchPlaceholder="Cari nomor VIN atau model..."
-              options={(unitsQuery.data?.data ?? []).map((u) => ({
+              searchPlaceholder="Ketik nomor VIN atau model..."
+              mapOption={(u) => ({
                 value: u.id,
                 label: `${u.vinNo} — ${u.item.name}`,
                 sublabel: u.color ?? undefined,
-              }))}
+              })}
             />
           </div>
           <div>
@@ -559,35 +547,38 @@ export default function WorkshopPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <Label className="text-xs">Item / Jasa</Label>
-                    <SearchableSelect
+                    <AsyncSearchableSelect<ItemOption>
                       value={partItemId}
-                      onChange={setPartItemId}
-                      placeholder="Pilih Item / Jasa..."
-                      searchPlaceholder="Cari SKU atau nama part/jasa..."
+                      onChange={(val, chosen) => {
+                        setPartItemId(val);
+                        setSelectedPartItem(chosen ?? null);
+                      }}
+                      endpoint="/items"
+                      placeholder="Cari & Pilih Item / Jasa..."
+                      searchPlaceholder="Ketik SKU, barcode, atau nama part/jasa..."
                       required
-                      options={(() => {
+                      sortItems={(list) => {
                         const unitItemId = detailWo.itemUnit?.item?.id;
-                        const list = [...(itemsQuery.data?.data ?? [])];
-                        if (unitItemId) {
-                          list.sort((a, b) => {
-                            const aMatch = (a.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
-                            const bMatch = (b.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
-                            return bMatch - aMatch;
-                          });
-                        }
-                        return list.map((it) => {
-                          const match = unitItemId
-                            ? (it.parentUnits ?? []).find((p) => p.parentItemId === unitItemId)
-                            : undefined;
-                          return {
-                            value: it.id,
-                            label: `${match ? '★ ' : ''}${it.sku} — ${it.name}`,
-                            sublabel: match
-                              ? `Cocok untuk Unit Ini${match.positionNotes ? ` (${match.positionNotes})` : ''} • ${it.itemType}`
-                              : it.itemType,
-                          };
+                        if (!unitItemId) return list;
+                        return list.sort((a, b) => {
+                          const aMatch = (a.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
+                          const bMatch = (b.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
+                          return bMatch - aMatch;
                         });
-                      })()}
+                      }}
+                      mapOption={(it) => {
+                        const unitItemId = detailWo.itemUnit?.item?.id;
+                        const match = unitItemId
+                          ? (it.parentUnits ?? []).find((p) => p.parentItemId === unitItemId)
+                          : undefined;
+                        return {
+                          value: it.id,
+                          label: `${match ? '★ ' : ''}${it.sku} — ${it.name}`,
+                          sublabel: match
+                            ? `Cocok untuk Unit Ini${match.positionNotes ? ` (${match.positionNotes})` : ''} • ${it.itemType}`
+                            : it.itemType,
+                        };
+                      }}
                     />
                   </div>
                   {!isServiceItem ? (

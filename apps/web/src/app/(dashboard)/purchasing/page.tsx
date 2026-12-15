@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
@@ -151,16 +151,6 @@ export default function PurchasingPage() {
         status: statusFilter || undefined,
         poType: poTypeFilter || undefined,
       }),
-  });
-
-  const vendorsQuery = useQuery({
-    queryKey: ['vendors', 'all'],
-    queryFn: () => apiClient.getPaginated<VendorOption>('/vendors', { page: 1, limit: 100 }),
-  });
-
-  const itemsQuery = useQuery({
-    queryKey: ['items', 'all'],
-    queryFn: () => apiClient.getPaginated<ItemOption>('/items', { page: 1, limit: 100 }),
   });
 
   const createMutation = useMutation({
@@ -422,17 +412,18 @@ export default function PurchasingPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label>Vendor / Pemasok</Label>
-              <SearchableSelect
+              <AsyncSearchableSelect<VendorOption>
                 value={supplierId}
-                onChange={setSupplierId}
+                onChange={(val) => setSupplierId(val)}
+                endpoint="/vendors"
                 placeholder="Pilih Vendor..."
                 searchPlaceholder="Cari kode atau nama vendor..."
                 required
-                options={(vendorsQuery.data?.data ?? []).map((v) => ({
+                mapOption={(v) => ({
                   value: v.id,
                   label: `${v.code} — ${v.name}`,
                   sublabel: v.isImport ? 'Vendor Impor' : 'Vendor Lokal',
-                }))}
+                })}
               />
             </div>
             <div>
@@ -464,20 +455,21 @@ export default function PurchasingPage() {
               <div key={idx} className="grid grid-cols-12 items-end gap-2 rounded-lg border border-slate-200 p-2.5">
                 <div className="col-span-12 sm:col-span-6">
                   <Label className="text-xs">Item / SKU</Label>
-                  <SearchableSelect
+                  <AsyncSearchableSelect<ItemOption>
                     value={line.itemId}
                     onChange={(val) => {
                       const next = [...lineItems];
                       next[idx].itemId = val;
                       setLineItems(next);
                     }}
-                    placeholder="Pilih Item..."
-                    searchPlaceholder="Cari SKU atau nama item..."
+                    endpoint="/items"
+                    placeholder="Cari & Pilih Item..."
+                    searchPlaceholder="Ketik SKU, barcode, atau nama item..."
                     required
-                    options={(itemsQuery.data?.data ?? []).map((it) => ({
+                    mapOption={(it) => ({
                       value: it.id,
                       label: `${it.sku} — ${it.name}`,
-                    }))}
+                    })}
                   />
                 </div>
                 <div className="col-span-5 sm:col-span-2">
