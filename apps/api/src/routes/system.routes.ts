@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { AuditLogQuerySchema } from '@wms/shared';
 import {
+  getDashboardLayout,
   getDashboardSummary,
   getNotifications,
   getOperationalReports,
   importMasterCsv,
   listAuditLogs,
+  saveDashboardLayout,
 } from '../controllers/system.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import { requirePermission } from '../middlewares/rbac.middleware';
@@ -16,6 +18,8 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/dashboard/summary', getDashboardSummary);
+router.get('/dashboard/layout', getDashboardLayout);
+router.put('/dashboard/layout', saveDashboardLayout);
 router.get('/audit-logs', requirePermission('rbac:read'), validateRequest({ query: AuditLogQuerySchema }), listAuditLogs);
 router.get('/notifications', getNotifications);
 router.get('/reports/operational', requirePermission('inventory:read'), getOperationalReports);

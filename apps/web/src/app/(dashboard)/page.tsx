@@ -2,28 +2,42 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
   Archive,
   ArrowUpRight,
   Boxes,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
   Clock,
+  Eye,
   Layers,
+  Loader2,
   Lock,
   PackageX,
   ReceiptText,
+  RotateCcw,
   ShoppingBag,
   ShoppingCart,
+  SlidersHorizontal,
   Truck,
   Warehouse,
   Wrench,
+  X,
 } from 'lucide-react';
 import { SmoothAreaChart, type TrendPoint } from '@/components/dashboard/smooth-area-chart';
+import {
+  DEFAULT_DASHBOARD_LAYOUT,
+  SortableWidgetGrid,
+  type DashboardLayoutConfig,
+  type DashboardWidgetDefinition,
+  type DashboardWidgetId,
+} from '@/components/dashboard/sortable-widget-grid';
 import {
   WarehouseDonutChart,
   type DistributionSlice,
@@ -315,7 +329,8 @@ function TopSkuCard({
 }
 
 export default function DashboardHomePage() {
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const queryClient = useQueryClient();
   const [period, setPeriod] = React.useState<PeriodPreset>('this_month');
   const [warehouseId, setWarehouseId] = React.useState<string>('');
   const [customStart, setCustomStart] = React.useState<string>(() => {
@@ -326,6 +341,99 @@ export default function DashboardHomePage() {
   const [customEnd, setCustomEnd] = React.useState<string>(() =>
     new Date().toISOString().slice(0, 10),
   );
+
+  // Per-user customizable dashboard layout state
+  const storageKey = user?.id ? `wms_mti_dashboard_layout_${user.id}` : null;
+  const [layout, setLayout] = React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
+  const [draftLayout, setDraftLayout] = React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
+  const [isEditingLayout, setIsEditingLayout] = React.useState(false);
+
+  // Hydrate immediately from per-user localStorage cache to avoid layout shift
+  React.useEffect(() => {
+    if (!storageKey || typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<DashboardLayoutConfig>;
+        if (Array.isArray(parsed.order) && parsed.order.length > 0) {
+          setLayout({
+            order: parsed.order as DashboardWidgetId[],
+            hidden: Array.isArray(parsed.hidden) ? (parsed.hidden as DashboardWidgetId[]) : [],
+            wide: Array.isArray(parsed.wide) ? (parsed.wide as DashboardWidgetId[]) : [],
+          });
+        }
+      }
+    } catch {
+      // Ignore invalid cache
+    }
+  }, [storageKey]);
+
+  const savedLayoutQuery = useQuery({
+    queryKey: ['dashboard-layout', user?.id],
+    queryFn: () => apiClient.get<DashboardLayoutConfig | null>('/dashboard/layout'),
+    enabled: Boolean(user?.id),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  React.useEffect(() => {
+    const serverLayout = savedLayoutQuery.data;
+    if (!serverLayout || !Array.isArray(serverLayout.order) || serverLayout.order.length === 0) {
+      return;
+    }
+    const normalized: DashboardLayoutConfig = {
+      order: serverLayout.order,
+      hidden: serverLayout.hidden ?? [],
+      wide: serverLayout.wide ?? [],
+    };
+    setLayout(normalized);
+    if (storageKey && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(normalized));
+      } catch {
+        // ignore quota errors
+      }
+    }
+  }, [savedLayoutQuery.data, storageKey]);
+
+  const saveLayoutMutation = useMutation({
+    mutationFn: (nextLayout: DashboardLayoutConfig) =>
+      apiClient.put<DashboardLayoutConfig>('/dashboard/layout', nextLayout),
+    onSuccess: (saved) => {
+      const normalized: DashboardLayoutConfig = {
+        order: saved.order,
+        hidden: saved.hidden ?? [],
+        wide: saved.wide ?? [],
+      };
+      setLayout(normalized);
+      setIsEditingLayout(false);
+      if (storageKey && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify(normalized));
+        } catch {
+          // ignore
+        }
+      }
+      queryClient.setQueryData(['dashboard-layout', user?.id], normalized);
+      toast.success('Tata letak dasbor berhasil disimpan untuk akun Anda.');
+    },
+    onError: () => {
+      toast.error('Gagal menyimpan tata letak dasbor.');
+    },
+  });
+
+  const startEditingLayout = () => {
+    setDraftLayout(layout);
+    setIsEditingLayout(true);
+  };
+
+  const cancelEditingLayout = () => {
+    setDraftLayout(layout);
+    setIsEditingLayout(false);
+  };
+
+  const resetDraftLayout = () => {
+    setDraftLayout(DEFAULT_DASHBOARD_LAYOUT);
+  };
 
   const canInventory = hasPermission('inventory:read');
   const canPurchasing = hasPermission('purchasing:read');
@@ -449,27 +557,128 @@ export default function DashboardHomePage() {
           </p>
         </div>
 
-        {/* Period Filter Pills (horizontal swipe on mobile, wrapped on PC) */}
-        <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
-          {PERIOD_OPTIONS.map((opt) => {
-            const isActive = period === opt.key;
-            return (
+        {/* Period Filter Pills + Atur Tata Letak Button */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
+            {PERIOD_OPTIONS.map((opt) => {
+              const isActive = period === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setPeriod(opt.key)}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/30'
+                      : 'border border-slate-200/80 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+
+            {!isEditingLayout ? (
               <button
-                key={opt.key}
                 type="button"
-                onClick={() => setPeriod(opt.key)}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/30'
-                    : 'border border-slate-200/80 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700'
-                }`}
+                onClick={startEditingLayout}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-orange-200 bg-orange-50/80 px-3.5 py-1.5 text-xs font-semibold text-orange-700 transition-all hover:bg-orange-100 cursor-pointer"
               >
-                {opt.label}
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Atur Dasbor
               </button>
-            );
-          })}
+            ) : null}
+          </div>
         </div>
       </div>
+
+      {/* Customize Layout Floating Action Banner */}
+      {isEditingLayout ? (
+        <div className="space-y-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-[#FFF7ED] to-amber-50/80 p-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white shadow-xs">
+                <SlidersHorizontal className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-900">
+                  Mode Atur Tata Letak Dasbor ({user?.fullName})
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  Seret kartu (drag &amp; drop) atau klik tombol panah untuk menggeser urutan. Pengaturan disimpan khusus untuk akun Anda.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={resetDraftLayout}
+                disabled={saveLayoutMutation.isPending}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset Default
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={cancelEditingLayout}
+                disabled={saveLayoutMutation.isPending}
+              >
+                <X className="h-3.5 w-3.5" />
+                Batal
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => saveLayoutMutation.mutate(draftLayout)}
+                disabled={saveLayoutMutation.isPending}
+              >
+                {saveLayoutMutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Check className="h-3.5 w-3.5" />
+                )}
+                Simpan Tata Letak
+              </Button>
+            </div>
+          </div>
+
+          {draftLayout.hidden.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 border-t border-orange-200/70 pt-3">
+              <span className="text-[11px] font-semibold text-slate-600">Widget Tersembunyi:</span>
+              {draftLayout.hidden.map((hid) => {
+                const labelMap: Record<DashboardWidgetId, string> = {
+                  activity_kpi: 'Aktivitas & 8 KPI Stok',
+                  warehouse_donut: 'Persebaran Gudang',
+                  sales_chart: 'Grafik Penjualan',
+                  top_sales_sku: 'Penjualan Teratas (SKU)',
+                  purchase_chart: 'Grafik Pembelian',
+                  top_purchase_sku: 'Pembelian Teratas (SKU)',
+                  fsn_alerts: 'Analitik FSN & Stok Min.',
+                  ops_ledger: 'Operasional & Mutasi',
+                };
+                return (
+                  <button
+                    key={hid}
+                    type="button"
+                    onClick={() =>
+                      setDraftLayout((prev) => ({
+                        ...prev,
+                        hidden: prev.hidden.filter((x) => x !== hid),
+                      }))
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-white px-3 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-500 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Eye className="h-3 w-3" />
+                    Tampilkan {labelMap[hid]}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* MOBILE-ONLY Quick Action Shortcuts (thumb-friendly warehouse tiles) */}
       <div className="grid grid-cols-4 gap-2.5 md:hidden">
@@ -536,521 +745,575 @@ export default function DashboardHomePage() {
         </div>
       ) : null}
 
-      {/* SECTION 1: Top Summary Grid (Left 7 cols: 2 Activity Cards + 8 KPI Cards | Right 5 cols: Donut Chart) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left Column */}
-        <div className="space-y-4 lg:col-span-7">
-          {/* Two Activity Cards: Pembelian (Soft Blue) & Penjualan (Soft Orange) */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {/* Aktivitas Pembelian */}
-            <Link
-              href="/purchasing"
-              className="group block rounded-2xl border border-blue-100/80 bg-[#EFF6FF] p-4 shadow-[0_2px_10px_rgba(37,99,235,0.04)] transition-all hover:border-blue-200 hover:shadow-md"
-            >
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                <ShoppingBag className="h-3.5 w-3.5 text-blue-600" />
-                Aktivitas Pembelian
-              </div>
+      {/* Customizable FLIP-Animated Dashboard Widget Grid (saved per-user) */}
+      <SortableWidgetGrid
+        isEditing={isEditingLayout}
+        layout={isEditingLayout ? draftLayout : layout}
+        onChangeLayout={setDraftLayout}
+        widgets={
+          [
+            {
+              id: 'activity_kpi',
+              label: 'Aktivitas & 8 KPI Stok',
+              defaultColSpanClass: 'lg:col-span-7',
+              visible: true,
+              render: () => (
+                <div className="space-y-4">
+                  {/* Two Activity Cards: Pembelian (Soft Blue) & Penjualan (Soft Orange) */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {/* Aktivitas Pembelian */}
+                    <Link
+                      href="/purchasing"
+                      className="group block rounded-2xl border border-blue-100/80 bg-[#EFF6FF] p-4 shadow-[0_2px_10px_rgba(37,99,235,0.04)] transition-all hover:border-blue-200 hover:shadow-md"
+                    >
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <ShoppingBag className="h-3.5 w-3.5 text-blue-600" />
+                        Aktivitas Pembelian
+                      </div>
 
-              <div className="mt-2 flex items-center justify-between">
-                <span className="font-mono text-2xl font-extrabold tracking-tight text-slate-900">
-                  {loading ? '...' : formatNumberID(data?.purchasingActivity.total ?? 0)}
-                </span>
-                <OrangeChevronBadge />
-              </div>
-
-              <div className="mt-3 space-y-1.5 border-t border-blue-200/50 pt-2.5 text-[11px]">
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Draft</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {loading ? '-' : formatNumberID(data?.purchasingActivity.draft ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Disetujui</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {loading ? '-' : formatNumberID(data?.purchasingActivity.approved ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Parsial Diterima</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {loading ? '-' : formatNumberID(data?.purchasingActivity.partialReceived ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Selesai</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {loading ? '-' : formatNumberID(data?.purchasingActivity.completed ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>GRN Menunggu QC</span>
-                  <span className="font-mono font-semibold text-blue-700">
-                    {loading ? '-' : formatNumberID(data?.purchasingActivity.grnPending ?? 0)}
-                  </span>
-                </div>
-              </div>
-            </Link>
-
-            {/* Aktivitas Penjualan */}
-            <Link
-              href="/outbound"
-              className="group block rounded-2xl border border-orange-100/90 bg-[#FFF7ED] p-4 shadow-[0_2px_10px_rgba(234,88,12,0.04)] transition-all hover:border-orange-200 hover:shadow-md"
-            >
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                <Truck className="h-3.5 w-3.5 text-orange-600" />
-                Aktivitas Penjualan
-              </div>
-
-              <div className="mt-2 flex items-center justify-between">
-                <span className="font-mono text-2xl font-extrabold tracking-tight text-slate-900">
-                  {loading ? '...' : formatNumberID(data?.salesActivity.total ?? 0)}
-                </span>
-                <OrangeChevronBadge />
-              </div>
-
-              <div className="mt-3 space-y-1.5 border-t border-orange-200/50 pt-2.5 text-[11px]">
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Dibuat (Open)</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {loading ? '-' : formatNumberID(data?.salesActivity.open ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Reservasi</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {loading ? '-' : formatNumberID(data?.salesActivity.reserved ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Picking</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {loading ? '-' : formatNumberID(data?.salesActivity.picking ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Packed</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {loading ? '-' : formatNumberID(data?.salesActivity.packed ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Terkirim</span>
-                  <span className="font-mono font-semibold text-orange-700">
-                    {loading ? '-' : formatNumberID(data?.salesActivity.shipped ?? 0)}
-                  </span>
-                </div>
-              </div>
-            </Link>
-          </div>
-
-          {/* 8 Compact White KPI Cards (2 rows x 4 cols) */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {kpiCards.map((card) => {
-              const Icon = card.icon;
-              return (
-                <Link
-                  key={card.label}
-                  href={card.href}
-                  className="group flex flex-col justify-between rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200 hover:shadow-md"
-                >
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                    <Icon className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-colors group-hover:text-orange-500" />
-                    <span className="truncate">{card.label}</span>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between gap-1">
-                    <div className="min-w-0">
-                      <span className="font-mono text-lg font-extrabold tracking-tight text-slate-900">
-                        {loading ? '...' : formatNumberID(card.value)}
-                      </span>
-                      {card.suffix ? (
-                        <span className="ml-1 text-[10px] font-medium text-slate-400">
-                          {card.suffix}
+                      <div className="mt-2 flex items-center justify-between">
+                        <span className="font-mono text-2xl font-extrabold tracking-tight text-slate-900">
+                          {loading ? '...' : formatNumberID(data?.purchasingActivity.total ?? 0)}
                         </span>
+                        <OrangeChevronBadge />
+                      </div>
+
+                      <div className="mt-3 space-y-1.5 border-t border-blue-200/50 pt-2.5 text-[11px]">
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Draft</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {loading ? '-' : formatNumberID(data?.purchasingActivity.draft ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Disetujui</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {loading ? '-' : formatNumberID(data?.purchasingActivity.approved ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Parsial Diterima</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {loading
+                              ? '-'
+                              : formatNumberID(data?.purchasingActivity.partialReceived ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Selesai</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {loading ? '-' : formatNumberID(data?.purchasingActivity.completed ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>GRN Menunggu QC</span>
+                          <span className="font-mono font-semibold text-blue-700">
+                            {loading
+                              ? '-'
+                              : formatNumberID(data?.purchasingActivity.grnPending ?? 0)}
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+
+                    {/* Aktivitas Penjualan */}
+                    <Link
+                      href="/outbound"
+                      className="group block rounded-2xl border border-orange-100/90 bg-[#FFF7ED] p-4 shadow-[0_2px_10px_rgba(234,88,12,0.04)] transition-all hover:border-orange-200 hover:shadow-md"
+                    >
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <Truck className="h-3.5 w-3.5 text-orange-600" />
+                        Aktivitas Penjualan
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between">
+                        <span className="font-mono text-2xl font-extrabold tracking-tight text-slate-900">
+                          {loading ? '...' : formatNumberID(data?.salesActivity.total ?? 0)}
+                        </span>
+                        <OrangeChevronBadge />
+                      </div>
+
+                      <div className="mt-3 space-y-1.5 border-t border-orange-200/50 pt-2.5 text-[11px]">
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Dibuat (Open)</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {loading ? '-' : formatNumberID(data?.salesActivity.open ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Reservasi</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {loading ? '-' : formatNumberID(data?.salesActivity.reserved ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Picking</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {loading ? '-' : formatNumberID(data?.salesActivity.picking ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Packed</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {loading ? '-' : formatNumberID(data?.salesActivity.packed ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Terkirim</span>
+                          <span className="font-mono font-semibold text-orange-700">
+                            {loading ? '-' : formatNumberID(data?.salesActivity.shipped ?? 0)}
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  </div>
+
+                  {/* 8 Compact White KPI Cards (2 rows x 4 cols) */}
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {kpiCards.map((card) => {
+                      const Icon = card.icon;
+                      return (
+                        <Link
+                          key={card.label}
+                          href={card.href}
+                          className="group flex flex-col justify-between rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200 hover:shadow-md"
+                        >
+                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                            <Icon className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-colors group-hover:text-orange-500" />
+                            <span className="truncate">{card.label}</span>
+                          </div>
+                          <div className="mt-3 flex items-center justify-between gap-1">
+                            <div className="min-w-0">
+                              <span className="font-mono text-lg font-extrabold tracking-tight text-slate-900">
+                                {loading ? '...' : formatNumberID(card.value)}
+                              </span>
+                              {card.suffix ? (
+                                <span className="ml-1 text-[10px] font-medium text-slate-400">
+                                  {card.suffix}
+                                </span>
+                              ) : null}
+                            </div>
+                            <OrangeChevronBadge />
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: 'warehouse_donut',
+              label: 'Persebaran Gudang',
+              defaultColSpanClass: 'lg:col-span-5',
+              visible: true,
+              render: () => (
+                <WarehouseDonutChart
+                  title={
+                    data?.warehouseDistribution.mode === 'category'
+                      ? 'Persebaran Kategori Barang di Gudang'
+                      : 'Persebaran Stok dalam Gudang'
+                  }
+                  occupancyPercent={data?.warehouseDistribution.occupancyPercent ?? 0}
+                  occupiedBins={data?.warehouseDistribution.occupiedBins ?? 0}
+                  totalBins={data?.warehouseDistribution.totalBins ?? 0}
+                  slices={data?.warehouseDistribution.slices ?? []}
+                  loading={loading}
+                />
+              ),
+            },
+            {
+              id: 'sales_chart',
+              label: 'Grafik Penjualan',
+              defaultColSpanClass: 'lg:col-span-6',
+              visible: canOutbound || canInventory,
+              render: () => (
+                <SmoothAreaChart
+                  title="Penjualan"
+                  data={data?.outboundTrend ?? []}
+                  variant="orange"
+                  valueLabel="Qty Keluar"
+                  orderLabel="Sales Order"
+                  loading={loading}
+                  csvFilename={`tren-penjualan-${data?.period.startDate ?? 'periode'}.csv`}
+                />
+              ),
+            },
+            {
+              id: 'top_sales_sku',
+              label: 'Penjualan Teratas (SKU)',
+              defaultColSpanClass: 'lg:col-span-6',
+              visible: canOutbound || canInventory,
+              render: () => (
+                <TopSkuCard
+                  title="Penjualan Teratas (SKU)"
+                  rows={data?.topOutboundSkus ?? []}
+                  loading={loading}
+                  emptyText="Belum ada transaksi penjualan pada periode ini."
+                />
+              ),
+            },
+            {
+              id: 'purchase_chart',
+              label: 'Grafik Pembelian',
+              defaultColSpanClass: 'lg:col-span-6',
+              visible: canPurchasing || canInventory,
+              render: () => (
+                <SmoothAreaChart
+                  title="Pembelian"
+                  data={data?.inboundTrend ?? []}
+                  variant="blue"
+                  valueLabel="Qty Masuk"
+                  orderLabel="Purchase Order"
+                  loading={loading}
+                  csvFilename={`tren-pembelian-${data?.period.startDate ?? 'periode'}.csv`}
+                />
+              ),
+            },
+            {
+              id: 'top_purchase_sku',
+              label: 'Pembelian Teratas (SKU)',
+              defaultColSpanClass: 'lg:col-span-6',
+              visible: canPurchasing || canInventory,
+              render: () => (
+                <TopSkuCard
+                  title="Pembelian Teratas (SKU)"
+                  rows={data?.topInboundSkus ?? []}
+                  loading={loading}
+                  emptyText="Belum ada transaksi pembelian pada periode ini."
+                />
+              ),
+            },
+            {
+              id: 'fsn_alerts',
+              label: 'Analitik FSN & Stok Min.',
+              defaultColSpanClass: 'lg:col-span-7',
+              visible: canInventory,
+              render: () => (
+                <div className="flex flex-col gap-4">
+                  {/* Compact FSN Summary Strip */}
+                  <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+                    <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-[14px] font-bold text-slate-900">
+                          Analitik Perputaran Stok (FSN · 90 Hari)
+                        </h3>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          Distribusi kecepatan perputaran barang aktif di gudang
+                        </p>
+                      </div>
+                      <Link
+                        href="/reports"
+                        className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-[11px] font-semibold text-orange-600 transition-colors hover:bg-orange-100"
+                      >
+                        Detail FSN
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-emerald-800">
+                            Fast Moving
+                          </span>
+                          <Badge variant="success">Cepat</Badge>
+                        </div>
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                          {fsnQuery.isLoading
+                            ? '...'
+                            : formatNumberID(fsnQuery.data?.velocitySummary?.fastMovingQty ?? 0)}
+                          <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
+                            unit
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">
+                          {formatNumberID(fsnQuery.data?.velocitySummary?.fastMoving ?? 0)} SKU
+                          aktif
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-3.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-amber-800">Slow Moving</span>
+                          <Badge variant="warning">Lambat</Badge>
+                        </div>
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                          {fsnQuery.isLoading
+                            ? '...'
+                            : formatNumberID(fsnQuery.data?.velocitySummary?.slowMovingQty ?? 0)}
+                          <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
+                            unit
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">
+                          {formatNumberID(fsnQuery.data?.velocitySummary?.slowMoving ?? 0)} SKU
+                          aktif
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-3.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-rose-800">Non-Moving</span>
+                          <Badge variant="destructive">Mengendap</Badge>
+                        </div>
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                          {fsnQuery.isLoading
+                            ? '...'
+                            : formatNumberID(fsnQuery.data?.velocitySummary?.nonMovingQty ?? 0)}
+                          <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
+                            unit
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">
+                          {formatNumberID(fsnQuery.data?.velocitySummary?.nonMoving ?? 0)} SKU pasif
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Stock Depletion Alerts */}
+                  <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+                          <AlertTriangle className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-[13.5px] font-bold text-slate-900">
+                            Peringatan Stok Minimum &amp; Estimasi Habis (
+                            {(fsnQuery.data?.stockDepletionAlerts ?? []).length})
+                          </h3>
+                          <p className="text-[11px] text-slate-500">
+                            Prioritas restock untuk item kritis (&le; 4 minggu tersisa)
+                          </p>
+                        </div>
+                      </div>
+                      {canPurchasing && hasPermission('purchasing:create') ? (
+                        <Link href="/purchasing">
+                          <Button
+                            size="sm"
+                            className="rounded-full bg-gradient-to-r from-orange-500 to-orange-600 text-xs text-white hover:from-orange-600 hover:to-orange-700"
+                          >
+                            <ShoppingCart className="h-3.5 w-3.5" />
+                            Buat PO Restock
+                          </Button>
+                        </Link>
                       ) : null}
                     </div>
-                    <OrangeChevronBadge />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
 
-        {/* Right Column: Warehouse Distribution Donut Chart */}
-        <div className="lg:col-span-5">
-          <WarehouseDonutChart
-            title={
-              data?.warehouseDistribution.mode === 'category'
-                ? 'Persebaran Kategori Barang di Gudang'
-                : 'Persebaran Stok dalam Gudang'
-            }
-            occupancyPercent={data?.warehouseDistribution.occupancyPercent ?? 0}
-            occupiedBins={data?.warehouseDistribution.occupiedBins ?? 0}
-            totalBins={data?.warehouseDistribution.totalBins ?? 0}
-            slices={data?.warehouseDistribution.slices ?? []}
-            loading={loading}
-          />
-        </div>
-      </div>
-
-      {/* SECTION 2: Penjualan (Orange-Red Area Chart) + Penjualan Teratas (SKU) */}
-      {canOutbound || canInventory ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <SmoothAreaChart
-              title="Penjualan"
-              data={data?.outboundTrend ?? []}
-              variant="orange"
-              valueLabel="Qty Keluar"
-              orderLabel="Sales Order"
-              loading={loading}
-              csvFilename={`tren-penjualan-${data?.period.startDate ?? 'periode'}.csv`}
-            />
-          </div>
-          <div className="lg:col-span-6">
-            <TopSkuCard
-              title="Penjualan Teratas (SKU)"
-              rows={data?.topOutboundSkus ?? []}
-              loading={loading}
-              emptyText="Belum ada transaksi penjualan pada periode ini."
-            />
-          </div>
-        </div>
-      ) : null}
-
-      {/* SECTION 3: Pembelian (Blue Area Chart) + Pembelian Teratas (SKU) */}
-      {canPurchasing || canInventory ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <SmoothAreaChart
-              title="Pembelian"
-              data={data?.inboundTrend ?? []}
-              variant="blue"
-              valueLabel="Qty Masuk"
-              orderLabel="Purchase Order"
-              loading={loading}
-              csvFilename={`tren-pembelian-${data?.period.startDate ?? 'periode'}.csv`}
-            />
-          </div>
-          <div className="lg:col-span-6">
-            <TopSkuCard
-              title="Pembelian Teratas (SKU)"
-              rows={data?.topInboundSkus ?? []}
-              loading={loading}
-              emptyText="Belum ada transaksi pembelian pada periode ini."
-            />
-          </div>
-        </div>
-      ) : null}
-
-      {/* SECTION 4: Informative Operational Intelligence (FSN + Alerts + Workshop/Finance + Recent Ledger) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left: FSN Velocity & Stock Depletion Alerts */}
-        {canInventory ? (
-          <div className="flex flex-col gap-4 lg:col-span-7">
-            {/* Compact FSN Summary Strip */}
-            <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-[14px] font-bold text-slate-900">
-                    Analitik Perputaran Stok (FSN · 90 Hari)
-                  </h3>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Distribusi kecepatan perputaran barang aktif di gudang
-                  </p>
-                </div>
-                <Link
-                  href="/reports"
-                  className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-[11px] font-semibold text-orange-600 transition-colors hover:bg-orange-100"
-                >
-                  Detail FSN
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-emerald-800">Fast Moving</span>
-                    <Badge variant="success">Cepat</Badge>
-                  </div>
-                  <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
-                    {fsnQuery.isLoading
-                      ? '...'
-                      : formatNumberID(fsnQuery.data?.velocitySummary?.fastMovingQty ?? 0)}
-                    <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
-                      unit
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-600">
-                    {formatNumberID(fsnQuery.data?.velocitySummary?.fastMoving ?? 0)} SKU aktif
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-amber-800">Slow Moving</span>
-                    <Badge variant="warning">Lambat</Badge>
-                  </div>
-                  <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
-                    {fsnQuery.isLoading
-                      ? '...'
-                      : formatNumberID(fsnQuery.data?.velocitySummary?.slowMovingQty ?? 0)}
-                    <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
-                      unit
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-600">
-                    {formatNumberID(fsnQuery.data?.velocitySummary?.slowMoving ?? 0)} SKU aktif
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-rose-800">Non-Moving</span>
-                    <Badge variant="destructive">Mengendap</Badge>
-                  </div>
-                  <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
-                    {fsnQuery.isLoading
-                      ? '...'
-                      : formatNumberID(fsnQuery.data?.velocitySummary?.nonMovingQty ?? 0)}
-                    <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
-                      unit
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-600">
-                    {formatNumberID(fsnQuery.data?.velocitySummary?.nonMoving ?? 0)} SKU pasif
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Stock Depletion Alerts */}
-            <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-                    <AlertTriangle className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-[13.5px] font-bold text-slate-900">
-                      Peringatan Stok Minimum &amp; Estimasi Habis (
-                      {(fsnQuery.data?.stockDepletionAlerts ?? []).length})
-                    </h3>
-                    <p className="text-[11px] text-slate-500">
-                      Prioritas restock untuk item kritis (&le; 4 minggu tersisa)
-                    </p>
-                  </div>
-                </div>
-                {canPurchasing && hasPermission('purchasing:create') ? (
-                  <Link href="/purchasing">
-                    <Button
-                      size="sm"
-                      className="rounded-full bg-gradient-to-r from-orange-500 to-orange-600 text-xs text-white hover:from-orange-600 hover:to-orange-700"
-                    >
-                      <ShoppingCart className="h-3.5 w-3.5" />
-                      Buat PO Restock
-                    </Button>
-                  </Link>
-                ) : null}
-              </div>
-
-              {(fsnQuery.data?.stockDepletionAlerts ?? []).length === 0 ? (
-                <div className="px-5 py-6 text-center text-xs text-slate-400">
-                  Seluruh stok berada di atas batas minimum dan aman untuk &gt; 4 minggu ke depan.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {(fsnQuery.data?.stockDepletionAlerts ?? []).slice(0, 5).map((alert) => {
-                    const isCritical =
-                      alert.available <= 0 ||
-                      (alert.estimatedWeeksLeft !== null && alert.estimatedWeeksLeft <= 2);
-                    const weeksLabel =
-                      alert.available <= 0
-                        ? 'STOK HABIS'
-                        : alert.estimatedWeeksLeft === null
-                          ? '≤ Min. Stok'
-                          : alert.estimatedWeeksLeft < 1
-                            ? 'Habis < 1 mgg'
-                            : `Habis ±${alert.estimatedWeeksLeft} mgg`;
-                    return (
-                      <div
-                        key={alert.id}
-                        className="flex flex-col gap-2 px-5 py-3 transition-colors hover:bg-orange-50/30 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Link
-                              href={`/master/items/detail?id=${alert.id}`}
-                              className="font-mono text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
+                    {(fsnQuery.data?.stockDepletionAlerts ?? []).length === 0 ? (
+                      <div className="px-5 py-6 text-center text-xs text-slate-400">
+                        Seluruh stok berada di atas batas minimum dan aman untuk &gt; 4 minggu ke
+                        depan.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100">
+                        {(fsnQuery.data?.stockDepletionAlerts ?? []).slice(0, 5).map((alert) => {
+                          const isCritical =
+                            alert.available <= 0 ||
+                            (alert.estimatedWeeksLeft !== null && alert.estimatedWeeksLeft <= 2);
+                          const weeksLabel =
+                            alert.available <= 0
+                              ? 'STOK HABIS'
+                              : alert.estimatedWeeksLeft === null
+                                ? '≤ Min. Stok'
+                                : alert.estimatedWeeksLeft < 1
+                                  ? 'Habis < 1 mgg'
+                                  : `Habis ±${alert.estimatedWeeksLeft} mgg`;
+                          return (
+                            <div
+                              key={alert.id}
+                              className="flex flex-col gap-2 px-5 py-3 transition-colors hover:bg-orange-50/30 sm:flex-row sm:items-center sm:justify-between"
                             >
-                              {alert.sku}
-                            </Link>
-                            <span className="truncate text-xs text-slate-600">{alert.name}</span>
-                          </div>
-                          {alert.stockAlertMessage ? (
-                            <p className="mt-0.5 text-[11px] text-slate-500">
-                              {alert.stockAlertMessage}
-                            </p>
-                          ) : null}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2.5">
-                          <div className="text-right">
-                            <p className="font-mono text-xs font-bold text-slate-900">
-                              {formatNumberID(alert.available)} {alert.uomCode}
-                            </p>
-                            <p className="font-mono text-[10px] text-slate-400">
-                              Min. {formatNumberID(alert.minStock)}
-                            </p>
-                          </div>
-                          <Badge
-                            variant={isCritical ? 'destructive' : 'warning'}
-                            className="whitespace-nowrap"
-                          >
-                            <Clock className="mr-1 h-3 w-3" />
-                            {weeksLabel}
-                          </Badge>
-                        </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Link
+                                    href={`/master/items/detail?id=${alert.id}`}
+                                    className="font-mono text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
+                                  >
+                                    {alert.sku}
+                                  </Link>
+                                  <span className="truncate text-xs text-slate-600">
+                                    {alert.name}
+                                  </span>
+                                </div>
+                                {alert.stockAlertMessage ? (
+                                  <p className="mt-0.5 text-[11px] text-slate-500">
+                                    {alert.stockAlertMessage}
+                                  </p>
+                                ) : null}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2.5">
+                                <div className="text-right">
+                                  <p className="font-mono text-xs font-bold text-slate-900">
+                                    {formatNumberID(alert.available)} {alert.uomCode}
+                                  </p>
+                                  <p className="font-mono text-[10px] text-slate-400">
+                                    Min. {formatNumberID(alert.minStock)}
+                                  </p>
+                                </div>
+                                <Badge
+                                  variant={isCritical ? 'destructive' : 'warning'}
+                                  className="whitespace-nowrap"
+                                >
+                                  <Clock className="mr-1 h-3 w-3" />
+                                  {weeksLabel}
+                                </Badge>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : null}
-
-        {/* Right: Operational Health (Workshop, Stocktake, Finance) + Recent Stock Ledger */}
-        <div
-          className={`flex flex-col gap-4 ${canInventory ? 'lg:col-span-5' : 'lg:col-span-12'}`}
-        >
-          {/* Quick Operational Modules Strip */}
-          <div className="grid grid-cols-3 gap-3">
-            {canWorkshop ? (
-              <Link
-                href="/workshop"
-                className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
-              >
-                <div className="flex items-center justify-between">
-                  <Wrench className="h-4 w-4 text-orange-500" />
-                  <OrangeChevronBadge />
-                </div>
-                <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
-                  {loading ? '...' : formatNumberID(data?.operationalHealth.workshopOpen ?? 0)}
-                </p>
-                <p className="text-[11px] font-medium text-slate-500">WO Aktif</p>
-              </Link>
-            ) : null}
-
-            {canStocktake ? (
-              <Link
-                href="/stocktake"
-                className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
-              >
-                <div className="flex items-center justify-between">
-                  <ClipboardList className="h-4 w-4 text-blue-600" />
-                  <OrangeChevronBadge />
-                </div>
-                <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
-                  {loading ? '...' : formatNumberID(data?.operationalHealth.activeStocktakes ?? 0)}
-                </p>
-                <p className="text-[11px] font-medium text-slate-500">Stocktake</p>
-              </Link>
-            ) : null}
-
-            {canFinance ? (
-              <Link
-                href="/finance/invoices"
-                className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
-              >
-                <div className="flex items-center justify-between">
-                  <ReceiptText className="h-4 w-4 text-rose-500" />
-                  <OrangeChevronBadge />
-                </div>
-                <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
-                  {loading
-                    ? '...'
-                    : formatNumberID(data?.operationalHealth.invoiceDiscrepancy ?? 0)}
-                </p>
-                <p className="text-[11px] font-medium text-slate-500">Inv. Selisih</p>
-              </Link>
-            ) : null}
-          </div>
-
-          {/* Recent Stock Ledger */}
-          {canInventory ? (
-            <div className="flex-1 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-                <div>
-                  <h3 className="text-[14px] font-bold text-slate-900">Mutasi Stok Terakhir</h3>
-                  <p className="text-[11px] text-slate-500">Aktivitas Stock Ledger terbaru</p>
-                </div>
-                <Link
-                  href="/inventory"
-                  className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-[11px] font-semibold text-orange-600 transition-colors hover:bg-orange-100"
-                >
-                  Semua
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-
-              <div className="divide-y divide-slate-100">
-                {loading ? (
-                  <div className="px-5 py-8 text-center text-xs text-slate-400">
-                    Memuat mutasi stok...
+                    )}
                   </div>
-                ) : (data?.recentLedger ?? []).length === 0 ? (
-                  <div className="px-5 py-8 text-center text-xs text-slate-400">
-                    Belum ada mutasi stok tercatat.
-                  </div>
-                ) : (
-                  (data?.recentLedger ?? []).map((row) => {
-                    const delta = Number(row.qtyDelta);
-                    return (
-                      <div
-                        key={row.id}
-                        className="flex items-center justify-between gap-3 px-5 py-2.5 transition-colors hover:bg-slate-50/70"
+                </div>
+              ),
+            },
+            {
+              id: 'ops_ledger',
+              label: 'Operasional & Mutasi',
+              defaultColSpanClass: canInventory ? 'lg:col-span-5' : 'lg:col-span-12',
+              visible: true,
+              render: () => (
+                <div className="flex h-full flex-col gap-4">
+                  {/* Quick Operational Modules Strip */}
+                  <div className="grid grid-cols-3 gap-3">
+                    {canWorkshop ? (
+                      <Link
+                        href="/workshop"
+                        className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-slate-900">
-                              {row.item.sku}
-                            </span>
-                            <Badge variant="secondary" className="text-[10px]">
-                              {row.movementType}
-                            </Badge>
-                          </div>
-                          <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                            {row.bin.warehouse.code}/{row.bin.code} · {row.referenceId}
+                        <div className="flex items-center justify-between">
+                          <Wrench className="h-4 w-4 text-orange-500" />
+                          <OrangeChevronBadge />
+                        </div>
+                        <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
+                          {loading
+                            ? '...'
+                            : formatNumberID(data?.operationalHealth.workshopOpen ?? 0)}
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-500">WO Aktif</p>
+                      </Link>
+                    ) : null}
+
+                    {canStocktake ? (
+                      <Link
+                        href="/stocktake"
+                        className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
+                      >
+                        <div className="flex items-center justify-between">
+                          <ClipboardList className="h-4 w-4 text-blue-600" />
+                          <OrangeChevronBadge />
+                        </div>
+                        <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
+                          {loading
+                            ? '...'
+                            : formatNumberID(data?.operationalHealth.activeStocktakes ?? 0)}
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-500">Stocktake</p>
+                      </Link>
+                    ) : null}
+
+                    {canFinance ? (
+                      <Link
+                        href="/finance/invoices"
+                        className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
+                      >
+                        <div className="flex items-center justify-between">
+                          <ReceiptText className="h-4 w-4 text-rose-500" />
+                          <OrangeChevronBadge />
+                        </div>
+                        <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
+                          {loading
+                            ? '...'
+                            : formatNumberID(data?.operationalHealth.invoiceDiscrepancy ?? 0)}
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-500">Inv. Selisih</p>
+                      </Link>
+                    ) : null}
+                  </div>
+
+                  {/* Recent Stock Ledger */}
+                  {canInventory ? (
+                    <div className="flex-1 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+                      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                        <div>
+                          <h3 className="text-[14px] font-bold text-slate-900">
+                            Mutasi Stok Terakhir
+                          </h3>
+                          <p className="text-[11px] text-slate-500">
+                            Aktivitas Stock Ledger terbaru
                           </p>
                         </div>
-                        <div className="shrink-0 text-right">
-                          <p
-                            className={`font-mono text-xs font-bold ${
-                              delta > 0
-                                ? 'text-emerald-600'
-                                : delta < 0
-                                  ? 'text-rose-600'
-                                  : 'text-slate-700'
-                            }`}
-                          >
-                            {delta > 0 ? `+${formatNumberID(delta)}` : formatNumberID(delta)}
-                          </p>
-                          <p className="text-[10px] text-slate-400">
-                            {formatDateTimeID(row.createdAt)}
-                          </p>
-                        </div>
+                        <Link
+                          href="/inventory"
+                          className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-[11px] font-semibold text-orange-600 transition-colors hover:bg-orange-100"
+                        >
+                          Semua
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
                       </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </div>
+
+                      <div className="divide-y divide-slate-100">
+                        {loading ? (
+                          <div className="px-5 py-8 text-center text-xs text-slate-400">
+                            Memuat mutasi stok...
+                          </div>
+                        ) : (data?.recentLedger ?? []).length === 0 ? (
+                          <div className="px-5 py-8 text-center text-xs text-slate-400">
+                            Belum ada mutasi stok tercatat.
+                          </div>
+                        ) : (
+                          (data?.recentLedger ?? []).map((row) => {
+                            const delta = Number(row.qtyDelta);
+                            return (
+                              <div
+                                key={row.id}
+                                className="flex items-center justify-between gap-3 px-5 py-2.5 transition-colors hover:bg-slate-50/70"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono text-xs font-bold text-slate-900">
+                                      {row.item.sku}
+                                    </span>
+                                    <Badge variant="secondary" className="text-[10px]">
+                                      {row.movementType}
+                                    </Badge>
+                                  </div>
+                                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                                    {row.bin.warehouse.code}/{row.bin.code} · {row.referenceId}
+                                  </p>
+                                </div>
+                                <div className="shrink-0 text-right">
+                                  <p
+                                    className={`font-mono text-xs font-bold ${
+                                      delta > 0
+                                        ? 'text-emerald-600'
+                                        : delta < 0
+                                          ? 'text-rose-600'
+                                          : 'text-slate-700'
+                                    }`}
+                                  >
+                                    {delta > 0 ? `+${formatNumberID(delta)}` : formatNumberID(delta)}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400">
+                                    {formatDateTimeID(row.createdAt)}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ),
+            },
+          ] satisfies DashboardWidgetDefinition[]
+        }
+      />
     </div>
   );
 }

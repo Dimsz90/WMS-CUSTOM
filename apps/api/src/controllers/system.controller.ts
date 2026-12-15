@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { z } from 'zod';
 import {
   DeliveryOrderStatus,
   InspectionStatus,
@@ -1123,6 +1124,96 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
       operationalHealth,
       recentLedger,
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+const ALLOWED_DASHBOARD_WIDGETS = [
+  'activity_kpi',
+  'warehouse_donut',
+  'sales_chart',
+  'top_sales_sku',
+  'purchase_chart',
+  'top_purchase_sku',
+  'fsn_alerts',
+  'ops_ledger',
+] as const;
+
+const DashboardLayoutPayloadSchema = z.object({
+  order: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).min(1).max(20),
+  hidden: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).max(20).default([]),
+  wide: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).max(20).optional().default([]),
+});
+
+let dashboardLayoutTableReady = false;
+
+async function ensureDashboardLayoutTable(): Promise<void> {
+  if (dashboardLayoutTableReady) return;
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS user_dashboard_layouts (
+      user_id CHAR(36) NOT NULL PRIMARY KEY,
+      layout_json JSON NOT NULL,
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  dashboardLayoutTableReady = true;
+}
+
+export async function getDashboardLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.user!.id;
+    await ensureDashboardLayoutTable();
+
+    const rows = await prisma.$queryRaw<Array<{ layout_json: unknown }>>`
+      SELECT layout_json FROM user_dashboard_layouts WHERE user_id = ${userId} LIMIT 1
+    `;
+
+    if (rows.length === 0) {
+      sendSuccess(res, null);
+      return;
+    }
+
+    const raw = rows[0].layout_json;
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const validated = DashboardLayoutPayloadSchema.safeParse(parsed);
+
+    sendSuccess(res, validated.success ? validated.data : null);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function saveDashboardLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.user!.id;
+    const parsed = DashboardLayoutPayloadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, 'Format tata letak dasbor tidak valid.');
+    }
+
+    // Deduplicate order while preserving user sequence
+    const dedupedOrder = Array.from(new Set(parsed.data.order));
+    const dedupedHidden = Array.from(new Set(parsed.data.hidden));
+    const dedupedWide = Array.from(new Set(parsed.data.wide));
+
+    const payload = {
+      order: dedupedOrder,
+      hidden: dedupedHidden,
+      wide: dedupedWide,
+    };
+    const serialized = JSON.stringify(payload);
+
+    await ensureDashboardLayoutTable();
+    await prisma.$executeRaw`
+      INSERT INTO user_dashboard_layouts (user_id, layout_json, updated_at)
+      VALUES (${userId}, CAST(${serialized} AS JSON), NOW(3))
+      ON DUPLICATE KEY UPDATE
+        layout_json = CAST(${serialized} AS JSON),
+        updated_at = NOW(3)
+    `;
+
+    sendSuccess(res, payload, { message: 'Tata letak dasbor berhasil disimpan.' });
   } catch (error) {
     next(error);
   }
