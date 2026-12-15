@@ -241,14 +241,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const sidebarContent = (
     <div className="flex h-full flex-col border-r border-slate-200/90 bg-white text-slate-800">
       {/* Brand Header */}
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200/80 px-5">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-5">
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold tracking-wider text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-red-600 text-[11px] font-extrabold tracking-wider text-white shadow-sm">
             MTI
           </div>
           <div className="leading-tight">
-            <p className="text-[13px] font-semibold tracking-tight text-slate-900">WMS MTI</p>
-            <p className="text-[11px] text-slate-500">Gudang &amp; Bengkel</p>
+            <p className="text-[14px] font-extrabold tracking-tight text-slate-900">WMS MTI</p>
+            <p className="text-[10px] font-medium text-slate-500">Gudang &amp; Bengkel</p>
           </div>
         </Link>
         <button
@@ -280,14 +280,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     className={cn(
                       'group flex min-h-[38px] items-center gap-3 rounded-xl px-3 py-2 text-[13px] transition-all',
                       isActive
-                        ? 'bg-blue-50 font-semibold text-blue-700 shadow-[inset_0_0_0_1px_rgba(37,99,235,0.14)]'
+                        ? 'bg-orange-50 font-semibold text-orange-600 shadow-[inset_0_0_0_1px_rgba(234,88,12,0.16)]'
                         : 'font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900',
                     )}
                   >
                     <Icon
                       className={cn(
                         'h-4 w-4 shrink-0 transition-colors',
-                        isActive ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-700',
+                        isActive ? 'text-orange-500' : 'text-slate-400 group-hover:text-slate-700',
                       )}
                     />
                     <span className="truncate">{item.label}</span>
@@ -314,7 +314,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
-            <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/15">
+            <span className="inline-flex items-center rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700 ring-1 ring-inset ring-orange-600/15">
               {user?.role?.name || user?.role?.code || 'User'}
             </span>
             <button
@@ -332,7 +332,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#f6f8fb]">
+    <div className="flex h-screen w-full overflow-hidden bg-[#f8f9fa]">
       {/* Desktop Docked Sidebar (Independent Scroll) */}
       <aside className="hidden h-full w-64 shrink-0 lg:block">{sidebarContent}</aside>
 
@@ -379,9 +379,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 variant="outline"
                 size="sm"
                 onClick={() => setQuickScanOpen(true)}
-                className="rounded-xl border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200"
+                className="rounded-xl border-slate-200 bg-slate-50/80 text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700"
               >
-                <ScanBarcode className="h-4 w-4 text-blue-600" />
+                <ScanBarcode className="h-4 w-4 text-orange-500" />
                 <span className="hidden sm:inline">Quick Scan</span>
               </Button>
             ) : null}
@@ -396,7 +396,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               >
                 <Bell className="h-4 w-4 text-slate-600" />
                 {notifications.length > 0 ? (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white">
                     {notifications.length}
                   </span>
                 ) : null}

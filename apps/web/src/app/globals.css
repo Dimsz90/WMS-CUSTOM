@@ -2,17 +2,17 @@
 
 @layer base {
   :root {
-    --background: #f6f8fb;
+    --background: #f8f9fa;
     --foreground: #0f172a;
     --card: #ffffff;
     --card-foreground: #0f172a;
-    --primary: #2563eb;
+    --primary: #ea580c;
     --primary-foreground: #ffffff;
     --secondary: #f1f5f9;
     --secondary-foreground: #0f172a;
     --muted: #f1f5f9;
-    --muted-foreground: #475569;
-    --border: #e2e8f0;
+    --muted-foreground: #64748b;
+    --border: #e5e7eb;
     --destructive: #dc2626;
     --destructive-foreground: #ffffff;
   }

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { AuditLogQuerySchema } from '@wms/shared';
 import {
+  getDashboardSummary,
   getNotifications,
   getOperationalReports,
   importMasterCsv,
@@ -14,6 +15,7 @@ const router = Router();
 
 router.use(authenticate);
 
+router.get('/dashboard/summary', getDashboardSummary);
 router.get('/audit-logs', requirePermission('rbac:read'), validateRequest({ query: AuditLogQuerySchema }), listAuditLogs);
 router.get('/notifications', getNotifications);
 router.get('/reports/operational', requirePermission('inventory:read'), getOperationalReports);

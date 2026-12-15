@@ -1,5 +1,17 @@
 import { NextFunction, Request, Response } from 'express';
-import { InspectionStatus, InvoiceMatchStatus, ItemType, Prisma, PurchaseStatus, TrackingMode } from '@prisma/client';
+import {
+  DeliveryOrderStatus,
+  InspectionStatus,
+  InvoiceMatchStatus,
+  ItemType,
+  ItemUnitStatus,
+  Prisma,
+  PurchaseStatus,
+  SalesOrderStatus,
+  StocktakeStatus,
+  TrackingMode,
+  WorkOrderStatus,
+} from '@prisma/client';
 import { AuditLogQuery } from '@wms/shared';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
@@ -551,6 +563,566 @@ export async function importMasterCsv(req: Request, res: Response, next: NextFun
       { totalRows: rows.length, imported, failed: errors.length, errors },
       { message: `Import ${entity} selesai: ${imported} berhasil, ${errors.length} gagal.` },
     );
+  } catch (error) {
+    next(error);
+  }
+}
+
+type PeriodPreset = 'last_month' | 'this_month' | 'this_week' | 'today' | 'custom';
+
+function resolvePeriodRange(
+  rawPreset: unknown,
+  rawStart?: unknown,
+  rawEnd?: unknown,
+): { preset: PeriodPreset; startDate: Date; endDate: Date } {
+  const now = new Date();
+  const presetStr = typeof rawPreset === 'string' ? rawPreset : 'this_month';
+  const preset: PeriodPreset = (['last_month', 'this_month', 'this_week', 'today', 'custom'] as const).includes(
+    presetStr as PeriodPreset,
+  )
+    ? (presetStr as PeriodPreset)
+    : 'this_month';
+
+  let startDate: Date;
+  let endDate: Date;
+
+  if (preset === 'today') {
+    startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  } else if (preset === 'this_week') {
+    const day = now.getDay(); // 0 = Sun
+    const diffToMon = day === 0 ? -6 : 1 - day;
+    startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon, 0, 0, 0, 0);
+    endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  } else if (preset === 'last_month') {
+    startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+    endDate = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+  } else if (preset === 'custom' && typeof rawStart === 'string' && typeof rawEnd === 'string') {
+    const parsedStart = new Date(rawStart);
+    const parsedEnd = new Date(rawEnd);
+    if (!Number.isNaN(parsedStart.getTime()) && !Number.isNaN(parsedEnd.getTime())) {
+      startDate = new Date(
+        parsedStart.getFullYear(),
+        parsedStart.getMonth(),
+        parsedStart.getDate(),
+        0,
+        0,
+        0,
+        0,
+      );
+      endDate = new Date(
+        parsedEnd.getFullYear(),
+        parsedEnd.getMonth(),
+        parsedEnd.getDate(),
+        23,
+        59,
+        59,
+        999,
+      );
+      if (startDate > endDate) {
+        const tmp = startDate;
+        startDate = endDate;
+        endDate = tmp;
+      }
+    } else {
+      startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    }
+  } else {
+    // Default: this_month
+    startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  }
+
+  return { preset, startDate, endDate };
+}
+
+function toDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export async function getDashboardSummary(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = req.user!;
+    const isSuper = user.role.code === 'SUPER_ADMIN';
+    const has = (perm: string) => isSuper || user.permissions.includes(perm);
+
+    const { preset, startDate, endDate } = resolvePeriodRange(
+      req.query.period,
+      req.query.startDate,
+      req.query.endDate,
+    );
+    const warehouseId =
+      typeof req.query.warehouseId === 'string' && req.query.warehouseId.trim() !== ''
+        ? req.query.warehouseId.trim()
+        : undefined;
+
+    const dateFilter = { gte: startDate, lte: endDate };
+    const binWarehouseFilter = warehouseId ? { bin: { warehouseId } } : {};
+
+    const [
+      warehouses,
+      purchases,
+      grnPendingCount,
+      grnRejectedAgg,
+      salesOrders,
+      deliveryOrders,
+      stockBalances,
+      allActiveBins,
+      openPurchaseItems,
+      inTransitUnitsCount,
+      inLedgers,
+      outLedgers,
+      periodSoItems,
+      periodPoItems,
+      workshopCounts,
+      activeStocktakes,
+      invoiceDiscrepancyCount,
+      invoiceUnpaidCount,
+      recentLedger,
+    ] = await Promise.all([
+      prisma.warehouse.findMany({
+        where: { isActive: true },
+        select: { id: true, code: true, name: true, warehouseType: true },
+        orderBy: { name: 'asc' },
+      }),
+      has('purchasing:read')
+        ? prisma.purchase.findMany({
+            where: { createdAt: dateFilter },
+            select: { id: true, status: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+      has('receiving:read')
+        ? prisma.goodsReceipt.count({
+            where: {
+              inspectionStatus: InspectionStatus.PENDING,
+              ...(warehouseId ? { warehouseId } : {}),
+            },
+          })
+        : Promise.resolve(0),
+      has('receiving:read')
+        ? prisma.grnItem.aggregate({
+            where: {
+              qtyRejected: { gt: 0 },
+              grn: {
+                createdAt: dateFilter,
+                ...(warehouseId ? { warehouseId } : {}),
+              },
+            },
+            _sum: { qtyRejected: true },
+          })
+        : Promise.resolve({ _sum: { qtyRejected: null } }),
+      has('outbound:read')
+        ? prisma.salesOrder.findMany({
+            where: { createdAt: dateFilter },
+            select: { id: true, status: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+      has('outbound:read')
+        ? prisma.deliveryOrder.findMany({
+            where: { createdAt: dateFilter },
+            select: { id: true, status: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+      has('inventory:read')
+        ? prisma.stockBalance.findMany({
+            where: {
+              qtyOnHand: { gt: 0 },
+              ...binWarehouseFilter,
+            },
+            select: {
+              itemId: true,
+              binId: true,
+              qtyOnHand: true,
+              qtyReserved: true,
+              bin: {
+                select: {
+                  warehouseId: true,
+                  warehouse: { select: { id: true, code: true, name: true } },
+                },
+              },
+              item: {
+                select: {
+                  categoryId: true,
+                  category: { select: { id: true, code: true, name: true } },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      has('inventory:read')
+        ? prisma.warehouseBin.count({
+            where: {
+              isActive: true,
+              ...(warehouseId ? { warehouseId } : {}),
+            },
+          })
+        : Promise.resolve(0),
+      has('purchasing:read')
+        ? prisma.purchaseItem.findMany({
+            where: {
+              purchase: {
+                status: {
+                  in: [PurchaseStatus.APPROVED, PurchaseStatus.PARTIAL_RECEIVED],
+                },
+              },
+            },
+            select: { qtyOrdered: true, qtyReceived: true },
+          })
+        : Promise.resolve([]),
+      has('inventory:read')
+        ? prisma.itemUnit.count({
+            where: { currentStatus: ItemUnitStatus.IN_TRANSIT },
+          })
+        : Promise.resolve(0),
+      has('inventory:read')
+        ? prisma.stockLedger.findMany({
+            where: {
+              movementType: 'IN',
+              createdAt: dateFilter,
+              ...binWarehouseFilter,
+            },
+            select: { itemId: true, qtyDelta: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+      has('inventory:read')
+        ? prisma.stockLedger.findMany({
+            where: {
+              movementType: 'OUT',
+              createdAt: dateFilter,
+              ...binWarehouseFilter,
+            },
+            select: { itemId: true, qtyDelta: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+      has('outbound:read')
+        ? prisma.soItem.findMany({
+            where: {
+              salesOrder: {
+                createdAt: dateFilter,
+                status: { not: SalesOrderStatus.CANCELLED },
+              },
+            },
+            select: {
+              itemId: true,
+              qtyOrdered: true,
+              salesOrder: { select: { createdAt: true } },
+              item: {
+                select: {
+                  id: true,
+                  sku: true,
+                  name: true,
+                  uom: { select: { code: true } },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      has('purchasing:read')
+        ? prisma.purchaseItem.findMany({
+            where: {
+              purchase: {
+                createdAt: dateFilter,
+                status: { not: PurchaseStatus.CANCELLED },
+              },
+            },
+            select: {
+              itemId: true,
+              qtyOrdered: true,
+              purchase: { select: { createdAt: true } },
+              item: {
+                select: {
+                  id: true,
+                  sku: true,
+                  name: true,
+                  uom: { select: { code: true } },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      has('workshop:read')
+        ? prisma.workOrder.groupBy({
+            by: ['status'],
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+      has('stocktake:read')
+        ? prisma.stocktake.count({
+            where: {
+              status: { in: [StocktakeStatus.DRAFT, StocktakeStatus.COUNTING, StocktakeStatus.REVIEW] },
+              ...(warehouseId ? { warehouseId } : {}),
+            },
+          })
+        : Promise.resolve(0),
+      has('finance.invoice:read')
+        ? prisma.supplierInvoice.count({ where: { matchStatus: InvoiceMatchStatus.DISCREPANCY } })
+        : Promise.resolve(0),
+      has('finance.invoice:read')
+        ? prisma.supplierInvoice.count({ where: { paymentStatus: { not: 'PAID' } } })
+        : Promise.resolve(0),
+      has('inventory:read')
+        ? prisma.stockLedger.findMany({
+            where: binWarehouseFilter,
+            include: {
+              item: { select: { id: true, sku: true, name: true } },
+              bin: { select: { code: true, warehouse: { select: { code: true } } } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 6,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    // 1. Purchasing Activity Breakdown
+    const purchasingActivity = {
+      total: purchases.length,
+      draft: purchases.filter((p) => p.status === PurchaseStatus.DRAFT).length,
+      approved: purchases.filter((p) => p.status === PurchaseStatus.APPROVED).length,
+      partialReceived: purchases.filter((p) => p.status === PurchaseStatus.PARTIAL_RECEIVED).length,
+      completed: purchases.filter((p) => p.status === PurchaseStatus.COMPLETED).length,
+      grnPending: grnPendingCount,
+    };
+
+    // 2. Sales / Outbound Activity Breakdown
+    const salesActivity = {
+      total: salesOrders.length,
+      open: salesOrders.filter((s) => s.status === SalesOrderStatus.OPEN).length,
+      reserved: salesOrders.filter((s) => s.status === SalesOrderStatus.RESERVED).length,
+      picking: salesOrders.filter((s) => s.status === SalesOrderStatus.PICKING).length,
+      packed: salesOrders.filter((s) => s.status === SalesOrderStatus.PACKED).length,
+      shipped: salesOrders.filter((s) => s.status === SalesOrderStatus.SHIPPED).length,
+      doCount: deliveryOrders.length,
+    };
+
+    // 3. 8 Compact Inventory KPIs
+    let totalOnHand = 0;
+    let totalAllocated = 0;
+    const distinctItemIds = new Set<string>();
+    const occupiedBinIds = new Set<string>();
+    const distributionMap = new Map<string, { id: string; name: string; code: string; qty: number }>();
+
+    for (const bal of stockBalances) {
+      const onHand = Number(bal.qtyOnHand);
+      const reserved = Number(bal.qtyReserved);
+      totalOnHand += onHand;
+      totalAllocated += reserved;
+      if (onHand > 0) {
+        distinctItemIds.add(bal.itemId);
+        occupiedBinIds.add(bal.binId);
+      }
+
+      // Slice by Warehouse if viewing all warehouses, or by Category if filtering a specific warehouse
+      const sliceKey = warehouseId ? bal.item.category.id : bal.bin.warehouse.id;
+      const sliceName = warehouseId ? bal.item.category.name : bal.bin.warehouse.name;
+      const sliceCode = warehouseId ? bal.item.category.code : bal.bin.warehouse.code;
+      const existing = distributionMap.get(sliceKey) ?? {
+        id: sliceKey,
+        name: sliceName,
+        code: sliceCode,
+        qty: 0,
+      };
+      existing.qty += onHand;
+      distributionMap.set(sliceKey, existing);
+    }
+
+    const totalAvailable = Math.max(0, totalOnHand - totalAllocated);
+    const totalOnOrder = openPurchaseItems.reduce(
+      (sum, pi) => sum + Math.max(0, Number(pi.qtyOrdered) - Number(pi.qtyReceived)),
+      0,
+    );
+    const totalRejected = Number(grnRejectedAgg._sum.qtyRejected ?? 0);
+    const dispatchedOrDeliveredDos = deliveryOrders.filter(
+      (d) => d.status === DeliveryOrderStatus.DISPATCHED || d.status === DeliveryOrderStatus.DELIVERED,
+    ).length;
+
+    const inventoryKpis = {
+      onHand: Math.round(totalOnHand),
+      allocated: Math.round(totalAllocated),
+      storedSkus: distinctItemIds.size,
+      available: Math.round(totalAvailable),
+      onOrder: Math.round(totalOnOrder),
+      inTransit: inTransitUnitsCount + grnPendingCount,
+      rejected: Math.round(totalRejected),
+      deliveries: dispatchedOrDeliveredDos,
+    };
+
+    // 4. Warehouse Distribution Donut
+    const occupiedBins = occupiedBinIds.size;
+    const totalBins = allActiveBins;
+    const occupancyPercent = totalBins > 0 ? Math.round((occupiedBins / totalBins) * 100) : 0;
+
+    const sortedSlices = Array.from(distributionMap.values()).sort((a, b) => b.qty - a.qty);
+    const topSlices = sortedSlices.slice(0, 5);
+    const othersQty = sortedSlices.slice(5).reduce((sum, s) => sum + s.qty, 0);
+    if (othersQty > 0) {
+      topSlices.push({ id: 'others', name: 'Lainnya', code: 'OTHER', qty: othersQty });
+    }
+    const totalSliceQty = topSlices.reduce((sum, s) => sum + s.qty, 0);
+    const distributionSlices = topSlices.map((s) => ({
+      id: s.id,
+      name: s.name,
+      code: s.code,
+      qty: Math.round(s.qty),
+      percentage: totalSliceQty > 0 ? Math.round((s.qty / totalSliceQty) * 100) : 0,
+    }));
+
+    // 5. Daily Trend Series (capped to 62 days for smooth rendering)
+    const dayKeys: string[] = [];
+    const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+    const lastDay = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+    while (cursor <= lastDay && dayKeys.length < 62) {
+      dayKeys.push(toDateKey(cursor));
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    const outboundByDay = new Map<string, { qty: number; orders: number }>();
+    const inboundByDay = new Map<string, { qty: number; orders: number }>();
+    for (const k of dayKeys) {
+      outboundByDay.set(k, { qty: 0, orders: 0 });
+      inboundByDay.set(k, { qty: 0, orders: 0 });
+    }
+
+    // Aggregate outbound qty from StockLedger OUT (or fallback to SoItem ordered qty if ledger is empty)
+    if (outLedgers.length > 0) {
+      for (const row of outLedgers) {
+        const k = toDateKey(row.createdAt);
+        const bucket = outboundByDay.get(k);
+        if (bucket) {
+          bucket.qty += Math.abs(Number(row.qtyDelta));
+        }
+      }
+    } else {
+      for (const row of periodSoItems) {
+        const k = toDateKey(row.salesOrder.createdAt);
+        const bucket = outboundByDay.get(k);
+        if (bucket) {
+          bucket.qty += Number(row.qtyOrdered);
+        }
+      }
+    }
+    for (const so of salesOrders) {
+      const k = toDateKey(so.createdAt);
+      const bucket = outboundByDay.get(k);
+      if (bucket) bucket.orders += 1;
+    }
+
+    // Aggregate inbound qty from StockLedger IN (or fallback to PurchaseItem ordered qty if ledger is empty)
+    if (inLedgers.length > 0) {
+      for (const row of inLedgers) {
+        const k = toDateKey(row.createdAt);
+        const bucket = inboundByDay.get(k);
+        if (bucket) {
+          bucket.qty += Math.abs(Number(row.qtyDelta));
+        }
+      }
+    } else {
+      for (const row of periodPoItems) {
+        const k = toDateKey(row.purchase.createdAt);
+        const bucket = inboundByDay.get(k);
+        if (bucket) {
+          bucket.qty += Number(row.qtyOrdered);
+        }
+      }
+    }
+    for (const po of purchases) {
+      const k = toDateKey(po.createdAt);
+      const bucket = inboundByDay.get(k);
+      if (bucket) bucket.orders += 1;
+    }
+
+    const outboundTrend = dayKeys.map((date) => {
+      const bucket = outboundByDay.get(date)!;
+      const dayNum = Number(date.slice(8, 10));
+      return { date, label: String(dayNum), qty: Math.round(bucket.qty), orders: bucket.orders };
+    });
+
+    const inboundTrend = dayKeys.map((date) => {
+      const bucket = inboundByDay.get(date)!;
+      const dayNum = Number(date.slice(8, 10));
+      return { date, label: String(dayNum), qty: Math.round(bucket.qty), orders: bucket.orders };
+    });
+
+    // 6. Top 5 Outbound SKUs
+    const outboundSkuMap = new Map<string, { itemId: string; sku: string; name: string; uomCode: string; qty: number }>();
+    for (const row of periodSoItems) {
+      const prev = outboundSkuMap.get(row.itemId) ?? {
+        itemId: row.item.id,
+        sku: row.item.sku,
+        name: row.item.name,
+        uomCode: row.item.uom.code,
+        qty: 0,
+      };
+      prev.qty += Number(row.qtyOrdered);
+      outboundSkuMap.set(row.itemId, prev);
+    }
+    const topOutboundSkus = Array.from(outboundSkuMap.values())
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5)
+      .map((item, idx) => ({ rank: idx + 1, ...item, qty: Math.round(item.qty) }));
+
+    // 7. Top 5 Inbound SKUs
+    const inboundSkuMap = new Map<string, { itemId: string; sku: string; name: string; uomCode: string; qty: number }>();
+    for (const row of periodPoItems) {
+      const prev = inboundSkuMap.get(row.itemId) ?? {
+        itemId: row.item.id,
+        sku: row.item.sku,
+        name: row.item.name,
+        uomCode: row.item.uom.code,
+        qty: 0,
+      };
+      prev.qty += Number(row.qtyOrdered);
+      inboundSkuMap.set(row.itemId, prev);
+    }
+    const topInboundSkus = Array.from(inboundSkuMap.values())
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5)
+      .map((item, idx) => ({ rank: idx + 1, ...item, qty: Math.round(item.qty) }));
+
+    // 8. Operational Health (Workshop, Stocktake, Finance)
+    const woMap = new Map<WorkOrderStatus, number>();
+    for (const w of workshopCounts) {
+      woMap.set(w.status, w._count._all);
+    }
+    const operationalHealth = {
+      workshopOpen:
+        (woMap.get(WorkOrderStatus.OPEN) ?? 0) +
+        (woMap.get(WorkOrderStatus.IN_PROGRESS) ?? 0) +
+        (woMap.get(WorkOrderStatus.WAITING_PARTS) ?? 0),
+      workshopWaitingParts: woMap.get(WorkOrderStatus.WAITING_PARTS) ?? 0,
+      activeStocktakes,
+      invoiceDiscrepancy: invoiceDiscrepancyCount,
+      invoiceUnpaid: invoiceUnpaidCount,
+    };
+
+    sendSuccess(res, {
+      period: {
+        preset,
+        startDate: toDateKey(startDate),
+        endDate: toDateKey(endDate),
+      },
+      selectedWarehouseId: warehouseId ?? null,
+      warehouses,
+      purchasingActivity,
+      salesActivity,
+      inventoryKpis,
+      warehouseDistribution: {
+        mode: warehouseId ? 'category' : 'warehouse',
+        occupancyPercent,
+        occupiedBins,
+        totalBins,
+        slices: distributionSlices,
+      },
+      outboundTrend,
+      topOutboundSkus,
+      inboundTrend,
+      topInboundSkus,
+      operationalHealth,
+      recentLedger,
+    });
   } catch (error) {
     next(error);
   }
