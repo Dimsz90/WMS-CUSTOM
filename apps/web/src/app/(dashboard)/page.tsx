@@ -192,78 +192,123 @@ function TopSkuCard({
         <span className="text-[11px] font-medium text-slate-400">Top 5</span>
       </div>
 
-      <div className="flex-1 overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-slate-100 text-[11px] font-semibold text-orange-500">
-              <th className="pb-2.5 pr-2 font-semibold">No</th>
-              <th className="pb-2.5 pr-3 font-semibold">SKU</th>
-              <th className="pb-2.5 pr-3 font-semibold">Deskripsi Produk</th>
-              <th className="pb-2.5 text-right font-semibold">Jumlah</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100/90">
-            {loading ? (
-              <tr>
-                <td colSpan={4} className="py-10 text-center text-slate-400">
-                  Memuat data SKU teratas...
-                </td>
+      <div className="flex-1">
+        {/* Desktop Table View */}
+        <div className="hidden overflow-x-auto sm:block">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-100 text-[11px] font-semibold text-orange-500">
+                <th className="pb-2.5 pr-2 font-semibold">No</th>
+                <th className="pb-2.5 pr-3 font-semibold">SKU</th>
+                <th className="pb-2.5 pr-3 font-semibold">Deskripsi Produk</th>
+                <th className="pb-2.5 text-right font-semibold">Jumlah</th>
               </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="py-10 text-center text-slate-400">
-                  {emptyText}
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => {
-                const isTop = row.rank === 1;
-                return (
-                  <tr
-                    key={row.itemId}
-                    className="transition-colors hover:bg-orange-50/40"
-                  >
-                    <td
-                      className={`py-3 pr-2 font-mono ${
-                        isTop ? 'font-bold text-slate-900' : 'font-medium text-slate-600'
-                      }`}
+            </thead>
+            <tbody className="divide-y divide-slate-100/90">
+              {loading ? (
+                <tr>
+                  <td colSpan={4} className="py-10 text-center text-slate-400">
+                    Memuat data SKU teratas...
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-10 text-center text-slate-400">
+                    {emptyText}
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row) => {
+                  const isTop = row.rank === 1;
+                  return (
+                    <tr
+                      key={row.itemId}
+                      className="transition-colors hover:bg-orange-50/40"
                     >
-                      {row.rank}
-                    </td>
-                    <td className="py-3 pr-3">
-                      <Link
-                        href={`/master/items/detail?id=${row.itemId}`}
-                        className={`font-mono hover:text-orange-600 hover:underline ${
-                          isTop ? 'font-bold text-slate-900' : 'font-medium text-slate-700'
+                      <td
+                        className={`py-3 pr-2 font-mono ${
+                          isTop ? 'font-bold text-slate-900' : 'font-medium text-slate-600'
                         }`}
                       >
-                        {row.sku}
-                      </Link>
-                    </td>
-                    <td
-                      className={`max-w-[240px] truncate py-3 pr-3 ${
-                        isTop ? 'font-bold text-slate-900' : 'text-slate-600'
-                      }`}
-                      title={row.name}
-                    >
-                      {row.name}
-                    </td>
-                    <td
-                      className={`py-3 text-right font-mono ${
-                        isTop ? 'font-bold text-slate-900' : 'font-semibold text-slate-700'
-                      }`}
-                    >
+                        {row.rank}
+                      </td>
+                      <td className="py-3 pr-3">
+                        <Link
+                          href={`/master/items/detail?id=${row.itemId}`}
+                          className={`font-mono hover:text-orange-600 hover:underline ${
+                            isTop ? 'font-bold text-slate-900' : 'font-medium text-slate-700'
+                          }`}
+                        >
+                          {row.sku}
+                        </Link>
+                      </td>
+                      <td
+                        className={`max-w-[240px] truncate py-3 pr-3 ${
+                          isTop ? 'font-bold text-slate-900' : 'text-slate-600'
+                        }`}
+                        title={row.name}
+                      >
+                        {row.name}
+                      </td>
+                      <td
+                        className={`py-3 text-right font-mono ${
+                          isTop ? 'font-bold text-slate-900' : 'font-semibold text-slate-700'
+                        }`}
+                      >
+                        {formatNumberID(row.qty)}
+                        <span className="ml-1 font-sans text-[10px] font-normal text-slate-400">
+                          {row.uomCode}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile Compact Ranked List View */}
+        <div className="divide-y divide-slate-100 sm:hidden">
+          {loading ? (
+            <p className="py-8 text-center text-xs text-slate-400">Memuat data SKU teratas...</p>
+          ) : rows.length === 0 ? (
+            <p className="py-8 text-center text-xs text-slate-400">{emptyText}</p>
+          ) : (
+            rows.map((row) => {
+              const isTop = row.rank === 1;
+              return (
+                <Link
+                  key={row.itemId}
+                  href={`/master/items/detail?id=${row.itemId}`}
+                  className="flex items-center gap-3 py-2.5 active:bg-orange-50/40"
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                      isTop
+                        ? 'bg-gradient-to-br from-orange-500 to-orange-600 text-white'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {row.rank}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-mono text-xs font-bold text-slate-900">
+                      {row.sku}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500">{row.name}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-mono text-xs font-extrabold text-slate-900">
                       {formatNumberID(row.qty)}
-                      <span className="ml-1 font-sans text-[10px] font-normal text-slate-400">
-                        {row.uomCode}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                    </p>
+                    <p className="text-[10px] text-slate-400">{row.uomCode}</p>
+                  </div>
+                </Link>
+              );
+            })
+          )}
+        </div>
       </div>
     </div>
   );
@@ -404,8 +449,8 @@ export default function DashboardHomePage() {
           </p>
         </div>
 
-        {/* Period Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Period Filter Pills (horizontal swipe on mobile, wrapped on PC) */}
+        <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
           {PERIOD_OPTIONS.map((opt) => {
             const isActive = period === opt.key;
             return (
@@ -413,7 +458,7 @@ export default function DashboardHomePage() {
                 key={opt.key}
                 type="button"
                 onClick={() => setPeriod(opt.key)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                   isActive
                     ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/30'
                     : 'border border-slate-200/80 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700'
@@ -424,6 +469,46 @@ export default function DashboardHomePage() {
             );
           })}
         </div>
+      </div>
+
+      {/* MOBILE-ONLY Quick Action Shortcuts (thumb-friendly warehouse tiles) */}
+      <div className="grid grid-cols-4 gap-2.5 md:hidden">
+        <Link
+          href="/inventory"
+          className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] active:scale-95 transition-transform"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+            <Boxes className="h-4 w-4" />
+          </span>
+          <span className="text-[11px] font-semibold text-slate-700">Stok</span>
+        </Link>
+        <Link
+          href="/receiving"
+          className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] active:scale-95 transition-transform"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+            <ShoppingBag className="h-4 w-4" />
+          </span>
+          <span className="text-[11px] font-semibold text-slate-700">GRN</span>
+        </Link>
+        <Link
+          href="/outbound"
+          className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] active:scale-95 transition-transform"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <Truck className="h-4 w-4" />
+          </span>
+          <span className="text-[11px] font-semibold text-slate-700">Outbound</span>
+        </Link>
+        <Link
+          href="/workshop"
+          className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] active:scale-95 transition-transform"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+            <Wrench className="h-4 w-4" />
+          </span>
+          <span className="text-[11px] font-semibold text-slate-700">Bengkel</span>
+        </Link>
       </div>
 
       {/* Inline Custom Date Range Picker when "Manual" is selected */}

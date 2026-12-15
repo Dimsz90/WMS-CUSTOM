@@ -351,45 +351,54 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* Right Column: Fixed Topbar + Independently Scrollable Main */}
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md lg:px-7">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setMobileOpen(true)}
-              className="h-9 w-9 rounded-xl lg:hidden"
-              aria-label="Buka menu navigasi"
-            >
-              <Menu className="h-4 w-4" />
-            </Button>
-            <div className="flex items-center gap-2 text-xs sm:text-sm">
+        <header className="z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/95 px-3.5 backdrop-blur-md lg:h-16 lg:px-7">
+          {/* Mobile Brand + Active Title */}
+          <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+            <Link href="/" className="flex shrink-0 items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-red-600 text-[10px] font-extrabold tracking-wider text-white shadow-sm">
+                MTI
+              </div>
+            </Link>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-[13px] font-bold tracking-tight text-slate-900">
+                {activeNavLabel.label}
+              </p>
+              <p className="truncate text-[10px] font-medium text-orange-600">
+                {activeNavLabel.group}
+              </p>
+            </div>
+          </div>
+
+          {/* Desktop Breadcrumb */}
+          <div className="hidden items-center gap-3 lg:flex">
+            <div className="flex items-center gap-2 text-sm">
               <Link
                 href="/"
-                className="hidden font-semibold text-orange-500 hover:text-orange-600 sm:inline"
+                className="font-semibold text-orange-500 hover:text-orange-600"
               >
                 Dasbor
               </Link>
-              <span className="hidden text-slate-300 sm:inline">&rsaquo;</span>
-              <span className="hidden font-medium text-slate-400 sm:inline">
+              <span className="text-slate-300">&rsaquo;</span>
+              <span className="font-medium text-slate-400">
                 {activeNavLabel.group}
               </span>
-              <span className="hidden text-slate-300 sm:inline">&rsaquo;</span>
+              <span className="text-slate-300">&rsaquo;</span>
               <span className="font-bold tracking-tight text-slate-900">
                 {activeNavLabel.label}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 lg:gap-2.5">
             {hasAnyPermission(['inventory:read']) ? (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setQuickScanOpen(true)}
-                className="rounded-xl border-slate-200 bg-slate-50/80 text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700"
+                className="hidden rounded-xl border-slate-200 bg-slate-50/80 text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 lg:inline-flex"
               >
                 <ScanBarcode className="h-4 w-4 text-orange-500" />
-                <span className="hidden sm:inline">Quick Scan</span>
+                <span>Quick Scan</span>
               </Button>
             ) : null}
 
@@ -468,15 +477,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               variant="ghost"
               size="sm"
               onClick={logout}
-              className="rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              className="hidden rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:inline-flex"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Keluar</span>
+              <span>Keluar</span>
             </Button>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-7">
+        <main className="flex-1 overflow-y-auto px-3.5 pb-24 pt-4 lg:p-7 lg:pb-7">
           {isRouteAuthorized ? (
             <div className="mx-auto max-w-[1440px]">{children}</div>
           ) : (
@@ -497,6 +506,77 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
         </main>
+
+        {/* Dedicated Mobile Bottom App Navigation Bar (hidden on PC) */}
+        <nav
+          aria-label="Navigasi bawah mobile"
+          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-end border-t border-slate-200/90 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.06)] lg:hidden"
+        >
+          <Link
+            href="/"
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+              pathname === '/' ? 'text-orange-600' : 'text-slate-500',
+            )}
+          >
+            <LayoutDashboard className="h-5 w-5" />
+            <span>Dasbor</span>
+          </Link>
+
+          <Link
+            href={hasAnyPermission(['inventory:read']) ? '/inventory' : '/master/items'}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+              pathname.startsWith('/inventory') || pathname.startsWith('/master/items')
+                ? 'text-orange-600'
+                : 'text-slate-500',
+            )}
+          >
+            <Boxes className="h-5 w-5" />
+            <span>Stok</span>
+          </Link>
+
+          {/* Floating Center Scan FAB */}
+          <div className="flex flex-col items-center justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                if (hasAnyPermission(['inventory:read'])) {
+                  setQuickScanOpen(true);
+                } else {
+                  setMobileOpen(true);
+                }
+              }}
+              aria-label="Quick Scan Barcode"
+              className="-mt-6 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-red-500 text-white shadow-lg shadow-orange-500/35 ring-4 ring-white active:scale-95 transition-transform cursor-pointer"
+            >
+              <ScanBarcode className="h-6 w-6" />
+            </button>
+            <span className="mt-0.5 text-[10px] font-bold text-orange-600">Scan</span>
+          </div>
+
+          <Link
+            href={hasAnyPermission(['receiving:read']) ? '/receiving' : '/purchasing'}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+              pathname.startsWith('/receiving') || pathname.startsWith('/purchasing')
+                ? 'text-orange-600'
+                : 'text-slate-500',
+            )}
+          >
+            <PackageCheck className="h-5 w-5" />
+            <span>Masuk</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold text-slate-500 active:text-orange-600 cursor-pointer"
+          >
+            <Menu className="h-5 w-5" />
+            <span>Menu</span>
+          </button>
+        </nav>
       </div>
       <QuickScanModal open={quickScanOpen} onOpenChange={setQuickScanOpen} />
     </div>
