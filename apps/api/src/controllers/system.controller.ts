@@ -1153,7 +1153,7 @@ async function ensureDashboardLayoutTable(): Promise<void> {
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS user_dashboard_layouts (
       user_id CHAR(36) NOT NULL PRIMARY KEY,
-      layout_json JSON NOT NULL,
+      layout_json LONGTEXT NOT NULL,
       updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
@@ -1207,9 +1207,9 @@ export async function saveDashboardLayout(req: Request, res: Response, next: Nex
     await ensureDashboardLayoutTable();
     await prisma.$executeRaw`
       INSERT INTO user_dashboard_layouts (user_id, layout_json, updated_at)
-      VALUES (${userId}, CAST(${serialized} AS JSON), NOW(3))
+      VALUES (${userId}, ${serialized}, NOW(3))
       ON DUPLICATE KEY UPDATE
-        layout_json = CAST(${serialized} AS JSON),
+        layout_json = ${serialized},
         updated_at = NOW(3)
     `;
 
