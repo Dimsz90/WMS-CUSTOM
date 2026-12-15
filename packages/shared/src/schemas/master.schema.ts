@@ -50,11 +50,19 @@ export type UpdateUomInput = z.infer<typeof UpdateUomSchema>;
 // ITEMS
 // ============================================================================
 
+export const ItemSpecificationSchema = z.object({
+  label: z.string().trim().min(1, 'Nama spesifikasi wajib diisi').max(80),
+  value: z.string().trim().min(1, 'Nilai spesifikasi wajib diisi').max(200),
+});
+
+export type ItemSpecification = z.infer<typeof ItemSpecificationSchema>;
+
 export const CreateItemSchema = z.object({
   sku: z.string().trim().min(1, 'SKU wajib diisi').max(80),
   barcode: z.string().trim().max(100).optional().nullable(),
   name: z.string().trim().min(1, 'Nama item wajib diisi').max(200),
   description: z.string().trim().optional().nullable(),
+  specifications: z.array(ItemSpecificationSchema).optional().nullable(),
   categoryId: z.string().uuid('Category ID harus berupa UUID yang valid'),
   uomId: z.string().uuid('UOM ID harus berupa UUID yang valid'),
   itemType: ItemTypeEnum,

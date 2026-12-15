@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import { Prisma } from '@prisma/client';
+import { DocumentReferenceType, Prisma } from '@prisma/client';
 import { CreateItemInput, ItemQuery, UpdateItemInput } from '@wms/shared';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
@@ -83,14 +83,63 @@ export async function listItems(req: Request, res: Response, next: NextFunction)
 export async function getItemById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params as { id: string };
-    const item = await prisma.item.findUnique({
-      where: { id },
-      include: ITEM_INCLUDE,
-    });
+    const [item, attachments] = await Promise.all([
+      prisma.item.findUnique({
+        where: { id },
+        include: {
+          ...ITEM_INCLUDE,
+          stockBalances: {
+            include: {
+              bin: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  isFrozen: true,
+                  warehouse: { select: { id: true, code: true, name: true, warehouseType: true } },
+                },
+              },
+            },
+            orderBy: { updatedAt: 'desc' },
+          },
+          stockLedgers: {
+            include: {
+              bin: { select: { id: true, code: true, warehouse: { select: { code: true } } } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 15,
+          },
+          itemUnits: {
+            include: {
+              currentBin: { select: { id: true, code: true } },
+              customer: { select: { id: true, code: true, name: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          },
+        },
+      }),
+      prisma.documentAttachment.findMany({
+        where: { referenceType: DocumentReferenceType.ITEM, referenceId: id },
+        select: {
+          id: true,
+          referenceType: true,
+          referenceId: true,
+          docCategory: true,
+          originalName: true,
+          mimeType: true,
+          fileSize: true,
+          createdAt: true,
+          uploader: { select: { id: true, username: true, fullName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
     if (!item) {
       throw new AppError(404, 'Item tidak ditemukan.');
     }
-    sendSuccess(res, item);
+    sendSuccess(res, { ...item, attachments });
   } catch (error) {
     next(error);
   }
@@ -109,6 +158,10 @@ export async function createItem(req: Request, res: Response, next: NextFunction
         barcode: resolvedBarcode,
         name: body.name,
         description: body.description ?? null,
+        specifications:
+          body.specifications && body.specifications.length > 0
+            ? (body.specifications as unknown as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
         categoryId: body.categoryId,
         uomId: body.uomId,
         itemType: body.itemType,
@@ -161,6 +214,14 @@ export async function updateItem(req: Request, res: Response, next: NextFunction
         ...(body.barcode !== undefined ? { barcode: body.barcode } : {}),
         ...(body.name !== undefined ? { name: body.name } : {}),
         ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.specifications !== undefined
+          ? {
+              specifications:
+                body.specifications && body.specifications.length > 0
+                  ? (body.specifications as unknown as Prisma.InputJsonValue)
+                  : Prisma.JsonNull,
+            }
+          : {}),
         ...(body.categoryId !== undefined ? { category: { connect: { id: body.categoryId } } } : {}),
         ...(body.uomId !== undefined ? { uom: { connect: { id: body.uomId } } } : {}),
         ...(body.itemType !== undefined ? { itemType: body.itemType } : {}),

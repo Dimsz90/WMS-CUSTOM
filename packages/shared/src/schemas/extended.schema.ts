@@ -7,6 +7,7 @@ export const DocumentReferenceTypeEnum = z.enum([
   'GRN_INSPECTION',
   'INVOICE',
   'WORK_ORDER',
+  'ITEM',
 ]);
 export type DocumentReferenceTypeValue = z.infer<typeof DocumentReferenceTypeEnum>;
 
@@ -19,6 +20,8 @@ export const DocumentCategoryEnum = z.enum([
   'BILLING_DJBC',
   'SPPB',
   'PHOTO',
+  'SPEC_SHEET',
+  'MANUAL',
 ]);
 export type DocumentCategoryValue = z.infer<typeof DocumentCategoryEnum>;
 

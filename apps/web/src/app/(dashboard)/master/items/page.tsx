@@ -1,11 +1,12 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Edit2, Info, Loader2, Plus, QrCode, RefreshCw, Trash2 } from 'lucide-react';
+import { Edit2, Eye, FileText, ImagePlus, Info, Loader2, Plus, QrCode, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   CreateItemSchema,
@@ -16,6 +17,7 @@ import {
   UpdateItemSchema,
   type CreateItemInput,
   type ItemCategoryInput,
+  type ItemSpecification,
   type ItemTypeValue,
   type TrackingModeValue,
   type UomInput,
@@ -31,7 +33,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
-import { apiClient, ApiError } from '@/lib/api-client';
+import { API_BASE_URL, apiClient, ApiError, getAuthToken } from '@/lib/api-client';
 import { formatNumberID } from '@/lib/utils';
 
 interface CategoryOption {
@@ -52,6 +54,7 @@ interface ItemRecord {
   barcode: string | null;
   name: string;
   description: string | null;
+  specifications?: ItemSpecification[] | null;
   categoryId: string;
   uomId: string;
   itemType: ItemTypeValue;
@@ -108,6 +111,10 @@ export default function MasterItemsPage() {
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<ItemRecord | null>(null);
+  const [specRows, setSpecRows] = React.useState<Array<{ label: string; value: string }>>([]);
+  const [pendingPhotos, setPendingPhotos] = React.useState<File[]>([]);
+  const [pendingDocs, setPendingDocs] = React.useState<File[]>([]);
+  const [uploadingFiles, setUploadingFiles] = React.useState(false);
   const [catDialogOpen, setCatDialogOpen] = React.useState(false);
   const [uomDialogOpen, setUomDialogOpen] = React.useState(false);
   const [labelItem, setLabelItem] = React.useState<ItemRecord | null>(null);
@@ -171,9 +178,45 @@ export default function MasterItemsPage() {
     defaultValues: { code: '', name: '' },
   });
 
+  const uploadQueuedAttachments = async (itemId: string) => {
+    const queue: Array<{ file: File; category: 'PHOTO' | 'SPEC_SHEET' }> = [
+      ...pendingPhotos.map((file) => ({ file, category: 'PHOTO' as const })),
+      ...pendingDocs.map((file) => ({ file, category: 'SPEC_SHEET' as const })),
+    ];
+    if (queue.length === 0) return;
+
+    setUploadingFiles(true);
+    const token = getAuthToken();
+    let uploadedCount = 0;
+    try {
+      for (const entry of queue) {
+        const formData = new FormData();
+        formData.append('file', entry.file);
+        formData.append('referenceType', 'ITEM');
+        formData.append('referenceId', itemId);
+        formData.append('docCategory', entry.category);
+
+        const res = await fetch(`${API_BASE_URL}/files/upload`, {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          body: formData,
+        });
+        if (res.ok) uploadedCount += 1;
+      }
+      if (uploadedCount > 0) {
+        toast.success(`${uploadedCount} gambar/dokumen berhasil dilampirkan ke item.`);
+      }
+    } finally {
+      setUploadingFiles(false);
+      setPendingPhotos([]);
+      setPendingDocs([]);
+    }
+  };
+
   const createMutation = useMutation({
     mutationFn: (payload: CreateItemInput) => apiClient.post<ItemRecord>('/items', payload),
-    onSuccess: () => {
+    onSuccess: async (created) => {
+      await uploadQueuedAttachments(created.id);
       toast.success('Master item berhasil ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['items'] });
       setDialogOpen(false);
@@ -186,9 +229,11 @@ export default function MasterItemsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: UpdateItemInput }) =>
       apiClient.put<ItemRecord>(`/items/${id}`, payload),
-    onSuccess: () => {
+    onSuccess: async (updated) => {
+      await uploadQueuedAttachments(updated.id);
       toast.success('Master item berhasil diperbarui.');
       queryClient.invalidateQueries({ queryKey: ['items'] });
+      queryClient.invalidateQueries({ queryKey: ['item-detail', updated.id] });
       setDialogOpen(false);
       setEditingItem(null);
     },
@@ -238,6 +283,12 @@ export default function MasterItemsPage() {
 
   const openCreateDialog = () => {
     setEditingItem(null);
+    setSpecRows([
+      { label: 'Merk / OEM', value: '' },
+      { label: 'Dimensi / Ukuran', value: '' },
+    ]);
+    setPendingPhotos([]);
+    setPendingDocs([]);
     itemForm.reset({
       sku: '',
       barcode: '',
@@ -255,6 +306,13 @@ export default function MasterItemsPage() {
 
   const openEditDialog = (item: ItemRecord) => {
     setEditingItem(item);
+    setSpecRows(
+      Array.isArray(item.specifications) && item.specifications.length > 0
+        ? item.specifications.map((s) => ({ label: s.label, value: s.value }))
+        : [],
+    );
+    setPendingPhotos([]);
+    setPendingDocs([]);
     itemForm.reset({
       sku: item.sku,
       barcode: item.barcode ?? '',
@@ -271,10 +329,15 @@ export default function MasterItemsPage() {
   };
 
   const onSubmitItem = (values: CreateItemInput) => {
+    const cleanedSpecs = specRows
+      .map((s) => ({ label: s.label.trim(), value: s.value.trim() }))
+      .filter((s) => s.label.length > 0 && s.value.length > 0);
+
     const normalized: CreateItemInput = {
       ...values,
       barcode: values.barcode ? values.barcode : null,
       description: values.description ? values.description : null,
+      specifications: cleanedSpecs.length > 0 ? cleanedSpecs : null,
     };
 
     if (editingItem) {
@@ -295,7 +358,12 @@ export default function MasterItemsPage() {
       header: 'SKU / Barcode',
       cell: ({ row }) => (
         <div>
-          <p className="font-mono text-xs font-bold text-slate-900">{row.original.sku}</p>
+          <Link
+            href={`/master/items/detail?id=${row.original.id}`}
+            className="font-mono text-xs font-bold text-slate-900 hover:text-blue-700 hover:underline"
+          >
+            {row.original.sku}
+          </Link>
           {row.original.barcode ? (
             <p className="font-mono text-[11px] text-slate-500">{row.original.barcode}</p>
           ) : null}
@@ -356,6 +424,12 @@ export default function MasterItemsPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex items-center gap-1.5">
+          <Link href={`/master/items/detail?id=${row.original.id}`}>
+            <Button variant="outline" size="sm" title="Lihat halaman detail, spesifikasi, foto & dokumen">
+              <Eye className="h-3.5 w-3.5" />
+              Detail
+            </Button>
+          </Link>
           <Button
             variant="outline"
             size="sm"
@@ -399,7 +473,7 @@ export default function MasterItemsPage() {
     );
   }
 
-  const isSubmitting = createMutation.isPending || updateMutation.isPending;
+  const isSubmitting = createMutation.isPending || updateMutation.isPending || uploadingFiles;
 
   return (
     <div className="space-y-5">
@@ -641,8 +715,133 @@ export default function MasterItemsPage() {
           </div>
 
           <div>
-            <Label htmlFor="item-desc">Deskripsi (Opsional)</Label>
-            <Textarea id="item-desc" {...itemForm.register('description')} />
+            <Label htmlFor="item-desc">Deskripsi Barang (Opsional)</Label>
+            <Textarea id="item-desc" placeholder="Keterangan singkat fungsi atau kompatibilitas..." {...itemForm.register('description')} />
+          </div>
+
+          {/* Spesifikasi Teknis */}
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+            <div className="flex items-center justify-between">
+              <Label className="mb-0 text-xs font-bold text-slate-800">Spesifikasi Teknis (Opsional)</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSpecRows((prev) => [...prev, { label: '', value: '' }])}
+              >
+                <Plus className="h-3 w-3" />
+                Tambah Baris
+              </Button>
+            </div>
+            {specRows.length === 0 ? (
+              <p className="text-[11px] text-slate-500">
+                Belum ada spesifikasi. Klik &quot;Tambah Baris&quot; untuk menambahkan Merk, Berat, Dimensi, Material, dll.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {specRows.map((row, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <Input
+                      value={row.label}
+                      onChange={(e) => {
+                        const next = [...specRows];
+                        next[idx] = { ...next[idx], label: e.target.value };
+                        setSpecRows(next);
+                      }}
+                      placeholder="Nama (mis. Berat)"
+                      className="h-8 text-xs"
+                    />
+                    <Input
+                      value={row.value}
+                      onChange={(e) => {
+                        const next = [...specRows];
+                        next[idx] = { ...next[idx], value: e.target.value };
+                        setSpecRows(next);
+                      }}
+                      placeholder="Nilai (mis. 1,5 kg)"
+                      className="h-8 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSpecRows((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Upload Gambar & Dokumen Pendukung */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border border-slate-200 bg-white p-3">
+              <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                <ImagePlus className="h-3.5 w-3.5 text-slate-600" />
+                Gambar / Foto Barang
+              </Label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  if (files.length > 0) setPendingPhotos((prev) => [...prev, ...files]);
+                }}
+                className="mt-1.5 block w-full text-xs text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-200"
+              />
+              {pendingPhotos.length > 0 ? (
+                <div className="mt-2 space-y-1">
+                  {pendingPhotos.map((f, idx) => (
+                    <div key={idx} className="flex items-center justify-between text-[11px] text-slate-600">
+                      <span className="truncate">{f.name}</span>
+                      <button
+                        type="button"
+                        className="ml-2 text-rose-600 hover:underline cursor-pointer"
+                        onClick={() => setPendingPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white p-3">
+              <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                <FileText className="h-3.5 w-3.5 text-slate-600" />
+                Dokumen / Datasheet (PDF/Excel)
+              </Label>
+              <input
+                type="file"
+                accept=".pdf,.xlsx,.xls,.csv"
+                multiple
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  if (files.length > 0) setPendingDocs((prev) => [...prev, ...files]);
+                }}
+                className="mt-1.5 block w-full text-xs text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-200"
+              />
+              {pendingDocs.length > 0 ? (
+                <div className="mt-2 space-y-1">
+                  {pendingDocs.map((f, idx) => (
+                    <div key={idx} className="flex items-center justify-between text-[11px] text-slate-600">
+                      <span className="truncate">{f.name}</span>
+                      <button
+                        type="button"
+                        className="ml-2 text-rose-600 hover:underline cursor-pointer"
+                        onClick={() => setPendingDocs((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -650,8 +849,12 @@ export default function MasterItemsPage() {
               Batal
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {editingItem ? 'Simpan Perubahan' : 'Simpan Item'}
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+              {uploadingFiles
+                ? 'Mengunggah lampiran...'
+                : editingItem
+                  ? 'Simpan Perubahan'
+                  : 'Simpan Item'}
             </Button>
           </div>
         </form>
