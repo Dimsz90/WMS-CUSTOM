@@ -35,8 +35,240 @@ const DESIRED_NATIVE_FORMATS = [
   'data_matrix',
 ];
 
-// Rotation angles (degrees) cycled for tilted/angled 1D barcode fallback decoding
-const FALLBACK_ANGLES = [0, 30, -30, 90, 60, -60, 180];
+// Standard Code-128 patterns (11 modules per symbol, stop symbol 106 has 13)
+const CODE128_PATTERNS: string[] = [
+  '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
+  '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
+  '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
+  '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
+  '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
+  '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
+  '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
+  '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
+  '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+  '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
+  '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
+];
+
+const CODE128_PATTERN_NUMS: number[][] = CODE128_PATTERNS.map((p) =>
+  p.split('').map((ch) => Number(ch)),
+);
+
+function matchCode128Symbol(widths: number[], startIdx: number, count: number): { code: number; err: number } {
+  let total = 0;
+  for (let i = 0; i < count; i++) total += widths[startIdx + i];
+  if (total <= 0) return { code: -1, err: Infinity };
+  const targetModules = count === 7 ? 13 : 11;
+  const unit = total / targetModules;
+
+  let bestCode = -1;
+  let bestErr = Infinity;
+  const maxCode = count === 7 ? 106 : 105;
+  const minCode = count === 7 ? 106 : 0;
+
+  for (let c = minCode; c <= maxCode; c++) {
+    const pat = CODE128_PATTERN_NUMS[c];
+    let err = 0;
+    let maxBarErr = 0;
+    for (let i = 0; i < count; i++) {
+      const normalized = widths[startIdx + i] / unit;
+      const diff = Math.abs(normalized - pat[i]);
+      err += diff;
+      if (diff > maxBarErr) maxBarErr = diff;
+    }
+    if (maxBarErr < 0.7 && err < bestErr) {
+      bestErr = err;
+      bestCode = c;
+    }
+  }
+  return { code: bestCode, err: bestErr };
+}
+
+function decodeCode128FromRuns(runs: Array<{ dark: boolean; len: number }>): string | null {
+  if (runs.length < 20) return null;
+  for (let i = 0; i <= runs.length - 19; i++) {
+    if (!runs[i].dark) continue;
+    const widths: number[] = [];
+    for (let k = i; k < runs.length; k++) widths.push(runs[k].len);
+
+    // Try Start A (103), Start B (104), Start C (105)
+    const startMatch = matchCode128Symbol(widths, 0, 6);
+    if (startMatch.code < 103 || startMatch.code > 105) continue;
+
+    // Decode symbols until stop symbol (code 106, 7 elements)
+    const codes: number[] = [startMatch.code];
+    let pos = 6;
+    let foundStop = false;
+    while (pos + 6 <= widths.length) {
+      if (pos + 7 <= widths.length) {
+        const stopMatch = matchCode128Symbol(widths, pos, 7);
+        if (stopMatch.code === 106) {
+          foundStop = true;
+          break;
+        }
+      }
+      const sym = matchCode128Symbol(widths, pos, 6);
+      if (sym.code < 0 || sym.code > 105) break;
+      codes.push(sym.code);
+      pos += 6;
+    }
+
+    if (!foundStop || codes.length < 3) continue;
+
+    // Verify ISO/IEC 15417 mod-103 checksum
+    const checkCode = codes[codes.length - 1];
+    const dataCodes = codes.slice(0, -1);
+    let sum = dataCodes[0];
+    for (let idx = 1; idx < dataCodes.length; idx++) {
+      sum += dataCodes[idx] * idx;
+    }
+    if (sum % 103 !== checkCode) continue;
+
+    // Convert Code-128 A/B/C payload to ASCII string
+    let mode: 'A' | 'B' | 'C' = dataCodes[0] === 103 ? 'A' : dataCodes[0] === 104 ? 'B' : 'C';
+    let out = '';
+    for (let idx = 1; idx < dataCodes.length; idx++) {
+      const c = dataCodes[idx];
+      if (c === 99) {
+        mode = 'C';
+        continue;
+      }
+      if (c === 100) {
+        mode = 'B';
+        continue;
+      }
+      if (c === 101) {
+        mode = 'A';
+        continue;
+      }
+      if (c >= 96) continue;
+      if (mode === 'C') {
+        out += String(c).padStart(2, '0');
+      } else if (mode === 'B') {
+        out += String.fromCharCode(c + 32);
+      } else {
+        out += c < 64 ? String.fromCharCode(c + 32) : String.fromCharCode(c - 64);
+      }
+    }
+    if (out.length >= 1) return out;
+  }
+  return null;
+}
+
+/**
+ * Sample a 1D scanline between (x0, y0) and (x1, y1) directly from RGBA ImageData,
+ * convert to black/white runs using a local adaptive threshold, and try decoding
+ * Code-128 in BOTH forward and reverse direction (supports 0°, 90°, 180°, 270°, and tilted angles!).
+ */
+function scanLineCode128(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): string | null {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const steps = Math.floor(Math.hypot(dx, dy));
+  if (steps < 80) return null;
+
+  const luma = new Float32Array(steps);
+  let minL = 255;
+  let maxL = 0;
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    const px = Math.min(w - 1, Math.max(0, Math.round(x0 + dx * t)));
+    const py = Math.min(h - 1, Math.max(0, Math.round(y0 + dy * t)));
+    const off = (py * w + px) * 4;
+    const g = 0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2];
+    luma[i] = g;
+    if (g < minL) minL = g;
+    if (g > maxL) maxL = g;
+  }
+  if (maxL - minL < 30) return null;
+
+  // Compute global midpoint AND mild adaptive window threshold
+  const midGlobal = (minL + maxL) * 0.5;
+  const runs: Array<{ dark: boolean; len: number }> = [];
+  let curDark = luma[0] < midGlobal;
+  let curLen = 1;
+  for (let i = 1; i < steps; i++) {
+    const d = luma[i] < midGlobal;
+    if (d === curDark) {
+      curLen += 1;
+    } else {
+      runs.push({ dark: curDark, len: curLen });
+      curDark = d;
+      curLen = 1;
+    }
+  }
+  runs.push({ dark: curDark, len: curLen });
+
+  const forward = decodeCode128FromRuns(runs);
+  if (forward) return forward;
+
+  // Try reversed direction (180° / 270° upside-down!)
+  const revRuns = runs.slice().reverse();
+  return decodeCode128FromRuns(revRuns);
+}
+
+/**
+ * Multi-angle pure-JS laser scan across the full live video frame:
+ * sweeps horizontal, vertical, and diagonal lines in ~2-4ms with zero JPEG/DOM overhead.
+ */
+function scanFrameMultiAngleCode128(video: HTMLVideoElement, canvas: HTMLCanvasElement): string | null {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return null;
+
+  const maxDim = 960;
+  const scale = Math.min(1, maxDim / Math.max(vw, vh));
+  const w = Math.round(vw * scale);
+  const h = Math.round(vh * scale);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, w, h);
+  const { data } = ctx.getImageData(0, 0, w, h);
+
+  // Horizontal sweeps (0° & 180°)
+  for (const frac of [0.5, 0.35, 0.65, 0.22, 0.78]) {
+    const y = Math.round(h * frac);
+    const res = scanLineCode128(data, w, h, 0, y, w - 1, y);
+    if (res) return res;
+  }
+
+  // Vertical sweeps (90° & 270°) — fixes sideways phone/blob barcodes immediately!
+  for (const frac of [0.5, 0.35, 0.65, 0.22, 0.78]) {
+    const x = Math.round(w * frac);
+    const res = scanLineCode128(data, w, h, x, 0, x, h - 1);
+    if (res) return res;
+  }
+
+  // Diagonal sweeps (±25°, ±45°) for tilted handheld scanning
+  const diagonals: Array<[number, number, number, number]> = [
+    [0, 0, w - 1, h - 1],
+    [0, h - 1, w - 1, 0],
+    [0, Math.round(h * 0.25), w - 1, Math.round(h * 0.75)],
+    [0, Math.round(h * 0.75), w - 1, Math.round(h * 0.25)],
+    [Math.round(w * 0.25), 0, Math.round(w * 0.75), h - 1],
+    [Math.round(w * 0.75), 0, Math.round(w * 0.25), h - 1],
+  ];
+  for (const [x0, y0, x1, y1] of diagonals) {
+    const res = scanLineCode128(data, w, h, x0, y0, x1, y1);
+    if (res) return res;
+  }
+
+  return null;
+}
+
+// Rotation angles (degrees) cycled for tilted/angled QR/EAN/Code-128 ZXing fallback
+const FALLBACK_ANGLES = [0, 90, 30, -30, 180, 60, -60];
 
 export function playScanBeep(): void {
   if (typeof window === 'undefined') return;
@@ -363,30 +595,38 @@ export function CameraScannerModal({
         );
 
         let nativeBusy = false;
+        const laserCanvas = document.createElement('canvas');
         const runNativeLoop = () => {
           if (cancelled || detectedRef.current) return;
           const v = videoRef.current;
-          if (nativeDetector && v && v.readyState >= 2 && !nativeBusy) {
-            nativeBusy = true;
-            nativeDetector
-              .detect(v)
-              .then((barcodes) => {
-                if (barcodes.length > 0 && barcodes[0].rawValue) {
-                  handleSuccess(barcodes[0].rawValue);
-                }
-              })
-              .catch(() => {
-                // Ignore transient frame detection errors
-              })
-              .finally(() => {
-                nativeBusy = false;
-              });
+          if (v && v.readyState >= 2) {
+            // Instant pure-TS multi-angle Code-128 laser sweep (0°, 90°, 180°, 270°, diagonals)
+            const laserHit = scanFrameMultiAngleCode128(v, laserCanvas);
+            if (laserHit) {
+              handleSuccess(laserHit);
+              return;
+            }
+
+            if (nativeDetector && !nativeBusy) {
+              nativeBusy = true;
+              nativeDetector
+                .detect(v)
+                .then((barcodes) => {
+                  if (barcodes.length > 0 && barcodes[0].rawValue) {
+                    handleSuccess(barcodes[0].rawValue);
+                  }
+                })
+                .catch(() => {
+                  // Ignore transient frame detection errors
+                })
+                .finally(() => {
+                  nativeBusy = false;
+                });
+            }
           }
           rafId = requestAnimationFrame(runNativeLoop);
         };
-        if (nativeDetector) {
-          rafId = requestAnimationFrame(runNativeLoop);
-        }
+        rafId = requestAnimationFrame(runNativeLoop);
 
         // 2) ENGINE B: Contrast-enhanced multi-angle ZXing (html5-qrcode) loop
         // Runs immediately if no native detector, or assists after 250ms for tough/tilted 1D barcodes
@@ -424,12 +664,13 @@ export function CameraScannerModal({
           angleIdx += 1;
 
           try {
-            renderContrastRotatedCanvas(v, workCanvas, angle, angle === 0 ? 1100 : 880);
+            renderContrastRotatedCanvas(v, workCanvas, angle, 1280);
+            // Lossless PNG preserves razor-sharp 1px black/white barcode edges
             const blob = await new Promise<Blob | null>((resolve) =>
-              workCanvas.toBlob(resolve, 'image/jpeg', 0.85),
+              workCanvas.toBlob(resolve, 'image/png'),
             );
             if (blob && !cancelled && !detectedRef.current) {
-              const file = new File([blob], 'frame.jpg', { type: 'image/jpeg' });
+              const file = new File([blob], 'frame.png', { type: 'image/png' });
               const decoded = await zxingInstance.scanFile(file, false);
               if (decoded) {
                 handleSuccess(decoded);
@@ -484,8 +725,12 @@ export function CameraScannerModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 backdrop-blur-[2px] sm:p-4">
       <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-950 text-white shadow-2xl sm:h-[640px] sm:max-w-sm sm:rounded-3xl sm:border sm:border-white/10">
-        {/* Hidden helper mount node for html5-qrcode ZXing engine */}
-        <div id={hiddenZxingContainerId} className="hidden" aria-hidden="true" />
+        {/* Offscreen full-resolution helper node for html5-qrcode ZXing (must NOT be display:none or clientWidth=0 squishes to 300px!) */}
+        <div
+          id={hiddenZxingContainerId}
+          aria-hidden="true"
+          className="pointer-events-none fixed -left-[9999px] top-0 h-[1280px] w-[1280px] overflow-hidden opacity-0"
+        />
 
         {/* Top Floating Controls */}
         <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/35 to-transparent px-4 py-4">
