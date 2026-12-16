@@ -1,9 +1,11 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Camera, CheckCircle2, Eye, Loader2, Package, Plus, UserCheck } from 'lucide-react';
+import { ArrowUpRight, Camera, CheckCircle2, Loader2, Package, Plus, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { WorkOrderStatusEnum, type WorkOrderStatusValue } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
@@ -14,11 +16,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  WO_STAGE_META,
-  WorkOrderDetailModal,
-  type WoDetailRecord,
-} from '@/components/workshop/wo-detail-modal';
+import { WO_STAGE_META, type WoDetailRecord } from '@/components/workshop/wo-detail-view';
 import { useAuth } from '@/hooks/use-auth';
 import { apiClient, ApiError } from '@/lib/api-client';
 import { cn, formatDateTimeID } from '@/lib/utils';
@@ -51,6 +49,7 @@ const OWNER_PILL_STYLE: Record<WorkOrderStatusValue, string> = {
 };
 
 export default function WorkshopPage() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canCreate = hasPermission('workshop:create');
@@ -66,8 +65,6 @@ export default function WorkshopPage() {
   const [itemUnitId, setItemUnitId] = React.useState('');
   const [mechanicId, setMechanicId] = React.useState('');
   const [complaintNotes, setComplaintNotes] = React.useState('');
-
-  const [detailWo, setDetailWo] = React.useState<WoDetailRecord | null>(null);
 
   const woQuery = useQuery({
     queryKey: ['work-orders', { page, limit, search, statusFilter, mechanicFilter }],
@@ -97,7 +94,7 @@ export default function WorkshopPage() {
       setItemUnitId('');
       setMechanicId('');
       setComplaintNotes('');
-      setDetailWo(created);
+      router.push(`/workshop/${created.id}`);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat Work Order.'),
   });
@@ -108,7 +105,12 @@ export default function WorkshopPage() {
       header: 'No. Work Order',
       cell: ({ row }) => (
         <div>
-          <p className="font-mono font-semibold text-slate-900">{row.original.woNumber}</p>
+          <Link
+            href={`/workshop/${row.original.id}`}
+            className="font-mono font-semibold text-orange-600 hover:text-orange-700 hover:underline"
+          >
+            {row.original.woNumber}
+          </Link>
           <p className="text-xs text-slate-500">{formatDateTimeID(row.original.createdAt)}</p>
         </div>
       ),
@@ -187,7 +189,11 @@ export default function WorkshopPage() {
             )}
             title={`Foto Before: ${beforeCount}, Foto After: ${afterCount}`}
           >
-            {ready ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Camera className="h-3.5 w-3.5 text-slate-400" />}
+            {ready ? (
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            ) : (
+              <Camera className="h-3.5 w-3.5 text-slate-400" />
+            )}
             <span>
               B:{beforeCount} · A:{afterCount}
             </span>
@@ -199,10 +205,12 @@ export default function WorkshopPage() {
       id: 'actions',
       header: 'Aksi',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => setDetailWo(row.original)}>
-          <Eye className="h-3.5 w-3.5" />
-          Proses / Detail
-        </Button>
+        <Link href={`/workshop/${row.original.id}`}>
+          <Button variant="outline" size="sm">
+            Buka Detail
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Button>
+        </Link>
       ),
     },
   ];
@@ -211,7 +219,7 @@ export default function WorkshopPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Workshop & Work Order Bengkel</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Workshop &amp; Work Order Bengkel</h1>
           <p className="text-sm text-slate-500">
             Alur serah-terima terstruktur: Dibuka (Mekanik) → Menunggu Part (Staff Gudang) → Dikerjakan (Mekanik) → Selesai dengan foto Before &amp; After.
           </p>
@@ -345,18 +353,11 @@ export default function WorkshopPage() {
             </Button>
             <Button type="submit" disabled={createMutation.isPending}>
               {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Simpan WO
+              Simpan &amp; Buka WO
             </Button>
           </div>
         </form>
       </Dialog>
-
-      {/* Modal Detail & Alur Kerja Work Order */}
-      <WorkOrderDetailModal
-        wo={detailWo}
-        onClose={() => setDetailWo(null)}
-        onUpdated={(updated) => setDetailWo(updated)}
-      />
     </div>
   );
 }
