@@ -5,14 +5,25 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowUpRight, Camera, CheckCircle2, Loader2, Package, Plus, UserCheck } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Building2,
+  Camera,
+  CheckCircle2,
+  Loader2,
+  Package,
+  Plus,
+  Trash2,
+  UserCheck,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { WorkOrderStatusEnum, type WorkOrderStatusValue } from '@wms/shared';
+import { WorkOrderStatusEnum, type ItemTypeValue, type WorkOrderStatusValue } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -34,6 +45,23 @@ interface AssigneeOption {
   role: { code: string; name: string };
 }
 
+interface UnitOption {
+  id: string;
+  vinNo: string;
+  plateNumber?: string | null;
+  color: string | null;
+  customer?: { id: string; code: string; name: string } | null;
+  item: { id: string; name: string };
+}
+
+interface PartOption {
+  id: string;
+  sku: string;
+  name: string;
+  itemType: ItemTypeValue;
+  parentUnits?: Array<{ parentItemId: string; positionNotes: string | null }>;
+}
+
 const WO_BADGE: Record<WorkOrderStatusValue, 'default' | 'secondary' | 'warning' | 'success'> = {
   OPEN: 'default',
   WAITING_PARTS: 'warning',
@@ -51,8 +79,9 @@ const OWNER_PILL_STYLE: Record<WorkOrderStatusValue, string> = {
 export default function WorkshopPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const canCreate = hasPermission('workshop:create');
+  const isBarrackPic = user?.role?.code === 'BARRACK_PIC';
 
   const [page, setPage] = React.useState(1);
   const limit = 20;
@@ -62,9 +91,14 @@ export default function WorkshopPage() {
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [customerId, setCustomerId] = React.useState('');
+  const [customerInitialLabel, setCustomerInitialLabel] = React.useState<string | undefined>(undefined);
   const [itemUnitId, setItemUnitId] = React.useState('');
+  const [selectedUnitItemId, setSelectedUnitItemId] = React.useState<string | undefined>(undefined);
   const [mechanicId, setMechanicId] = React.useState('');
   const [complaintNotes, setComplaintNotes] = React.useState('');
+  const [suggestedRows, setSuggestedRows] = React.useState<
+    Array<{ key: string; itemId: string; qtyRequested: number; notes: string }>
+  >([]);
 
   const woQuery = useQuery({
     queryKey: ['work-orders', { page, limit, search, statusFilter, mechanicFilter }],
@@ -79,24 +113,44 @@ export default function WorkshopPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      apiClient.post<WoDetailRecord>('/work-orders', {
-        customerId,
+    mutationFn: () => {
+      const validParts = suggestedRows.filter((r) => r.itemId);
+      if (!complaintNotes.trim() && validParts.length === 0) {
+        throw new Error('Isi keluhan/instruksi servis atau pilih minimal 1 usulan sparepart.');
+      }
+      return apiClient.post<WoDetailRecord>('/work-orders', {
+        ...(isBarrackPic ? {} : { customerId: customerId || undefined }),
         itemUnitId: itemUnitId || null,
-        mechanicId: mechanicId || null,
-        complaintNotes: complaintNotes || null,
-      }),
+        mechanicId: isBarrackPic ? null : mechanicId || null,
+        complaintNotes: complaintNotes.trim() || null,
+        suggestedParts: validParts.map((r) => ({
+          itemId: r.itemId,
+          qtyRequested: r.qtyRequested,
+          notes: r.notes.trim() || null,
+        })),
+      });
+    },
     onSuccess: (created) => {
       toast.success('Work Order berhasil dibuat.');
       queryClient.invalidateQueries({ queryKey: ['work-orders'] });
       setCreateOpen(false);
       setCustomerId('');
+      setCustomerInitialLabel(undefined);
       setItemUnitId('');
+      setSelectedUnitItemId(undefined);
       setMechanicId('');
       setComplaintNotes('');
+      setSuggestedRows([]);
       router.push(`/workshop/detail?id=${created.id}`);
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat Work Order.'),
+    onError: (err) =>
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Gagal membuat Work Order.',
+      ),
   });
 
   const columns: ColumnDef<WoDetailRecord>[] = [
@@ -117,13 +171,20 @@ export default function WorkshopPage() {
     },
     {
       id: 'customer',
-      header: 'Pelanggan & Unit VIN',
+      header: 'Barak / Customer & Unit (Plat / VIN)',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.customer.name}</p>
-          <p className="font-mono text-xs text-slate-500">
-            {row.original.itemUnit ? `VIN: ${row.original.itemUnit.vinNo}` : 'Servis Umum (Tanpa VIN)'}
-          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+            {row.original.itemUnit?.plateNumber ? (
+              <span className="inline-flex items-center rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white">
+                {row.original.itemUnit.plateNumber}
+              </span>
+            ) : null}
+            <span className="font-mono text-xs text-slate-500">
+              {row.original.itemUnit ? `VIN: ${row.original.itemUnit.vinNo}` : 'Servis Umum (Tanpa VIN)'}
+            </span>
+          </div>
         </div>
       ),
     },
@@ -221,7 +282,9 @@ export default function WorkshopPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Workshop &amp; Work Order Bengkel</h1>
           <p className="text-sm text-slate-500">
-            Alur serah-terima terstruktur: Dibuka (Mekanik) → Menunggu Part (Staff Gudang) → Dikerjakan (Mekanik) → Selesai dengan foto Before &amp; After.
+            {isBarrackPic && user?.customer
+              ? `Portal pengajuan & pemantauan Work Order khusus ${user.customer.name}.`
+              : 'Alur serah-terima terstruktur: Dibuka (Mekanik) → Menunggu Part (Staff Gudang) → Dikerjakan (Mekanik) → Selesai dengan foto kamera & Dual TTD.'}
           </p>
         </div>
         {canCreate ? (
@@ -244,7 +307,7 @@ export default function WorkshopPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari No. WO, customer, atau VIN..."
+        searchPlaceholder="Cari No. WO, nomor plat, customer/barak, atau VIN..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -264,29 +327,37 @@ export default function WorkshopPage() {
                 </option>
               ))}
             </Select>
-            <div className="w-56">
-              <AsyncSearchableSelect<AssigneeOption>
-                value={mechanicFilter}
-                onChange={(val) => {
-                  setMechanicFilter(val);
-                  setPage(1);
-                }}
-                endpoint="/work-orders/assignees"
-                placeholder="Semua Mekanik / PIC"
-                searchPlaceholder="Cari nama mekanik / PIC..."
-                mapOption={(u) => ({
-                  value: u.id,
-                  label: u.fullName,
-                  sublabel: `${u.role.name} (@${u.username})`,
-                })}
-              />
-            </div>
+            {!isBarrackPic ? (
+              <div className="w-56">
+                <AsyncSearchableSelect<AssigneeOption>
+                  value={mechanicFilter}
+                  onChange={(val) => {
+                    setMechanicFilter(val);
+                    setPage(1);
+                  }}
+                  endpoint="/work-orders/assignees"
+                  placeholder="Semua Mekanik / PIC"
+                  searchPlaceholder="Cari nama mekanik / PIC..."
+                  mapOption={(u) => ({
+                    value: u.id,
+                    label: u.fullName,
+                    sublabel: `${u.role.name} (@${u.username})`,
+                  })}
+                />
+              </div>
+            ) : null}
           </>
         }
       />
 
       {/* Modal Buat WO */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen} title="Buat Work Order Baru">
+      <Dialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="Buat Work Order Baru"
+        description="Pilih unit berdasarkan Nomor Plat/VIN, tulis keluhan, dan/atau lampirkan usulan sparepart untuk dianalisa Mekanik."
+        maxWidthClassName="max-w-2xl"
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -295,58 +366,190 @@ export default function WorkshopPage() {
           className="space-y-4"
         >
           <div>
-            <Label>Pelanggan</Label>
-            <AsyncSearchableSelect<CustomerOption>
-              value={customerId}
-              onChange={(val) => setCustomerId(val)}
-              endpoint="/customers"
-              placeholder="Cari & Pilih Pelanggan..."
-              searchPlaceholder="Ketik kode atau nama pelanggan..."
-              required
-              mapOption={(c) => ({
-                value: c.id,
-                label: `${c.code} — ${c.name}`,
-              })}
-            />
-          </div>
-          <div>
-            <Label>Unit Kendaraan / VIN (Opsional)</Label>
-            <AsyncSearchableSelect<{ id: string; vinNo: string; color: string | null; item: { name: string } }>
+            <Label>Unit Kendaraan (Nomor Plat / VIN)</Label>
+            <AsyncSearchableSelect<UnitOption>
               value={itemUnitId}
-              onChange={(val) => setItemUnitId(val)}
+              onChange={(val, chosen) => {
+                setItemUnitId(val);
+                setSelectedUnitItemId(chosen?.item?.id);
+                if (!isBarrackPic && chosen?.customer && !customerId) {
+                  setCustomerId(chosen.customer.id);
+                  setCustomerInitialLabel(`${chosen.customer.code} — ${chosen.customer.name}`);
+                }
+              }}
               endpoint="/item-units"
-              placeholder="Tanpa VIN / Servis Umum"
-              searchPlaceholder="Ketik nomor VIN atau model..."
+              placeholder="Cari Nomor Plat, VIN, atau model unit..."
+              searchPlaceholder="Ketik Nomor Plat (misal B 1234 TNI) atau VIN..."
               mapOption={(u) => ({
                 value: u.id,
-                label: `${u.vinNo} — ${u.item.name}`,
-                sublabel: u.color ?? undefined,
+                label: `${u.plateNumber ? `[${u.plateNumber}] ` : ''}${u.item.name}`,
+                sublabel: `VIN: ${u.vinNo}${u.customer ? ` · ${u.customer.name}` : ''}`,
               })}
             />
           </div>
-          <div>
-            <Label>Penugasan Mekanik / PIC</Label>
-            <AsyncSearchableSelect<AssigneeOption>
-              value={mechanicId}
-              onChange={(val) => setMechanicId(val)}
-              endpoint="/work-orders/assignees"
-              placeholder="Pilih Mekanik / PIC yang ditugaskan..."
-              searchPlaceholder="Ketik nama mekanik atau teknisi..."
-              mapOption={(u) => ({
-                value: u.id,
-                label: u.fullName,
-                sublabel: `${u.role.name} (@${u.username})`,
-              })}
-            />
-          </div>
+
+          {isBarrackPic ? (
+            <div className="flex items-center gap-2 rounded-xl border border-orange-200/80 bg-orange-50/50 px-3.5 py-2.5 text-xs">
+              <Building2 className="h-4 w-4 shrink-0 text-orange-600" />
+              <div>
+                <p className="text-[11px] text-slate-500">Barak / Customer Pemohon</p>
+                <p className="font-bold text-slate-900">
+                  {user?.customer ? `${user.customer.code} — ${user.customer.name}` : 'Belum terhubung ke Barak'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label>Barak / Customer *</Label>
+                <AsyncSearchableSelect<CustomerOption>
+                  value={customerId}
+                  initialLabel={customerInitialLabel}
+                  onChange={(val) => setCustomerId(val)}
+                  endpoint="/customers"
+                  placeholder="Cari & Pilih Barak / Customer..."
+                  searchPlaceholder="Ketik kode atau nama barak/customer..."
+                  required
+                  mapOption={(c) => ({
+                    value: c.id,
+                    label: `${c.code} — ${c.name}`,
+                  })}
+                />
+              </div>
+              <div>
+                <Label>Penugasan Mekanik / PIC</Label>
+                <AsyncSearchableSelect<AssigneeOption>
+                  value={mechanicId}
+                  onChange={(val) => setMechanicId(val)}
+                  endpoint="/work-orders/assignees"
+                  placeholder="Pilih Mekanik / PIC..."
+                  searchPlaceholder="Ketik nama mekanik..."
+                  mapOption={(u) => ({
+                    value: u.id,
+                    label: u.fullName,
+                    sublabel: `${u.role.name} (@${u.username})`,
+                  })}
+                />
+              </div>
+            </div>
+          )}
+
           <div>
             <Label>Keluhan / Instruksi Servis</Label>
             <Textarea
               value={complaintNotes}
               onChange={(e) => setComplaintNotes(e.target.value)}
-              placeholder="Contoh: Servis berkala 10.000 KM..."
+              placeholder="Contoh: Rem depan bunyi saat mengerem, perlu cek kampas rem & minyak rem..."
             />
           </div>
+
+          {/* Optional Suggested Spareparts */}
+          <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-slate-900">
+                  Usulan Sparepart (Opsional — untuk dianalisa Mekanik)
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Boleh dikosongkan jika hanya menulis keluhan. Mekanik akan meninjau sebelum meminta ke Gudang Kudus.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setSuggestedRows((prev) => [
+                    ...prev,
+                    { key: `${Date.now()}-${prev.length}`, itemId: '', qtyRequested: 1, notes: '' },
+                  ])
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Tambah Part
+              </Button>
+            </div>
+
+            {suggestedRows.length > 0 ? (
+              <div className="space-y-2">
+                {suggestedRows.map((row, idx) => (
+                  <div
+                    key={row.key}
+                    className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200/70 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
+                  >
+                    <div className="sm:col-span-6">
+                      <AsyncSearchableSelect<PartOption>
+                        value={row.itemId}
+                        onChange={(val) =>
+                          setSuggestedRows((prev) =>
+                            prev.map((r) => (r.key === row.key ? { ...r, itemId: val } : r)),
+                          )
+                        }
+                        endpoint="/items"
+                        placeholder="Cari & Pilih Sparepart..."
+                        searchPlaceholder="Ketik SKU atau nama sparepart..."
+                        sortItems={(list) => {
+                          if (!selectedUnitItemId) return list;
+                          return list.sort((a, b) => {
+                            const am = (a.parentUnits ?? []).some((p) => p.parentItemId === selectedUnitItemId) ? 1 : 0;
+                            const bm = (b.parentUnits ?? []).some((p) => p.parentItemId === selectedUnitItemId) ? 1 : 0;
+                            return bm - am;
+                          });
+                        }}
+                        mapOption={(it) => {
+                          const match = selectedUnitItemId
+                            ? (it.parentUnits ?? []).find((p) => p.parentItemId === selectedUnitItemId)
+                            : undefined;
+                          return {
+                            value: it.id,
+                            label: `${match ? '★ ' : ''}${it.sku} — ${it.name}`,
+                            sublabel: match ? 'Cocok untuk Unit Ini' : it.itemType,
+                          };
+                        }}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Input
+                        type="number"
+                        min="0.001"
+                        step="any"
+                        value={row.qtyRequested}
+                        onChange={(e) =>
+                          setSuggestedRows((prev) =>
+                            prev.map((r) =>
+                              r.key === row.key ? { ...r, qtyRequested: Number(e.target.value) } : r,
+                            ),
+                          )
+                        }
+                        placeholder="Qty"
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5 sm:col-span-4">
+                      <Input
+                        value={row.notes}
+                        onChange={(e) =>
+                          setSuggestedRows((prev) =>
+                            prev.map((r) => (r.key === row.key ? { ...r, notes: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="Catatan (opsional)"
+                        className="h-9 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSuggestedRows((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
               Batal

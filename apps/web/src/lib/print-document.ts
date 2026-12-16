@@ -598,10 +598,20 @@ export function printWorkOrderDocument(params: {
   status: string;
   customerCode: string;
   customerName: string;
+  plateNumber?: string | null;
   vinNo: string | null;
   unitColor: string | null;
   mechanicName: string | null;
   complaintNotes: string | null;
+  hidePrices?: boolean;
+  signatures?: {
+    mechanicSignerName: string | null;
+    mechanicSignature: string | null;
+    mechanicSignedAt: string | null;
+    barrackSignerName: string | null;
+    barrackSignature: string | null;
+    barrackSignedAt: string | null;
+  } | null;
   items: Array<{
     sku: string;
     name: string;
@@ -609,20 +619,22 @@ export function printWorkOrderDocument(params: {
     binCode: string | null;
     batchNo: string;
     qtyUsed: string | number;
-    unitPrice: string | number;
+    unitPrice: string | number | null;
   }>;
 }): void {
+  const hidePrices = Boolean(params.hidePrices);
   const grandTotal = params.items.reduce(
-    (s, it) => s + Number(it.qtyUsed) * Number(it.unitPrice),
+    (s, it) => s + Number(it.qtyUsed) * Number(it.unitPrice ?? 0),
     0,
   );
 
+  const colCount = hidePrices ? 5 : 7;
   const rowsHtml =
     params.items.length === 0
-      ? `<tr><td colspan="7" class="empty-row">Belum ada pemakaian sparepart atau jasa pada Work Order ini.</td></tr>`
+      ? `<tr><td colspan="${colCount}" class="empty-row">Belum ada pemakaian sparepart atau jasa pada Work Order ini.</td></tr>`
       : params.items
           .map((it, idx) => {
-            const sub = Number(it.qtyUsed) * Number(it.unitPrice);
+            const sub = Number(it.qtyUsed) * Number(it.unitPrice ?? 0);
             return `
             <tr>
               <td class="center mono">${idx + 1}</td>
@@ -633,11 +645,52 @@ export function printWorkOrderDocument(params: {
               <td class="mono">${escapeHtml(it.itemType)}</td>
               <td class="mono">${escapeHtml(it.binCode || 'Non-Stok')}</td>
               <td class="num mono">${formatNumberID(it.qtyUsed)}</td>
-              <td class="num mono">${formatCurrencyIDR(it.unitPrice)}</td>
-              <td class="num mono"><strong>${formatCurrencyIDR(sub)}</strong></td>
+              ${
+                hidePrices
+                  ? ''
+                  : `<td class="num mono">${formatCurrencyIDR(it.unitPrice ?? 0)}</td>
+                     <td class="num mono"><strong>${formatCurrencyIDR(sub)}</strong></td>`
+              }
             </tr>`;
           })
           .join('');
+
+  const digitalSigHtml =
+    params.signatures &&
+    (params.signatures.mechanicSignature || params.signatures.barrackSignature)
+      ? `
+    <div class="section-title">Berita Acara Serah Terima &amp; Pemasangan (TTD Digital)</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:10px;page-break-inside:avoid;">
+      <div style="border:1px solid #d1d5db;padding:10px;text-align:center;">
+        <div style="font-size:8.5pt;font-weight:700;color:#374151;">Mekanik / PIC Work Order</div>
+        ${
+          params.signatures.mechanicSignature
+            ? `<img src="${params.signatures.mechanicSignature}" alt="TTD Mekanik" style="max-height:72px;margin:8px auto;display:block;" />`
+            : `<div style="height:72px;"></div>`
+        }
+        <div style="border-top:1px solid #9ca3af;padding-top:4px;font-size:8.5pt;font-weight:700;">
+          ${escapeHtml(params.signatures.mechanicSignerName || params.mechanicName || '-')}
+        </div>
+        <div style="font-size:7.5pt;color:#6b7280;">
+          ${params.signatures.mechanicSignedAt ? formatDateTimeID(params.signatures.mechanicSignedAt) : '-'}
+        </div>
+      </div>
+      <div style="border:1px solid #d1d5db;padding:10px;text-align:center;">
+        <div style="font-size:8.5pt;font-weight:700;color:#374151;">PIC Barak / Penerima di Lokasi</div>
+        ${
+          params.signatures.barrackSignature
+            ? `<img src="${params.signatures.barrackSignature}" alt="TTD PIC Barak" style="max-height:72px;margin:8px auto;display:block;" />`
+            : `<div style="height:72px;"></div>`
+        }
+        <div style="border-top:1px solid #9ca3af;padding-top:4px;font-size:8.5pt;font-weight:700;">
+          ${escapeHtml(params.signatures.barrackSignerName || params.customerName)}
+        </div>
+        <div style="font-size:7.5pt;color:#6b7280;">
+          ${params.signatures.barrackSignedAt ? formatDateTimeID(params.signatures.barrackSignedAt) : '-'}
+        </div>
+      </div>
+    </div>`
+      : '';
 
   const bodyHtml = `
     <div class="section-title">Rincian Pemakaian Sparepart &amp; Jasa Servis</div>
@@ -649,41 +702,52 @@ export function printWorkOrderDocument(params: {
           <th style="width:88px;">Tipe</th>
           <th style="width:76px;">Bin</th>
           <th class="num" style="width:55px;">Qty</th>
-          <th class="num" style="width:98px;">Harga Satuan</th>
-          <th class="num" style="width:105px;">Subtotal</th>
+          ${
+            hidePrices
+              ? ''
+              : `<th class="num" style="width:98px;">Harga Satuan</th>
+                 <th class="num" style="width:105px;">Subtotal</th>`
+          }
         </tr>
       </thead>
       <tbody>
         ${rowsHtml}
-        <tr class="total-row">
-          <td colspan="6" class="num">GRAND TOTAL</td>
-          <td class="num mono">${formatCurrencyIDR(grandTotal)}</td>
-        </tr>
+        ${
+          hidePrices
+            ? ''
+            : `<tr class="total-row">
+                 <td colspan="6" class="num">GRAND TOTAL</td>
+                 <td class="num mono">${formatCurrencyIDR(grandTotal)}</td>
+               </tr>`
+        }
       </tbody>
-    </table>`;
+    </table>
+    ${digitalSigHtml}`;
 
   const html = buildDocumentShell({
-    docTitle: 'Work Order Bengkel (WO)',
+    docTitle: 'Work Order & Berita Acara Serah Terima (WO/BAST)',
     docNumber: params.woNumber,
     statusLabel: params.status,
     metaLeft: [
       ['No. Work Order', params.woNumber],
       ['Tanggal Dibuat', formatDateTimeID(params.createdAt)],
-      ['Mekanik', params.mechanicName || '-'],
+      ['Mekanik / PIC WO', params.mechanicName || '-'],
     ],
     metaRight: [
-      ['Pelanggan', `${params.customerName} (${params.customerCode})`],
+      ['Barak / Customer', `${params.customerName} (${params.customerCode})`],
+      ['Nomor Plat / Reg', params.plateNumber || '-'],
       ['Nomor Rangka (VIN)', params.vinNo || 'Tanpa VIN / Servis Umum'],
-      ['Warna Unit', params.unitColor || '-'],
     ],
     bodyHtml,
     notesTitle: 'Keluhan & Instruksi Servis',
     notesText: params.complaintNotes || 'Tidak ada catatan keluhan khusus.',
-    signatures: [
-      { role: 'Service Advisor / Admin', subtitle: 'Workshop Admin' },
-      { role: 'Mekanik Pelaksana', subtitle: params.mechanicName || 'Teknisi Bengkel' },
-      { role: 'Pelanggan / Pemilik Unit', subtitle: params.customerName },
-    ],
+    signatures: digitalSigHtml
+      ? []
+      : [
+          { role: 'Admin Gudang Kudus', subtitle: 'Workshop Admin' },
+          { role: 'Mekanik Pelaksana', subtitle: params.mechanicName || 'Teknisi Bengkel' },
+          { role: 'PIC Barak / Penerima', subtitle: params.customerName },
+        ],
   });
 
   printHtmlDocument(html);

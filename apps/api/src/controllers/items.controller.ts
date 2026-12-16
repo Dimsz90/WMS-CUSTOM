@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
 import { DocumentReferenceType, Prisma } from '@prisma/client';
 import { CreateItemInput, ItemCompatibilityInput, ItemQuery, UpdateItemInput } from '@wms/shared';
+import { getItemPricesBatch, upsertItemPrice } from '../lib/barrack-settings';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { buildPaginationMeta, sendSuccess } from '../utils/response';
@@ -215,8 +216,16 @@ export async function listItems(req: Request, res: Response, next: NextFunction)
       }
     }
 
+    const hidePriceForBarrack =
+      req.user?.role.code === 'BARRACK_PIC' && !req.user.barrackShowPrice;
+    const priceMap = hidePriceForBarrack ? new Map<string, number>() : await getItemPricesBatch(itemIds);
+
     const enriched = items.map((it) => ({
       ...it,
+      defaultPrice:
+        it.itemType === 'CBU_UNIT' || hidePriceForBarrack
+          ? null
+          : (priceMap.get(it.id) ?? 0),
       parentUnits: parentMap.get(it.id) ?? [],
       childPartsCount: childCountMap.get(it.id) ?? 0,
     }));
@@ -365,7 +374,21 @@ export async function getItemById(req: Request, res: Response, next: NextFunctio
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
 
-    sendSuccess(res, { ...item, attachments, parentUnits, childParts });
+    const hidePriceForBarrack =
+      req.user?.role.code === 'BARRACK_PIC' && !req.user.barrackShowPrice;
+    const priceMap =
+      item.itemType === 'CBU_UNIT' || hidePriceForBarrack
+        ? new Map<string, number>()
+        : await getItemPricesBatch([id]);
+
+    sendSuccess(res, {
+      ...item,
+      defaultPrice:
+        item.itemType === 'CBU_UNIT' || hidePriceForBarrack ? null : (priceMap.get(id) ?? 0),
+      attachments,
+      parentUnits,
+      childParts,
+    });
   } catch (error) {
     next(error);
   }
@@ -403,7 +426,18 @@ export async function createItem(req: Request, res: Response, next: NextFunction
       await syncItemCompatibilities(item.id, body.compatibilities);
     }
 
-    sendSuccess(res, item, { statusCode: 201, message: 'Item berhasil dibuat.' });
+    if (item.itemType !== 'CBU_UNIT' && body.defaultPrice !== undefined) {
+      await upsertItemPrice(item.id, body.defaultPrice);
+    }
+
+    sendSuccess(
+      res,
+      {
+        ...item,
+        defaultPrice: item.itemType === 'CBU_UNIT' ? null : (body.defaultPrice ?? 0),
+      },
+      { statusCode: 201, message: 'Item berhasil dibuat.' },
+    );
   } catch (error) {
     next(error);
   }
@@ -469,7 +503,22 @@ export async function updateItem(req: Request, res: Response, next: NextFunction
       await syncItemCompatibilities(id, body.compatibilities);
     }
 
-    sendSuccess(res, item, { message: 'Item berhasil diperbarui.' });
+    if (item.itemType === 'CBU_UNIT') {
+      await upsertItemPrice(id, null);
+    } else if (body.defaultPrice !== undefined) {
+      await upsertItemPrice(id, body.defaultPrice);
+    }
+
+    const updatedPriceMap = item.itemType === 'CBU_UNIT' ? new Map<string, number>() : await getItemPricesBatch([id]);
+
+    sendSuccess(
+      res,
+      {
+        ...item,
+        defaultPrice: item.itemType === 'CBU_UNIT' ? null : (updatedPriceMap.get(id) ?? 0),
+      },
+      { message: 'Item berhasil diperbarui.' },
+    );
   } catch (error) {
     next(error);
   }

@@ -16,6 +16,7 @@ import {
   listWorkOrderAssignees,
   listWorkOrders,
   requestWorkOrderParts,
+  saveWorkOrderSignatures,
   updateWorkOrderStatus,
 } from '../controllers/workshop.controller';
 import { authenticate } from '../middlewares/auth.middleware';
@@ -58,6 +59,12 @@ router.delete(
   '/:id/evidences/:evidenceId',
   requirePermission('workshop:update'),
   deleteWorkOrderEvidence,
+);
+router.put(
+  '/:id/signatures',
+  requirePermission('workshop:update'),
+  validateRequest({ params: UuidParamSchema }),
+  saveWorkOrderSignatures,
 );
 router.patch(
   '/:id/status',

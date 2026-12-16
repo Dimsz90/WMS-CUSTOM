@@ -84,6 +84,7 @@ export const CreateItemSchema = z.object({
   trackingMode: TrackingModeEnum.default('NONE'),
   movementClass: MovementClassEnum.optional().default('AUTO'),
   minStock: z.coerce.number().min(0, 'Stok minimum tidak boleh negatif').default(0),
+  defaultPrice: z.coerce.number().min(0, 'Harga default tidak boleh negatif').optional().nullable(),
   isActive: z.boolean().optional().default(true),
 });
 

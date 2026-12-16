@@ -2,6 +2,11 @@ import bcrypt from 'bcryptjs';
 import { NextFunction, Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { CreateUserInput, PaginationQuery, UpdateUserInput } from '@wms/shared';
+import {
+  getUserCustomerScope,
+  getUserCustomerScopesBatch,
+  setUserCustomerScope,
+} from '../lib/barrack-settings';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { buildPaginationMeta, sendSuccess } from '../utils/response';
@@ -54,7 +59,13 @@ export async function listUsers(req: Request, res: Response, next: NextFunction)
       prisma.user.count({ where }),
     ]);
 
-    sendSuccess(res, items, { meta: buildPaginationMeta(page, limit, total) });
+    const scopeMap = await getUserCustomerScopesBatch(items.map((u) => u.id));
+    const enriched = items.map((u) => {
+      const cust = scopeMap.get(u.id) ?? null;
+      return { ...u, customerId: cust?.id ?? null, customer: cust };
+    });
+
+    sendSuccess(res, enriched, { meta: buildPaginationMeta(page, limit, total) });
   } catch (error) {
     next(error);
   }
@@ -72,7 +83,8 @@ export async function getUserById(req: Request, res: Response, next: NextFunctio
       throw new AppError(404, 'User tidak ditemukan.');
     }
 
-    sendSuccess(res, user);
+    const cust = await getUserCustomerScope(user.id);
+    sendSuccess(res, { ...user, customerId: cust?.id ?? null, customer: cust });
   } catch (error) {
     next(error);
   }
@@ -95,7 +107,16 @@ export async function createUser(req: Request, res: Response, next: NextFunction
       select: USER_SAFE_SELECT,
     });
 
-    sendSuccess(res, user, { statusCode: 201, message: 'User berhasil dibuat.' });
+    if (body.customerId !== undefined) {
+      await setUserCustomerScope(user.id, body.customerId ?? null);
+    }
+    const cust = await getUserCustomerScope(user.id);
+
+    sendSuccess(
+      res,
+      { ...user, customerId: cust?.id ?? null, customer: cust },
+      { statusCode: 201, message: 'User berhasil dibuat.' },
+    );
   } catch (error) {
     next(error);
   }
@@ -120,7 +141,16 @@ export async function updateUser(req: Request, res: Response, next: NextFunction
       select: USER_SAFE_SELECT,
     });
 
-    sendSuccess(res, user, { message: 'User berhasil diperbarui.' });
+    if (body.customerId !== undefined) {
+      await setUserCustomerScope(id, body.customerId ?? null);
+    }
+    const cust = await getUserCustomerScope(id);
+
+    sendSuccess(
+      res,
+      { ...user, customerId: cust?.id ?? null, customer: cust },
+      { message: 'User berhasil diperbarui.' },
+    );
   } catch (error) {
     next(error);
   }

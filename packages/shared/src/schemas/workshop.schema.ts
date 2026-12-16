@@ -7,9 +7,19 @@ export type WorkOrderStatusValue = z.infer<typeof WorkOrderStatusEnum>;
 export const CreateWorkOrderSchema = z.object({
   woNumber: z.string().trim().min(1).max(60).optional(),
   itemUnitId: z.string().uuid('Item Unit ID harus berupa UUID yang valid').optional().nullable(),
-  customerId: z.string().uuid('Customer ID harus berupa UUID yang valid'),
+  customerId: z.string().uuid('Customer ID harus berupa UUID yang valid').optional(),
   mechanicId: z.string().uuid('Mechanic ID harus berupa UUID yang valid').optional().nullable(),
   complaintNotes: z.string().trim().optional().nullable(),
+  suggestedParts: z
+    .array(
+      z.object({
+        itemId: z.string().uuid('Item ID harus berupa UUID yang valid'),
+        qtyRequested: z.coerce.number().positive('Qty harus lebih dari 0'),
+        notes: z.string().trim().max(250).optional().nullable(),
+      }),
+    )
+    .max(50)
+    .optional(),
 });
 export type CreateWorkOrderInput = z.infer<typeof CreateWorkOrderSchema>;
 

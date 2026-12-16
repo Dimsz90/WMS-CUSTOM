@@ -143,6 +143,12 @@ const ROLES: RoleSeed[] = [
     description: 'Handles workshop work orders, unit assembly, and service parts.',
     isSystem: true,
   },
+  {
+    code: 'BARRACK_PIC',
+    name: 'PIC Barak / Satuan',
+    description: 'Mengajukan Work Order dan memantau progres unit khusus untuk barak/satuan terkait.',
+    isSystem: true,
+  },
 ];
 
 const PERMISSIONS: PermissionSeed[] = [
@@ -315,6 +321,13 @@ const ROLE_PERMISSION_MAP: Record<string, string[]> = {
     'workshop:read',
     'workshop:create',
     'workshop:update',
+  ],
+  BARRACK_PIC: [
+    'auth:read',
+    'auth:update',
+    'master.item:read',
+    'workshop:read',
+    'workshop:create',
   ],
 };
 

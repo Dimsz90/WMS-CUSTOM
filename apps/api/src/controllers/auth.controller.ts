@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { NextFunction, Request, Response } from 'express';
 import { LoginInput } from '@wms/shared';
+import { getBarrackShowPrice, getUserCustomerScope } from '../lib/barrack-settings';
 import { signAuthToken } from '../lib/jwt';
 import { prisma, runWithAuditUser } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
@@ -57,6 +58,10 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
     });
 
     const permissions = user.role.rolePermissions.map((rp) => rp.permission.code);
+    const [customerScope, barrackShowPrice] = await Promise.all([
+      getUserCustomerScope(user.id),
+      getBarrackShowPrice(),
+    ]);
 
     sendSuccess(res, {
       token,
@@ -72,6 +77,9 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
           name: user.role.name,
         },
         permissions,
+        customerId: customerScope?.id ?? null,
+        customer: customerScope,
+        barrackShowPrice,
       },
     });
   } catch (error) {

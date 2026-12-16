@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Edit2, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Building2, Edit2, Eye, EyeOff, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   CreateUserSchema,
@@ -14,6 +14,7 @@ import {
   type UpdateUserInput,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -36,6 +37,8 @@ interface UserRecord {
   email: string;
   fullName: string;
   roleId: string;
+  customerId?: string | null;
+  customer?: { id: string; code: string; name: string } | null;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -44,7 +47,8 @@ interface UserRecord {
 
 export default function UsersSettingsPage() {
   const queryClient = useQueryClient();
-  const { hasPermission } = useAuth();
+  const { user: currentUser, hasPermission } = useAuth();
+  const isSuperAdmin = currentUser?.role?.code === 'SUPER_ADMIN';
 
   const [page, setPage] = React.useState(1);
   const [search, setSearch] = React.useState('');
@@ -75,6 +79,26 @@ export default function UsersSettingsPage() {
     queryKey: ['roles', 'options'],
     queryFn: () => apiClient.getPaginated<RoleOption>('/roles', { page: 1, limit: 100 }),
     enabled: hasPermission('rbac:read'),
+  });
+
+  const sysSettingsQuery = useQuery({
+    queryKey: ['system-settings'],
+    queryFn: () => apiClient.get<{ barrackShowPrice: boolean }>('/system/settings'),
+    enabled: isSuperAdmin,
+  });
+
+  const toggleBarrackPriceMutation = useMutation({
+    mutationFn: (barrackShowPrice: boolean) =>
+      apiClient.put<{ barrackShowPrice: boolean }>('/system/settings', { barrackShowPrice }),
+    onSuccess: (res) => {
+      toast.success(
+        res.barrackShowPrice
+          ? 'Harga item kini DITAMPILKAN untuk PIC Barak.'
+          : 'Harga item kini DISEMBUNYIKAN dari PIC Barak.',
+      );
+      queryClient.setQueryData(['system-settings'], res);
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan pengaturan.'),
   });
 
   const createForm = useForm<CreateUserInput>({
@@ -145,6 +169,7 @@ export default function UsersSettingsPage() {
       password: '',
       fullName: '',
       roleId: rolesQuery.data?.data[0]?.id ?? '',
+      customerId: null,
       isActive: true,
     });
     setDialogOpen(true);
@@ -157,10 +182,18 @@ export default function UsersSettingsPage() {
       password: '',
       fullName: user.fullName,
       roleId: user.roleId,
+      customerId: user.customerId ?? null,
       isActive: user.isActive,
     });
     setDialogOpen(true);
   };
+
+  const selectedCreateRole = (rolesQuery.data?.data ?? []).find(
+    (r) => r.id === createForm.watch('roleId'),
+  );
+  const selectedEditRole = (rolesQuery.data?.data ?? []).find(
+    (r) => r.id === updateForm.watch('roleId'),
+  );
 
   const columns: ColumnDef<UserRecord, unknown>[] = [
     {
@@ -180,9 +213,19 @@ export default function UsersSettingsPage() {
     },
     {
       accessorKey: 'role',
-      header: 'Role',
+      header: 'Role & Barak',
       enableSorting: false,
-      cell: ({ row }) => <Badge variant="outline">{row.original.role?.name}</Badge>,
+      cell: ({ row }) => (
+        <div className="space-y-0.5">
+          <Badge variant="outline">{row.original.role?.name}</Badge>
+          {row.original.customer ? (
+            <p className="flex items-center gap-1 text-[11px] font-medium text-orange-700">
+              <Building2 className="h-3 w-3 shrink-0" />
+              {row.original.customer.name}
+            </p>
+          ) : null}
+        </div>
+      ),
     },
     {
       accessorKey: 'isActive',
@@ -255,6 +298,46 @@ export default function UsersSettingsPage() {
           </Button>
         ) : null}
       </div>
+
+      {isSuperAdmin ? (
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+              {sysSettingsQuery.data?.barrackShowPrice ? (
+                <Eye className="h-4 w-4" />
+              ) : (
+                <EyeOff className="h-4 w-4" />
+              )}
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                Visibilitas Harga Item untuk PIC Barak
+              </p>
+              <p className="text-xs text-slate-500">
+                Semua staf internal (Super Admin, Manager, Admin, Gudang, Mekanik) tetap melihat harga. Atur apakah akun <strong>PIC Barak</strong> diperbolehkan melihat harga sparepart/WO.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant={sysSettingsQuery.data?.barrackShowPrice ? 'default' : 'outline'}
+            size="sm"
+            disabled={sysSettingsQuery.isLoading || toggleBarrackPriceMutation.isPending}
+            onClick={() =>
+              toggleBarrackPriceMutation.mutate(!(sysSettingsQuery.data?.barrackShowPrice ?? false))
+            }
+          >
+            {toggleBarrackPriceMutation.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : sysSettingsQuery.data?.barrackShowPrice ? (
+              <Eye className="h-3.5 w-3.5" />
+            ) : (
+              <EyeOff className="h-3.5 w-3.5" />
+            )}
+            {sysSettingsQuery.data?.barrackShowPrice ? 'Harga Tampil di Barak (ON)' : 'Harga Disembunyikan (OFF)'}
+          </Button>
+        </div>
+      ) : null}
 
       <DataTable
         columns={columns}
@@ -351,6 +434,29 @@ export default function UsersSettingsPage() {
               ) : null}
             </div>
 
+            {selectedEditRole?.code === 'BARRACK_PIC' ? (
+              <div>
+                <Label>Barak / Customer Terkait *</Label>
+                <AsyncSearchableSelect<{ id: string; code: string; name: string }>
+                  value={updateForm.watch('customerId') ?? ''}
+                  initialLabel={
+                    editingUser.customer
+                      ? `${editingUser.customer.code} — ${editingUser.customer.name}`
+                      : undefined
+                  }
+                  onChange={(val) => updateForm.setValue('customerId', val || null, { shouldDirty: true })}
+                  endpoint="/customers"
+                  placeholder="Pilih Barak / Customer..."
+                  searchPlaceholder="Cari kode atau nama barak/customer..."
+                  required
+                  mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Akun PIC Barak hanya dapat melihat unit &amp; Work Order milik barak ini.
+                </p>
+              </div>
+            ) : null}
+
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -421,6 +527,24 @@ export default function UsersSettingsPage() {
                 <p className="mt-1 text-xs text-red-600">{createForm.formState.errors.roleId.message}</p>
               ) : null}
             </div>
+
+            {selectedCreateRole?.code === 'BARRACK_PIC' ? (
+              <div>
+                <Label>Barak / Customer Terkait *</Label>
+                <AsyncSearchableSelect<{ id: string; code: string; name: string }>
+                  value={createForm.watch('customerId') ?? ''}
+                  onChange={(val) => createForm.setValue('customerId', val || null, { shouldDirty: true })}
+                  endpoint="/customers"
+                  placeholder="Pilih Barak / Customer..."
+                  searchPlaceholder="Cari kode atau nama barak/customer..."
+                  required
+                  mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Akun PIC Barak hanya dapat melihat unit &amp; Work Order milik barak ini.
+                </p>
+              </div>
+            ) : null}
 
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input

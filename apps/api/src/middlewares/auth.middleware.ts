@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { getBarrackShowPrice, getUserCustomerScope } from '../lib/barrack-settings';
 import { verifyAuthToken } from '../lib/jwt';
 import { prisma, runWithAuditUser } from '../lib/prisma';
 
@@ -50,6 +51,10 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     }
 
     const permissions = user.role.rolePermissions.map((rp) => rp.permission.code);
+    const [customerScope, barrackShowPrice] = await Promise.all([
+      getUserCustomerScope(user.id),
+      getBarrackShowPrice(),
+    ]);
 
     req.user = {
       id: user.id,
@@ -63,6 +68,9 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
         name: user.role.name,
       },
       permissions,
+      customerId: customerScope?.id ?? null,
+      customer: customerScope,
+      barrackShowPrice,
     };
 
     void runWithAuditUser(

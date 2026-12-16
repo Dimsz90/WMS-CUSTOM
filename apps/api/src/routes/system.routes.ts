@@ -5,9 +5,11 @@ import {
   getDashboardSummary,
   getNotifications,
   getOperationalReports,
+  getSystemSettings,
   importMasterCsv,
   listAuditLogs,
   saveDashboardLayout,
+  updateSystemSettings,
 } from '../controllers/system.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import { requirePermission } from '../middlewares/rbac.middleware';
@@ -22,6 +24,8 @@ router.get('/dashboard/layout', getDashboardLayout);
 router.put('/dashboard/layout', saveDashboardLayout);
 router.get('/audit-logs', requirePermission('rbac:read'), validateRequest({ query: AuditLogQuerySchema }), listAuditLogs);
 router.get('/notifications', getNotifications);
+router.get('/system/settings', getSystemSettings);
+router.put('/system/settings', updateSystemSettings);
 router.get('/reports/operational', requirePermission('inventory:read'), getOperationalReports);
 router.post('/import/:entity', requirePermission('master.item:create'), importMasterCsv);
 

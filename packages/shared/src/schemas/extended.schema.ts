@@ -37,6 +37,7 @@ export type UnitConditionValue = z.infer<typeof UnitConditionEnum>;
 export const CreateItemUnitSchema = z.object({
   itemId: z.string().uuid('Item ID harus berupa UUID yang valid'),
   vinNo: z.string().trim().min(5, 'Nomor VIN minimal 5 karakter').max(64),
+  plateNumber: z.string().trim().max(32).optional().nullable(),
   engineNo: z.string().trim().max(64).optional().nullable(),
   color: z.string().trim().max(50).optional().nullable(),
   productionYear: z.coerce.number().int().min(1990).max(2100).optional().nullable(),
@@ -51,6 +52,7 @@ export const CreateItemUnitSchema = z.object({
 export type CreateItemUnitInput = z.infer<typeof CreateItemUnitSchema>;
 
 export const UpdateItemUnitSchema = z.object({
+  plateNumber: z.string().trim().max(32).optional().nullable(),
   engineNo: z.string().trim().max(64).optional().nullable(),
   color: z.string().trim().max(50).optional().nullable(),
   productionYear: z.coerce.number().int().min(1990).max(2100).optional().nullable(),

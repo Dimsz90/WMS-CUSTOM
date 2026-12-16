@@ -20,6 +20,7 @@ const UNIT_INCLUDE = {
 
 interface RawUnitProfileRow {
   unit_id: string;
+  plate_number: string | null;
   site_location: string | null;
   operator_pic: string | null;
   odometer_km: Prisma.Decimal | string | number | null;
@@ -30,11 +31,12 @@ interface RawUnitProfileRow {
 
 let unitProfilesTableReady = false;
 
-async function ensureUnitProfilesTable(): Promise<void> {
+export async function ensureUnitProfilesTable(): Promise<void> {
   if (unitProfilesTableReady) return;
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS item_unit_profiles (
       unit_id CHAR(36) NOT NULL PRIMARY KEY,
+      plate_number VARCHAR(32) NULL,
       site_location VARCHAR(160) NULL,
       operator_pic VARCHAR(120) NULL,
       odometer_km DECIMAL(14, 2) NULL,
@@ -42,14 +44,31 @@ async function ensureUnitProfilesTable(): Promise<void> {
       initial_condition VARCHAR(30) NULL,
       condition_notes TEXT NULL,
       updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-      INDEX idx_unit_profile_site (site_location)
+      INDEX idx_unit_profile_site (site_location),
+      INDEX idx_unit_profile_plate (plate_number)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+  // Ensure plate_number column exists on pre-existing tables (MariaDB/MySQL compatible)
+  const colCheck = await prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
+    SELECT COUNT(*) AS cnt
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'item_unit_profiles'
+      AND COLUMN_NAME = 'plate_number'
+  `;
+  if (Number(colCheck[0]?.cnt ?? 0) === 0) {
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE item_unit_profiles
+      ADD COLUMN plate_number VARCHAR(32) NULL AFTER unit_id,
+      ADD INDEX idx_unit_profile_plate (plate_number)
+    `);
+  }
   unitProfilesTableReady = true;
 }
 
 function formatProfile(row?: RawUnitProfileRow) {
   return {
+    plateNumber: row?.plate_number ?? null,
     siteLocation: row?.site_location ?? null,
     operatorPic: row?.operator_pic ?? null,
     odometerKm: row?.odometer_km !== null && row?.odometer_km !== undefined ? Number(row.odometer_km) : null,
@@ -62,6 +81,7 @@ function formatProfile(row?: RawUnitProfileRow) {
 async function upsertUnitProfile(
   unitId: string,
   data: {
+    plateNumber?: string | null;
     siteLocation?: string | null;
     operatorPic?: string | null;
     odometerKm?: number | null;
@@ -72,12 +92,14 @@ async function upsertUnitProfile(
 ): Promise<void> {
   await ensureUnitProfilesTable();
   const existingRows = await prisma.$queryRaw<RawUnitProfileRow[]>`
-    SELECT unit_id, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes
+    SELECT unit_id, plate_number, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes
     FROM item_unit_profiles
     WHERE unit_id = ${unitId}
     LIMIT 1
   `;
   const prev = existingRows[0];
+  const plateNumber =
+    data.plateNumber !== undefined ? (data.plateNumber?.trim().toUpperCase() || null) : (prev?.plate_number ?? null);
   const siteLocation = data.siteLocation !== undefined ? (data.siteLocation?.trim() || null) : (prev?.site_location ?? null);
   const operatorPic = data.operatorPic !== undefined ? (data.operatorPic?.trim() || null) : (prev?.operator_pic ?? null);
   const odometerKm = data.odometerKm !== undefined ? data.odometerKm : (prev?.odometer_km !== null && prev?.odometer_km !== undefined ? Number(prev.odometer_km) : null);
@@ -86,9 +108,10 @@ async function upsertUnitProfile(
   const conditionNotes = data.conditionNotes !== undefined ? (data.conditionNotes?.trim() || null) : (prev?.condition_notes ?? null);
 
   await prisma.$executeRaw`
-    INSERT INTO item_unit_profiles (unit_id, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes, updated_at)
-    VALUES (${unitId}, ${siteLocation}, ${operatorPic}, ${odometerKm}, ${hourMeter}, ${initialCondition}, ${conditionNotes}, NOW(3))
+    INSERT INTO item_unit_profiles (unit_id, plate_number, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes, updated_at)
+    VALUES (${unitId}, ${plateNumber}, ${siteLocation}, ${operatorPic}, ${odometerKm}, ${hourMeter}, ${initialCondition}, ${conditionNotes}, NOW(3))
     ON DUPLICATE KEY UPDATE
+      plate_number = ${plateNumber},
       site_location = ${siteLocation},
       operator_pic = ${operatorPic},
       odometer_km = ${odometerKm},
@@ -121,15 +144,18 @@ export async function listItemUnits(req: Request, res: Response, next: NextFunct
       const likePattern = `%${search.trim()}%`;
       const matched = await prisma.$queryRaw<Array<{ unit_id: string }>>`
         SELECT unit_id FROM item_unit_profiles
-        WHERE site_location LIKE ${likePattern} OR operator_pic LIKE ${likePattern}
+        WHERE plate_number LIKE ${likePattern} OR site_location LIKE ${likePattern} OR operator_pic LIKE ${likePattern}
       `;
       searchMatchedProfileIds = matched.map((m) => m.unit_id);
     }
 
+    const isBarrackPic = req.user?.role.code === 'BARRACK_PIC';
+    const effectiveCustomerId = isBarrackPic ? (req.user?.customerId ?? '__UNBOUND__') : customerId;
+
     const where: Prisma.ItemUnitWhereInput = {
       ...(itemId ? { itemId } : {}),
       ...(currentStatus ? { currentStatus } : {}),
-      ...(customerId ? { customerId } : {}),
+      ...(effectiveCustomerId ? { customerId: effectiveCustomerId } : {}),
       ...(siteFilteredIds !== null ? { id: { in: siteFilteredIds } } : {}),
       ...(search
         ? {
@@ -139,6 +165,7 @@ export async function listItemUnits(req: Request, res: Response, next: NextFunct
               { color: { contains: search } },
               { item: { sku: { contains: search } } },
               { item: { name: { contains: search } } },
+              { customer: { name: { contains: search } } },
               ...(searchMatchedProfileIds.length > 0 ? [{ id: { in: searchMatchedProfileIds } }] : []),
             ],
           }
@@ -163,7 +190,7 @@ export async function listItemUnits(req: Request, res: Response, next: NextFunct
     if (items.length > 0) {
       const unitIds = items.map((u) => u.id);
       const profileRows = await prisma.$queryRaw<RawUnitProfileRow[]>`
-        SELECT unit_id, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes
+        SELECT unit_id, plate_number, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes
         FROM item_unit_profiles
         WHERE unit_id IN (${Prisma.join(unitIds)})
       `;
@@ -206,7 +233,7 @@ export async function getItemUnitById(req: Request, res: Response, next: NextFun
         },
       }),
       prisma.$queryRaw<RawUnitProfileRow[]>`
-        SELECT unit_id, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes
+        SELECT unit_id, plate_number, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes
         FROM item_unit_profiles
         WHERE unit_id = ${id}
         LIMIT 1
@@ -215,6 +242,10 @@ export async function getItemUnitById(req: Request, res: Response, next: NextFun
 
     if (!unit) {
       throw new AppError(404, 'Unit VIN tidak ditemukan.');
+    }
+
+    if (req.user?.role.code === 'BARRACK_PIC' && unit.customerId !== req.user.customerId) {
+      throw new AppError(403, 'Anda hanya dapat melihat unit CBU milik barak/satuan Anda.');
     }
 
     sendSuccess(res, { ...unit, ...formatProfile(profileRows[0]) });
@@ -252,6 +283,7 @@ export async function createItemUnit(req: Request, res: Response, next: NextFunc
     });
 
     await upsertUnitProfile(unit.id, {
+      plateNumber: body.plateNumber,
       siteLocation: body.siteLocation,
       operatorPic: body.operatorPic,
       odometerKm: body.odometerKm,
@@ -264,6 +296,7 @@ export async function createItemUnit(req: Request, res: Response, next: NextFunc
       res,
       {
         ...unit,
+        plateNumber: body.plateNumber?.trim().toUpperCase() || null,
         siteLocation: body.siteLocation ?? null,
         operatorPic: body.operatorPic ?? null,
         odometerKm: body.odometerKm ?? null,
@@ -299,6 +332,7 @@ export async function updateItemUnit(req: Request, res: Response, next: NextFunc
     });
 
     await upsertUnitProfile(id, {
+      plateNumber: body.plateNumber,
       siteLocation: body.siteLocation,
       operatorPic: body.operatorPic,
       odometerKm: body.odometerKm,
@@ -308,7 +342,7 @@ export async function updateItemUnit(req: Request, res: Response, next: NextFunc
     });
 
     const profileRows = await prisma.$queryRaw<RawUnitProfileRow[]>`
-      SELECT unit_id, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes
+      SELECT unit_id, plate_number, site_location, operator_pic, odometer_km, hour_meter, initial_condition, condition_notes
       FROM item_unit_profiles
       WHERE unit_id = ${id}
       LIMIT 1

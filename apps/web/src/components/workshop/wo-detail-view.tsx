@@ -9,8 +9,10 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  ClipboardList,
   Loader2,
   PackageCheck,
+  PenTool,
   Plus,
   Printer,
   Send,
@@ -26,6 +28,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { SignaturePad } from '@/components/workshop/signature-pad';
+import { WoCameraCaptureModal } from '@/components/workshop/wo-camera-capture';
 import { useAuth } from '@/hooks/use-auth';
 import { API_BASE_URL, apiClient, ApiError, getAuthToken } from '@/lib/api-client';
 import { printWorkOrderDocument } from '@/lib/print-document';
@@ -41,7 +45,39 @@ export interface WoPartRequestRecord {
   issuedByName: string | null;
   createdAt: string;
   issuedAt: string | null;
-  item: { id: string; sku: string; name: string; itemType: ItemTypeValue; uomCode: string };
+  item: {
+    id: string;
+    sku: string;
+    name: string;
+    itemType: ItemTypeValue;
+    uomCode: string;
+    defaultPrice?: number | null;
+  };
+}
+
+export interface WoSuggestedPartRecord {
+  id: string;
+  itemId: string;
+  qtyRequested: number;
+  notes: string | null;
+  createdAt: string;
+  item: {
+    id: string;
+    sku: string;
+    name: string;
+    itemType: ItemTypeValue;
+    uomCode: string;
+    defaultPrice?: number | null;
+  };
+}
+
+export interface WoSignatureRecord {
+  mechanicSignerName: string | null;
+  mechanicSignature: string | null;
+  mechanicSignedAt: string | null;
+  barrackSignerName: string | null;
+  barrackSignature: string | null;
+  barrackSignedAt: string | null;
 }
 
 export interface WoEvidenceRecord {
@@ -65,6 +101,7 @@ export interface WoDetailRecord {
   itemUnit: {
     id: string;
     vinNo: string;
+    plateNumber?: string | null;
     color: string | null;
     item?: { id: string; sku: string; name: string } | null;
   } | null;
@@ -74,12 +111,15 @@ export interface WoDetailRecord {
     itemId: string;
     batchNo: string;
     qtyUsed: string | number;
-    unitPrice: string | number;
+    unitPrice: string | number | null;
     item: { id: string; sku: string; name: string; itemType: ItemTypeValue };
     bin: { id: string; code: string } | null;
   }>;
   partRequests?: WoPartRequestRecord[];
+  suggestedParts?: WoSuggestedPartRecord[];
   evidences?: WoEvidenceRecord[];
+  signatures?: WoSignatureRecord | null;
+  pricesHidden?: boolean;
 }
 
 interface AssigneeOption {
@@ -94,6 +134,7 @@ interface ItemOption {
   sku: string;
   name: string;
   itemType: ItemTypeValue;
+  defaultPrice?: number | null;
   parentUnits?: Array<{ parentItemId: string; positionNotes: string | null }>;
 }
 
@@ -382,15 +423,35 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
   const [serviceQty, setServiceQty] = React.useState(1);
   const [servicePrice, setServicePrice] = React.useState(0);
   const [uploadingStage, setUploadingStage] = React.useState<'BEFORE' | 'AFTER' | null>(null);
+  const [cameraStage, setCameraStage] = React.useState<'BEFORE' | 'AFTER' | null>(null);
   const [lightbox, setLightbox] = React.useState<{ src: string; caption: string } | null>(null);
 
-  const beforeInputRef = React.useRef<HTMLInputElement>(null);
-  const afterInputRef = React.useRef<HTMLInputElement>(null);
+  // Dual signature state (Mechanic/PIC WO + Barrack PIC on Mechanic's device)
+  const [mechSignerName, setMechSignerName] = React.useState(
+    wo.signatures?.mechanicSignerName || wo.mechanic?.fullName || user?.fullName || '',
+  );
+  const [mechSignature, setMechSignature] = React.useState(wo.signatures?.mechanicSignature || '');
+  const [barrackSignerName, setBarrackSignerName] = React.useState(
+    wo.signatures?.barrackSignerName || '',
+  );
+  const [barrackSignature, setBarrackSignature] = React.useState(
+    wo.signatures?.barrackSignature || '',
+  );
+
+  React.useEffect(() => {
+    setMechSignerName(
+      wo.signatures?.mechanicSignerName || wo.mechanic?.fullName || user?.fullName || '',
+    );
+    setMechSignature(wo.signatures?.mechanicSignature || '');
+    setBarrackSignerName(wo.signatures?.barrackSignerName || '');
+    setBarrackSignature(wo.signatures?.barrackSignature || '');
+  }, [wo.id, wo.signatures, wo.mechanic?.fullName, user?.fullName]);
 
   const pendingRequests = React.useMemo(
     () => (wo.partRequests ?? []).filter((r) => r.status === 'PENDING'),
     [wo.partRequests],
   );
+  const suggestedParts = wo.suggestedParts ?? [];
   const beforeEvidences = React.useMemo(
     () => (wo.evidences ?? []).filter((e) => e.stage === 'BEFORE'),
     [wo.evidences],
@@ -409,7 +470,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
         binId: '',
         batchNo: '',
         qtyIssued: pr.qtyRequested,
-        unitPrice: 0,
+        unitPrice: Number(pr.item.defaultPrice ?? 0),
       };
     }
     setIssueMap(next);
@@ -513,7 +574,22 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menghapus foto.'),
   });
 
-  const handleUploadEvidence = async (stage: 'BEFORE' | 'AFTER', file: File) => {
+  const saveSignaturesMutation = useMutation({
+    mutationFn: () =>
+      apiClient.put<WoDetailRecord>(`/work-orders/${wo.id}/signatures`, {
+        mechanicSignerName: mechSignerName.trim(),
+        mechanicSignature: mechSignature,
+        barrackSignerName: barrackSignerName.trim(),
+        barrackSignature: barrackSignature,
+      }),
+    onSuccess: (updated) => {
+      toast.success('Tanda tangan BAST (Mekanik & PIC Barak) berhasil disimpan.');
+      invalidateAll(updated);
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan tanda tangan.'),
+  });
+
+  const handleUploadEvidence = async (stage: 'BEFORE' | 'AFTER', file: File, caption?: string) => {
     setUploadingStage(stage);
     try {
       const formData = new FormData();
@@ -536,24 +612,39 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
       const updated = await apiClient.post<WoDetailRecord>(`/work-orders/${wo.id}/evidences`, {
         documentId: uploaded.data.id,
         stage,
+        caption: caption ?? null,
       });
-      toast.success(`Foto ${stage} berhasil diunggah.`);
+      toast.success(`Foto ${stage} berhasil diambil & disimpan.`);
+      setCameraStage(null);
       invalidateAll(updated);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal mengunggah foto.');
+      toast.error(err instanceof Error ? err.message : 'Gagal menyimpan foto.');
     } finally {
       setUploadingStage(null);
     }
   };
 
   const currentMeta = WO_STAGE_META[wo.status];
+  const hasDualSignatures = Boolean(
+    wo.signatures?.mechanicSignature && wo.signatures?.barrackSignature,
+  );
   const canComplete =
     wo.status === 'IN_PROGRESS' &&
     pendingRequests.length === 0 &&
     beforeEvidences.length >= 1 &&
-    afterEvidences.length >= 1;
-  const totalCost = wo.items.reduce((s, it) => s + Number(it.qtyUsed) * Number(it.unitPrice), 0);
+    afterEvidences.length >= 1 &&
+    hasDualSignatures;
+  const hidePrices = Boolean(wo.pricesHidden);
+  const totalCost = wo.items.reduce(
+    (s, it) => s + Number(it.qtyUsed) * Number(it.unitPrice ?? 0),
+    0,
+  );
   const unitItemId = wo.itemUnit?.item?.id;
+  const unitDisplayLabel = wo.itemUnit
+    ? wo.itemUnit.plateNumber
+      ? `${wo.itemUnit.plateNumber} (${wo.itemUnit.vinNo})`
+      : wo.itemUnit.vinNo
+    : null;
 
   return (
     <>
@@ -574,6 +665,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
             </div>
             <p className="text-xs text-slate-500">
               Dibuat {formatDateTimeID(wo.createdAt)} · {wo.customer.name}
+              {wo.itemUnit?.plateNumber ? ` · Plat ${wo.itemUnit.plateNumber}` : ''}
               {wo.itemUnit ? ` · VIN ${wo.itemUnit.vinNo}` : ''}
             </p>
           </div>
@@ -597,7 +689,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 onClick={() => statusMutation.mutate({ status: 'COMPLETED' })}
                 title={
                   !canComplete
-                    ? 'Wajib unggah minimal 1 Foto BEFORE dan 1 Foto AFTER'
+                    ? 'Wajib Foto BEFORE, Foto AFTER, serta TTD Mekanik & PIC Barak'
                     : 'Tandai Work Order selesai'
                 }
               >
@@ -620,10 +712,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                   createdAt: wo.createdAt,
                   customerCode: wo.customer.code,
                   customerName: wo.customer.name,
+                  plateNumber: wo.itemUnit?.plateNumber ?? null,
                   vinNo: wo.itemUnit?.vinNo ?? null,
                   unitColor: wo.itemUnit?.color ?? null,
                   mechanicName: wo.mechanic?.fullName ?? null,
                   complaintNotes: wo.complaintNotes,
+                  hidePrices,
+                  signatures: wo.signatures ?? null,
                   items: wo.items.map((it) => ({
                     sku: it.item.sku,
                     name: it.item.name,
@@ -631,7 +726,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     binCode: it.bin?.code ?? null,
                     batchNo: it.batchNo ?? '',
                     qtyUsed: Number(it.qtyUsed),
-                    unitPrice: Number(it.unitPrice),
+                    unitPrice: it.unitPrice !== null ? Number(it.unitPrice) : null,
                   })),
                 })
               }
@@ -715,7 +810,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
             </div>
             {wo.status === 'IN_PROGRESS' && !canComplete ? (
               <span className="shrink-0 text-[11px] font-semibold text-amber-700">
-                Lengkapi Foto Before &amp; After untuk menyelesaikan WO
+                Wajib: Foto Before ({beforeEvidences.length}/1) · After ({afterEvidences.length}/1) · Dual TTD ({hasDualSignatures ? 'Lengkap' : 'Belum'})
               </span>
             ) : null}
           </div>
@@ -829,6 +924,57 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     ))}
                   </div>
                 )}
+              </div>
+            ) : null}
+
+            {/* Usulan Sparepart dari PIC Barak (untuk dianalisa Mekanik) */}
+            {suggestedParts.length > 0 ? (
+              <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <ClipboardList className="h-4 w-4 text-blue-600" />
+                      Usulan Sparepart dari Pengajuan Barak ({suggestedParts.length})
+                    </h2>
+                    <p className="text-[11px] text-slate-600">
+                      Daftar ini diajukan saat pembuatan WO untuk dianalisa Mekanik sebelum diajukan resmi ke Gudang Kudus.
+                    </p>
+                  </div>
+                  {(wo.status === 'OPEN' || wo.status === 'IN_PROGRESS') && canUpdate && isMechanicRole ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setRequestRows(
+                          suggestedParts.map((sp, i) => ({
+                            key: `sug-${sp.id}-${i}`,
+                            itemId: sp.itemId,
+                            qtyRequested: sp.qtyRequested,
+                            notes: sp.notes ?? '',
+                          })),
+                        );
+                        toast.info('Usulan part dimuat ke form permintaan. Silakan tinjau atau sesuaikan.');
+                      }}
+                    >
+                      Muat ke Form Permintaan
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="mt-2.5 divide-y divide-blue-100 rounded-xl border border-blue-100 bg-white px-3 text-xs">
+                  {suggestedParts.map((sp) => (
+                    <div key={sp.id} className="flex items-center justify-between gap-2 py-2">
+                      <div>
+                        <span className="font-mono font-bold text-slate-900">{sp.item.sku}</span>
+                        <span className="ml-2 text-slate-700">{sp.item.name}</span>
+                        {sp.notes ? <p className="text-[11px] text-slate-400">Catatan: {sp.notes}</p> : null}
+                      </div>
+                      <span className="font-mono font-semibold text-blue-700 whitespace-nowrap">
+                        {formatNumberID(sp.qtyRequested)} {sp.item.uomCode}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : null}
 
@@ -971,9 +1117,11 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 <h2 className="text-sm font-bold text-slate-900">
                   Part Terpakai &amp; Jasa Servis ({wo.items.length})
                 </h2>
-                <span className="font-mono text-sm font-bold text-slate-900">
-                  Total: {formatCurrencyIDR(totalCost)}
-                </span>
+                {!hidePrices ? (
+                  <span className="font-mono text-sm font-bold text-slate-900">
+                    Total: {formatCurrencyIDR(totalCost)}
+                  </span>
+                ) : null}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -982,13 +1130,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       <th className="px-5 py-2.5">Item / Jasa</th>
                       <th className="px-4 py-2.5">Bin Sumber</th>
                       <th className="px-4 py-2.5 text-right">Qty</th>
-                      <th className="px-5 py-2.5 text-right">Harga Satuan</th>
+                      {!hidePrices ? <th className="px-5 py-2.5 text-right">Harga Satuan</th> : null}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {wo.items.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-5 py-7 text-center text-slate-400">
+                        <td colSpan={hidePrices ? 3 : 4} className="px-5 py-7 text-center text-slate-400">
                           Belum ada sparepart diserahkan atau jasa dicatat.
                         </td>
                       </tr>
@@ -1007,9 +1155,11 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                           <td className="px-4 py-3 text-right font-mono font-semibold">
                             {formatNumberID(it.qtyUsed)}
                           </td>
-                          <td className="px-5 py-3 text-right font-mono">
-                            {formatCurrencyIDR(it.unitPrice)}
-                          </td>
+                          {!hidePrices ? (
+                            <td className="px-5 py-3 text-right font-mono">
+                              {formatCurrencyIDR(it.unitPrice ?? 0)}
+                            </td>
+                          ) : null}
                         </tr>
                       ))
                     )}
@@ -1030,7 +1180,12 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     <Label className="text-[11px]">Tambah Jasa Servis (SERVICE_LTS)</Label>
                     <AsyncSearchableSelect<ItemOption>
                       value={serviceItemId}
-                      onChange={(val) => setServiceItemId(val)}
+                      onChange={(val, chosen) => {
+                        setServiceItemId(val);
+                        if (chosen?.defaultPrice !== undefined && chosen.defaultPrice !== null) {
+                          setServicePrice(Number(chosen.defaultPrice));
+                        }
+                      }}
                       endpoint="/items"
                       extraParams={{ itemType: 'SERVICE_LTS' }}
                       placeholder="Pilih Jasa Servis..."
@@ -1074,6 +1229,90 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 </form>
               ) : null}
             </div>
+
+            {/* Dual Digital Signature BAST Panel (IN_PROGRESS & COMPLETED) */}
+            {(wo.status === 'IN_PROGRESS' || wo.status === 'COMPLETED') ? (
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                      <PenTool className="h-4 w-4 text-orange-600" />
+                      Berita Acara Serah Terima (Dual Tanda Tangan)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Wajib ditandatangani oleh <strong>Mekanik / PIC WO</strong> dan <strong>PIC Barak</strong> langsung di perangkat mekanik sebelum menyelesaikan WO.
+                    </p>
+                  </div>
+                  <Badge variant={hasDualSignatures ? 'success' : 'warning'}>
+                    {hasDualSignatures ? 'TTD Lengkap' : 'Belum Lengkap'}
+                  </Badge>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
+                    <div>
+                      <Label className="text-[11px]">Nama Mekanik / PIC WO *</Label>
+                      <Input
+                        value={mechSignerName}
+                        onChange={(e) => setMechSignerName(e.target.value)}
+                        placeholder="Nama jelas mekanik"
+                        disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <SignaturePad
+                      label="Tanda Tangan Mekanik / PIC WO"
+                      initialDataUrl={wo.signatures?.mechanicSignature}
+                      disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
+                      onChange={setMechSignature}
+                    />
+                  </div>
+
+                  <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
+                    <div>
+                      <Label className="text-[11px]">Nama PIC Barak Penerima *</Label>
+                      <Input
+                        value={barrackSignerName}
+                        onChange={(e) => setBarrackSignerName(e.target.value)}
+                        placeholder="Nama jelas PIC Barak di lokasi"
+                        disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <SignaturePad
+                      label="Tanda Tangan PIC Barak"
+                      initialDataUrl={wo.signatures?.barrackSignature}
+                      disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
+                      onChange={setBarrackSignature}
+                    />
+                  </div>
+                </div>
+
+                {wo.status === 'IN_PROGRESS' && canUpdate && isMechanicRole ? (
+                  <div className="mt-4 flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={
+                        saveSignaturesMutation.isPending ||
+                        !mechSignerName.trim() ||
+                        !mechSignature ||
+                        !barrackSignerName.trim() ||
+                        !barrackSignature
+                      }
+                      onClick={() => saveSignaturesMutation.mutate()}
+                    >
+                      {saveSignaturesMutation.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      )}
+                      Simpan Tanda Tangan BAST
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {/* RIGHT SIDE COLUMN (4 cols): Info Unit/PIC & Strict Before/After Photos */}
@@ -1090,9 +1329,14 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 </div>
 
                 <div className="pt-3">
-                  <p className="text-[11px] font-medium text-slate-400">Unit Kendaraan / VIN</p>
+                  <p className="text-[11px] font-medium text-slate-400">Unit Kendaraan (Plat / VIN)</p>
                   {wo.itemUnit ? (
                     <>
+                      {wo.itemUnit.plateNumber ? (
+                        <p className="mt-1 inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-white">
+                          {wo.itemUnit.plateNumber}
+                        </p>
+                      ) : null}
                       <p className="mt-0.5 font-mono font-semibold text-slate-900">
                         {wo.itemUnit.vinNo}
                       </p>
@@ -1146,9 +1390,9 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
             <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5">
               <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">Dokumentasi Before &amp; After</h2>
+                  <h2 className="text-sm font-bold text-slate-900">Dokumentasi Kamera (Before &amp; After)</h2>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Wajib minimal 1 foto BEFORE &amp; 1 foto AFTER sebelum menyelesaikan WO.
+                    Wajib foto kamera langsung (tidak bisa upload galeri) dengan stempel otomatis No. WO &amp; waktu.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold">
@@ -1185,44 +1429,26 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 </div>
               </div>
 
-              {/* BEFORE Section */}
+              {/* BEFORE Section (Live Camera Only) */}
               <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-800">Foto BEFORE (Sebelum)</span>
                   {canUpdate && wo.status !== 'COMPLETED' ? (
-                    <>
-                      <input
-                        ref={beforeInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        capture="environment"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) void handleUploadEvidence('BEFORE', f);
-                          e.target.value = '';
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={uploadingStage === 'BEFORE'}
-                        onClick={() => beforeInputRef.current?.click()}
-                      >
-                        {uploadingStage === 'BEFORE' ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Camera className="h-3.5 w-3.5" />
-                        )}
-                        Unggah
-                      </Button>
-                    </>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={uploadingStage === 'BEFORE'}
+                      onClick={() => setCameraStage('BEFORE')}
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                      Buka Kamera
+                    </Button>
                   ) : null}
                 </div>
                 {beforeEvidences.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-slate-200 bg-white py-5 text-center text-[11px] text-slate-400">
-                    Belum ada foto sebelum pengerjaan.
+                    Belum ada foto kamera sebelum pengerjaan.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
@@ -1239,44 +1465,26 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 )}
               </div>
 
-              {/* AFTER Section */}
+              {/* AFTER Section (Live Camera Only) */}
               <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-800">Foto AFTER (Sesudah)</span>
                   {canUpdate && wo.status !== 'COMPLETED' ? (
-                    <>
-                      <input
-                        ref={afterInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        capture="environment"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) void handleUploadEvidence('AFTER', f);
-                          e.target.value = '';
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={uploadingStage === 'AFTER'}
-                        onClick={() => afterInputRef.current?.click()}
-                      >
-                        {uploadingStage === 'AFTER' ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Camera className="h-3.5 w-3.5" />
-                        )}
-                        Unggah
-                      </Button>
-                    </>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={uploadingStage === 'AFTER'}
+                      onClick={() => setCameraStage('AFTER')}
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                      Buka Kamera
+                    </Button>
                   ) : null}
                 </div>
                 {afterEvidences.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-slate-200 bg-white py-5 text-center text-[11px] text-slate-400">
-                    Belum ada foto hasil selesai.
+                    Belum ada foto kamera hasil selesai.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
@@ -1296,6 +1504,22 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
           </div>
         </div>
       </div>
+
+      {/* Live Camera Capture with Auto WO + Timestamp Watermark */}
+      <WoCameraCaptureModal
+        open={Boolean(cameraStage)}
+        stage={cameraStage ?? 'BEFORE'}
+        woNumber={wo.woNumber}
+        unitLabel={unitDisplayLabel}
+        capturedBy={user?.fullName ?? 'Petugas'}
+        isUploading={Boolean(uploadingStage)}
+        onClose={() => {
+          if (!uploadingStage) setCameraStage(null);
+        }}
+        onConfirm={(file, caption) => {
+          if (cameraStage) void handleUploadEvidence(cameraStage, file, caption);
+        }}
+      />
 
       {/* Lightbox preview for Before/After photo */}
       {lightbox ? (

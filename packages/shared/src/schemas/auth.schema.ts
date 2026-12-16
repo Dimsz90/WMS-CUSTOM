@@ -23,6 +23,16 @@ export const AuthUserSchema = z.object({
   isActive: z.boolean(),
   role: AuthUserRoleSchema,
   permissions: z.array(z.string()),
+  customerId: z.string().uuid().nullable().optional(),
+  customer: z
+    .object({
+      id: z.string().uuid(),
+      code: z.string(),
+      name: z.string(),
+    })
+    .nullable()
+    .optional(),
+  barrackShowPrice: z.boolean().optional(),
 });
 
 export type AuthUser = z.infer<typeof AuthUserSchema>;

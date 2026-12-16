@@ -37,7 +37,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { API_BASE_URL, apiClient, ApiError, getAuthToken } from '@/lib/api-client';
-import { formatNumberID } from '@/lib/utils';
+import { formatCurrencyIDR, formatNumberID } from '@/lib/utils';
 
 interface CategoryOption {
   id: string;
@@ -74,6 +74,7 @@ interface ItemRecord {
   trackingMode: TrackingModeValue;
   movementClass: MovementClassValue;
   minStock: string | number;
+  defaultPrice?: number | null;
   isActive: boolean;
   category: CategoryOption;
   uom: UomOption;
@@ -236,6 +237,7 @@ export default function MasterItemsPage() {
       trackingMode: 'NONE',
       movementClass: 'AUTO',
       minStock: 0,
+      defaultPrice: 0,
       isActive: true,
     },
   });
@@ -376,6 +378,7 @@ export default function MasterItemsPage() {
       trackingMode: 'NONE',
       movementClass: 'AUTO',
       minStock: 0,
+      defaultPrice: 0,
       isActive: true,
     });
     setDialogOpen(true);
@@ -411,6 +414,7 @@ export default function MasterItemsPage() {
       trackingMode: item.trackingMode,
       movementClass: item.movementClass ?? 'AUTO',
       minStock: Number(item.minStock),
+      defaultPrice: item.itemType === 'CBU_UNIT' ? null : (item.defaultPrice ?? 0),
       isActive: item.isActive,
     });
     setDialogOpen(true);
@@ -552,6 +556,21 @@ export default function MasterItemsPage() {
           {formatNumberID(row.original.minStock)} {row.original.uom?.code}
         </span>
       ),
+    },
+    {
+      id: 'defaultPrice',
+      header: 'Harga Satuan',
+      enableSorting: false,
+      cell: ({ row }) =>
+        row.original.itemType === 'CBU_UNIT' ? (
+          <span className="text-xs text-slate-400">Non-Harga (CBU)</span>
+        ) : row.original.defaultPrice === null || row.original.defaultPrice === undefined ? (
+          <span className="text-xs text-slate-400">-</span>
+        ) : (
+          <span className="font-mono text-xs font-semibold text-slate-800">
+            {formatCurrencyIDR(row.original.defaultPrice)}
+          </span>
+        ),
     },
     {
       accessorKey: 'isActive',
@@ -961,6 +980,30 @@ export default function MasterItemsPage() {
                   ) : null}
                 </div>
               </div>
+
+              {itemForm.watch('itemType') !== 'CBU_UNIT' ? (
+                <div>
+                  <Label htmlFor="item-defaultPrice">Harga Satuan Default (IDR)</Label>
+                  <Input
+                    id="item-defaultPrice"
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={itemForm.watch('defaultPrice') ?? 0}
+                    onChange={(e) =>
+                      itemForm.setValue(
+                        'defaultPrice',
+                        e.target.value === '' ? 0 : Number(e.target.value),
+                        { shouldValidate: true, shouldDirty: true },
+                      )
+                    }
+                    placeholder="Contoh: 185000"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Otomatis mengisi harga saat serah terima sparepart/jasa di Work Order maupun Outbound.
+                  </p>
+                </div>
+              ) : null}
 
               <div>
                 <Label htmlFor="item-desc">Deskripsi Barang (Opsional)</Label>

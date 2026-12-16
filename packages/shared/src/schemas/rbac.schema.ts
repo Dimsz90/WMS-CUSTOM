@@ -15,6 +15,7 @@ export const CreateUserSchema = z.object({
   password: z.string().min(6, 'Password minimal 6 karakter').max(100),
   fullName: z.string().trim().min(1, 'Nama lengkap wajib diisi').max(150),
   roleId: z.string().uuid('Role ID harus berupa UUID yang valid'),
+  customerId: z.string().uuid('Customer / Barak ID harus berupa UUID yang valid').optional().nullable(),
   isActive: z.boolean().optional().default(true),
 });
 
@@ -25,6 +26,7 @@ export const UpdateUserSchema = z.object({
   password: z.string().min(6, 'Password minimal 6 karakter').max(100).optional(),
   fullName: z.string().trim().min(1, 'Nama lengkap wajib diisi').max(150).optional(),
   roleId: z.string().uuid('Role ID harus berupa UUID yang valid').optional(),
+  customerId: z.string().uuid('Customer / Barak ID harus berupa UUID yang valid').optional().nullable(),
   isActive: z.boolean().optional(),
 });
 

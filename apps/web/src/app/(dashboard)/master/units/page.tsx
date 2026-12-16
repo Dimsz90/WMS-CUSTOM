@@ -28,12 +28,11 @@ import { formatCurrencyIDR, formatDateTimeID, formatNumberID } from '@/lib/utils
 interface ItemUnitRecord {
   id: string;
   vinNo: string;
+  plateNumber: string | null;
   engineNo: string | null;
   color: string | null;
   productionYear: number | null;
   currentStatus: ItemUnitStatusValue;
-  siteLocation: string | null;
-  operatorPic: string | null;
   odometerKm: number | null;
   hourMeter: number | null;
   initialCondition: UnitConditionValue | null;
@@ -94,6 +93,8 @@ export default function UnitCbuRegistryPage() {
   const [editingUnit, setEditingUnit] = React.useState<ItemUnitRecord | null>(null);
   const [itemId, setItemId] = React.useState('');
   const [vinNo, setVinNo] = React.useState('');
+  const [plateNumber, setPlateNumber] = React.useState('');
+  const [customerId, setCustomerId] = React.useState('');
   const [engineNo, setEngineNo] = React.useState('');
   const [color, setColor] = React.useState('');
   const [productionYear, setProductionYear] = React.useState<number>(new Date().getFullYear());
@@ -126,6 +127,8 @@ export default function UnitCbuRegistryPage() {
     setEditingUnit(null);
     setItemId('');
     setVinNo('');
+    setPlateNumber('');
+    setCustomerId('');
     setEngineNo('');
     setColor('');
     setProductionYear(new Date().getFullYear());
@@ -140,6 +143,8 @@ export default function UnitCbuRegistryPage() {
     setEditingUnit(u);
     setItemId(u.item.id);
     setVinNo(u.vinNo);
+    setPlateNumber(u.plateNumber ?? '');
+    setCustomerId(u.customer?.id ?? '');
     setEngineNo(u.engineNo ?? '');
     setColor(u.color ?? '');
     setProductionYear(u.productionYear ?? new Date().getFullYear());
@@ -153,6 +158,8 @@ export default function UnitCbuRegistryPage() {
   const saveMutation = useMutation({
     mutationFn: () => {
       const profilePayload = {
+        plateNumber: plateNumber.trim().toUpperCase() || null,
+        customerId: customerId || null,
         engineNo: engineNo || null,
         color: color || null,
         productionYear: productionYear || null,
@@ -184,26 +191,35 @@ export default function UnitCbuRegistryPage() {
   const columns: ColumnDef<ItemUnitRecord>[] = [
     {
       accessorKey: 'vinNo',
-      header: 'Unit / VIN & Mesin',
+      header: 'No. Plat / VIN & Mesin',
       cell: ({ row }) => (
         <div>
-          <p className="font-mono font-bold text-slate-900">{row.original.vinNo}</p>
-          <p className="text-xs font-medium text-slate-700">{row.original.item.name}</p>
+          {row.original.plateNumber ? (
+            <p className="inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-white">
+              {row.original.plateNumber}
+            </p>
+          ) : null}
+          <p className="mt-0.5 text-xs font-semibold text-slate-900">{row.original.item.name}</p>
           <p className="font-mono text-[11px] text-slate-500">
-            Engine: {row.original.engineNo || '-'} · {row.original.color || '-'} ({row.original.productionYear || '-'})
+            VIN: {row.original.vinNo} · Mesin: {row.original.engineNo || '-'} ({row.original.productionYear || '-'})
           </p>
         </div>
       ),
     },
     {
       id: 'binLocation',
-      header: 'Lokasi Gudang / Bin',
+      header: 'Barak / Customer & Bin',
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-slate-700">
-          {row.original.currentBin
-            ? `${row.original.currentBin.warehouse.code} / ${row.original.currentBin.code}`
-            : '-'}
-        </span>
+        <div className="space-y-0.5 text-xs">
+          <p className="font-semibold text-slate-800">
+            {row.original.customer ? row.original.customer.name : 'Gudang Pusat'}
+          </p>
+          <p className="font-mono text-[11px] text-slate-500">
+            {row.original.currentBin
+              ? `Bin: ${row.original.currentBin.warehouse.code} / ${row.original.currentBin.code}`
+              : 'Di luar gudang'}
+          </p>
+        </div>
       ),
     },
     {
@@ -302,7 +318,7 @@ export default function UnitCbuRegistryPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari VIN, nomor mesin, atau model unit..."
+        searchPlaceholder="Cari Nomor Plat, VIN, nomor mesin, barak, atau model..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -367,6 +383,30 @@ export default function UnitCbuRegistryPage() {
             ) : null}
 
             <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label>Nomor Plat / No. Reg Dinas</Label>
+                <Input
+                  value={plateNumber}
+                  onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
+                  placeholder="Contoh: B 1234 TNI / 1234-00"
+                  className="font-mono uppercase"
+                />
+              </div>
+              <div>
+                <Label>Barak / Customer Penempatan</Label>
+                <AsyncSearchableSelect<{ id: string; code: string; name: string }>
+                  value={customerId}
+                  initialLabel={editingUnit?.customer ? `${editingUnit.customer.code} — ${editingUnit.customer.name}` : undefined}
+                  onChange={(val) => setCustomerId(val)}
+                  endpoint="/customers"
+                  placeholder="Pilih Barak / Customer (Opsional)..."
+                  searchPlaceholder="Cari kode atau nama barak/customer..."
+                  mapOption={(c) => ({
+                    value: c.id,
+                    label: `${c.code} — ${c.name}`,
+                  })}
+                />
+              </div>
               <div>
                 <Label>Nomor Rangka (VIN) *</Label>
                 <Input
@@ -488,8 +528,13 @@ export default function UnitCbuRegistryPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/60 p-4 text-xs sm:grid-cols-4">
               <div>
-                <p className="text-[11px] text-slate-500">Model</p>
-                <p className="font-bold text-slate-900">{detailQuery.data.item.name}</p>
+                <p className="text-[11px] text-slate-500">Nomor Plat &amp; Model</p>
+                <p className="font-mono font-bold text-slate-900">{detailQuery.data.plateNumber || '-'}</p>
+                <p className="text-[11px] text-slate-600">{detailQuery.data.item.name}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Barak / Customer</p>
+                <p className="font-semibold text-slate-900">{detailQuery.data.customer?.name ?? 'Gudang Pusat'}</p>
               </div>
               <div>
                 <p className="text-[11px] text-slate-500">Kilometer / Jam (HM)</p>
@@ -570,7 +615,7 @@ export default function UnitCbuRegistryPage() {
         }}
         code={qrUnit?.vinNo ?? ''}
         title={qrUnit ? `${qrUnit.item.name}` : ''}
-        subtitle={qrUnit ? `VIN: ${qrUnit.vinNo}${qrUnit.engineNo ? ` • Engine: ${qrUnit.engineNo}` : ''}` : undefined}
+        subtitle={qrUnit ? `${qrUnit.plateNumber ? `Plat: ${qrUnit.plateNumber} • ` : ''}VIN: ${qrUnit.vinNo}` : undefined}
         defaultFormat="qr"
       />
     </div>

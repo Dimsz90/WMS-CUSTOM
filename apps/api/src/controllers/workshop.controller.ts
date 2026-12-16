@@ -9,10 +9,12 @@ import {
   UpdateWorkOrderStatusInput,
   WorkOrderQuery,
 } from '@wms/shared';
+import { getItemPricesBatch } from '../lib/barrack-settings';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { inventoryService } from '../services/inventory.service';
 import { buildPaginationMeta, sendSuccess } from '../utils/response';
+import { ensureUnitProfilesTable } from './item-units.controller';
 
 const WO_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
@@ -125,7 +127,49 @@ async function ensureWoWorkflowTables(): Promise<void> {
       INDEX idx_wo_ev_stage (wo_id, stage)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS wo_suggested_parts (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      wo_id CHAR(36) NOT NULL,
+      item_id CHAR(36) NOT NULL,
+      qty_requested DECIMAL(18, 4) NOT NULL,
+      notes VARCHAR(255) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      INDEX idx_wo_sp_wo (wo_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS wo_signatures (
+      wo_id CHAR(36) NOT NULL PRIMARY KEY,
+      mechanic_signer_name VARCHAR(160) NULL,
+      mechanic_signature LONGTEXT NULL,
+      mechanic_signed_at DATETIME(3) NULL,
+      barrack_signer_name VARCHAR(160) NULL,
+      barrack_signature LONGTEXT NULL,
+      barrack_signed_at DATETIME(3) NULL,
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
   woWorkflowTablesReady = true;
+}
+
+interface RawSuggestedPartRow {
+  id: string;
+  wo_id: string;
+  item_id: string;
+  qty_requested: Prisma.Decimal | string | number;
+  notes: string | null;
+  created_at: Date;
+}
+
+interface RawSignatureRow {
+  wo_id: string;
+  mechanic_signer_name: string | null;
+  mechanic_signature: string | null;
+  mechanic_signed_at: Date | null;
+  barrack_signer_name: string | null;
+  barrack_signature: string | null;
+  barrack_signed_at: Date | null;
 }
 
 interface RawPartRequestRow {
@@ -187,12 +231,36 @@ const AddEvidenceBodySchema = z.object({
   caption: z.string().trim().max(255).optional().nullable(),
 });
 
-async function enrichWorkOrders<T extends { id: string }>(wos: T[]) {
-  await ensureWoWorkflowTables();
+const SaveSignaturesBodySchema = z.object({
+  mechanicSignerName: z.string().trim().min(1, 'Nama Mekanik / PIC WO wajib diisi').max(160),
+  mechanicSignature: z
+    .string()
+    .min(20, 'Tanda tangan Mekanik wajib diisi')
+    .max(500_000)
+    .refine((v) => v.startsWith('data:image/'), 'Format tanda tangan Mekanik harus berupa gambar'),
+  barrackSignerName: z.string().trim().min(1, 'Nama PIC Barak penerima wajib diisi').max(160),
+  barrackSignature: z
+    .string()
+    .min(20, 'Tanda tangan PIC Barak wajib diisi')
+    .max(500_000)
+    .refine((v) => v.startsWith('data:image/'), 'Format tanda tangan PIC Barak harus berupa gambar'),
+});
+
+async function enrichWorkOrders<
+  T extends {
+    id: string;
+    itemUnit?: { id: string } | null;
+    items?: Array<{ unitPrice?: Prisma.Decimal | string | number | null } & Record<string, unknown>>;
+  },
+>(wos: T[], reqUser?: Request['user']) {
+  await Promise.all([ensureWoWorkflowTables(), ensureUnitProfilesTable()]);
   if (wos.length === 0) return [];
 
+  const hidePrice = reqUser?.role.code === 'BARRACK_PIC' && !reqUser.barrackShowPrice;
   const woIds = wos.map((w) => w.id);
-  const [reqRows, evRows] = await Promise.all([
+  const unitIds = Array.from(new Set(wos.map((w) => w.itemUnit?.id).filter((x): x is string => Boolean(x))));
+
+  const [reqRows, evRows, suggestedRows, sigRows, plateRows] = await Promise.all([
     prisma.$queryRaw<RawPartRequestRow[]>`
       SELECT id, wo_id, item_id, qty_requested, notes, status, requested_by, issued_by, created_at, issued_at
       FROM wo_part_requests
@@ -205,9 +273,27 @@ async function enrichWorkOrders<T extends { id: string }>(wos: T[]) {
       WHERE wo_id IN (${Prisma.join(woIds)})
       ORDER BY created_at ASC
     `,
+    prisma.$queryRaw<RawSuggestedPartRow[]>`
+      SELECT id, wo_id, item_id, qty_requested, notes, created_at
+      FROM wo_suggested_parts
+      WHERE wo_id IN (${Prisma.join(woIds)})
+      ORDER BY created_at ASC
+    `,
+    prisma.$queryRaw<RawSignatureRow[]>`
+      SELECT wo_id, mechanic_signer_name, mechanic_signature, mechanic_signed_at, barrack_signer_name, barrack_signature, barrack_signed_at
+      FROM wo_signatures
+      WHERE wo_id IN (${Prisma.join(woIds)})
+    `,
+    unitIds.length > 0
+      ? prisma.$queryRaw<Array<{ unit_id: string; plate_number: string | null }>>`
+          SELECT unit_id, plate_number FROM item_unit_profiles WHERE unit_id IN (${Prisma.join(unitIds)})
+        `
+      : Promise.resolve([]),
   ]);
 
-  const itemIds = Array.from(new Set(reqRows.map((r) => r.item_id)));
+  const itemIds = Array.from(
+    new Set([...reqRows.map((r) => r.item_id), ...suggestedRows.map((s) => s.item_id)]),
+  );
   const docIds = Array.from(new Set(evRows.map((e) => e.document_id)));
   const userIds = Array.from(
     new Set([
@@ -217,7 +303,7 @@ async function enrichWorkOrders<T extends { id: string }>(wos: T[]) {
     ]),
   );
 
-  const [items, docs, users] = await Promise.all([
+  const [items, docs, users, priceMap] = await Promise.all([
     itemIds.length > 0
       ? prisma.item.findMany({
           where: { id: { in: itemIds } },
@@ -236,11 +322,14 @@ async function enrichWorkOrders<T extends { id: string }>(wos: T[]) {
           select: { id: true, fullName: true },
         })
       : Promise.resolve([]),
+    hidePrice ? Promise.resolve(new Map<string, number>()) : getItemPricesBatch(itemIds),
   ]);
 
   const itemById = new Map(items.map((i) => [i.id, i]));
   const docById = new Map(docs.map((d) => [d.id, d]));
   const userById = new Map(users.map((u) => [u.id, u]));
+  const plateByUnit = new Map(plateRows.map((p) => [p.unit_id, p.plate_number]));
+  const sigByWo = new Map(sigRows.map((s) => [s.wo_id, s]));
 
   const reqByWo = new Map<string, Array<Record<string, unknown>>>();
   for (const r of reqRows) {
@@ -263,9 +352,33 @@ async function enrichWorkOrders<T extends { id: string }>(wos: T[]) {
         name: it.name,
         itemType: it.itemType,
         uomCode: it.uom.code,
+        defaultPrice: hidePrice || it.itemType === 'CBU_UNIT' ? null : (priceMap.get(it.id) ?? 0),
       },
     });
     reqByWo.set(r.wo_id, list);
+  }
+
+  const suggestedByWo = new Map<string, Array<Record<string, unknown>>>();
+  for (const s of suggestedRows) {
+    const it = itemById.get(s.item_id);
+    if (!it) continue;
+    const list = suggestedByWo.get(s.wo_id) ?? [];
+    list.push({
+      id: s.id,
+      itemId: s.item_id,
+      qtyRequested: Number(s.qty_requested),
+      notes: s.notes,
+      createdAt: s.created_at,
+      item: {
+        id: it.id,
+        sku: it.sku,
+        name: it.name,
+        itemType: it.itemType,
+        uomCode: it.uom.code,
+        defaultPrice: hidePrice || it.itemType === 'CBU_UNIT' ? null : (priceMap.get(it.id) ?? 0),
+      },
+    });
+    suggestedByWo.set(s.wo_id, list);
   }
 
   const evByWo = new Map<string, Array<Record<string, unknown>>>();
@@ -285,11 +398,35 @@ async function enrichWorkOrders<T extends { id: string }>(wos: T[]) {
     evByWo.set(e.wo_id, list);
   }
 
-  return wos.map((w) => ({
-    ...w,
-    partRequests: reqByWo.get(w.id) ?? [],
-    evidences: evByWo.get(w.id) ?? [],
-  }));
+  return wos.map((w) => {
+    const sig = sigByWo.get(w.id);
+    const enrichedUnit = w.itemUnit
+      ? { ...w.itemUnit, plateNumber: plateByUnit.get(w.itemUnit.id) ?? null }
+      : w.itemUnit;
+    const maskedItems = hidePrice && Array.isArray(w.items)
+      ? w.items.map((it) => ({ ...it, unitPrice: null }))
+      : w.items;
+
+    return {
+      ...w,
+      itemUnit: enrichedUnit,
+      ...(maskedItems !== undefined ? { items: maskedItems } : {}),
+      partRequests: reqByWo.get(w.id) ?? [],
+      suggestedParts: suggestedByWo.get(w.id) ?? [],
+      evidences: evByWo.get(w.id) ?? [],
+      signatures: sig
+        ? {
+            mechanicSignerName: sig.mechanic_signer_name,
+            mechanicSignature: sig.mechanic_signature,
+            mechanicSignedAt: sig.mechanic_signed_at,
+            barrackSignerName: sig.barrack_signer_name,
+            barrackSignature: sig.barrack_signature,
+            barrackSignedAt: sig.barrack_signed_at,
+          }
+        : null,
+      pricesHidden: hidePrice,
+    };
+  });
 }
 
 export async function listWorkOrders(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -298,8 +435,21 @@ export async function listWorkOrders(req: Request, res: Response, next: NextFunc
       req.query as unknown as WorkOrderQuery;
     const skip = (page - 1) * limit;
 
+    await ensureUnitProfilesTable();
+    let plateMatchedUnitIds: string[] = [];
+    if (search && search.trim().length > 0) {
+      const likePattern = `%${search.trim()}%`;
+      const matched = await prisma.$queryRaw<Array<{ unit_id: string }>>`
+        SELECT unit_id FROM item_unit_profiles WHERE plate_number LIKE ${likePattern}
+      `;
+      plateMatchedUnitIds = matched.map((m) => m.unit_id);
+    }
+
+    const isBarrackPic = req.user?.role.code === 'BARRACK_PIC';
+    const effectiveCustomerId = isBarrackPic ? (req.user?.customerId ?? '__UNBOUND__') : customerId;
+
     const where: Prisma.WorkOrderWhereInput = {
-      ...(customerId ? { customerId } : {}),
+      ...(effectiveCustomerId ? { customerId: effectiveCustomerId } : {}),
       ...(mechanicId ? { mechanicId } : {}),
       ...(status ? { status } : {}),
       ...(search
@@ -308,6 +458,7 @@ export async function listWorkOrders(req: Request, res: Response, next: NextFunc
               { woNumber: { contains: search } },
               { customer: { name: { contains: search } } },
               { itemUnit: { vinNo: { contains: search } } },
+              ...(plateMatchedUnitIds.length > 0 ? [{ itemUnitId: { in: plateMatchedUnitIds } }] : []),
             ],
           }
         : {}),
@@ -327,7 +478,7 @@ export async function listWorkOrders(req: Request, res: Response, next: NextFunc
       prisma.workOrder.count({ where }),
     ]);
 
-    const enriched = await enrichWorkOrders(items);
+    const enriched = await enrichWorkOrders(items, req.user);
     sendSuccess(res, enriched, { meta: buildPaginationMeta(page, limit, total) });
   } catch (error) {
     next(error);
@@ -341,7 +492,10 @@ export async function getWorkOrderById(req: Request, res: Response, next: NextFu
     if (!wo) {
       throw new AppError(404, 'Work Order tidak ditemukan.');
     }
-    const [enriched] = await enrichWorkOrders([wo]);
+    if (req.user?.role.code === 'BARRACK_PIC' && wo.customerId !== req.user.customerId) {
+      throw new AppError(403, 'Anda hanya dapat melihat Work Order milik barak/satuan Anda.');
+    }
+    const [enriched] = await enrichWorkOrders([wo], req.user);
     sendSuccess(res, enriched);
   } catch (error) {
     next(error);
@@ -351,19 +505,50 @@ export async function getWorkOrderById(req: Request, res: Response, next: NextFu
 export async function createWorkOrder(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const body = req.body as CreateWorkOrderInput;
+    const isBarrackPic = req.user?.role.code === 'BARRACK_PIC';
+
+    let resolvedCustomerId = body.customerId;
+    if (isBarrackPic) {
+      if (!req.user?.customerId) {
+        throw new AppError(400, 'Akun PIC Barak Anda belum terhubung ke Customer/Barak manapun. Hubungi Admin.');
+      }
+      resolvedCustomerId = req.user.customerId;
+    } else if (!resolvedCustomerId && body.itemUnitId) {
+      const unit = await prisma.itemUnit.findUnique({
+        where: { id: body.itemUnitId },
+        select: { customerId: true },
+      });
+      if (unit?.customerId) resolvedCustomerId = unit.customerId;
+    }
+
+    if (!resolvedCustomerId) {
+      throw new AppError(400, 'Pelanggan / Barak wajib dipilih.');
+    }
+
     const wo = await prisma.workOrder.create({
       data: {
         woNumber: body.woNumber || generateWoNumber(),
         itemUnitId: body.itemUnitId ?? null,
-        customerId: body.customerId,
-        mechanicId: body.mechanicId ?? null,
+        customerId: resolvedCustomerId,
+        mechanicId: isBarrackPic ? null : (body.mechanicId ?? null),
         complaintNotes: body.complaintNotes ?? null,
         status: WorkOrderStatus.OPEN,
       },
       include: WO_INCLUDE,
     });
 
-    const [enriched] = await enrichWorkOrders([wo]);
+    if (body.suggestedParts && body.suggestedParts.length > 0) {
+      await ensureWoWorkflowTables();
+      for (const sp of body.suggestedParts) {
+        const spId = crypto.randomUUID();
+        await prisma.$executeRaw`
+          INSERT INTO wo_suggested_parts (id, wo_id, item_id, qty_requested, notes, created_at)
+          VALUES (${spId}, ${wo.id}, ${sp.itemId}, ${sp.qtyRequested}, ${sp.notes ?? null}, NOW(3))
+        `;
+      }
+    }
+
+    const [enriched] = await enrichWorkOrders([wo], req.user);
     sendSuccess(res, enriched, { statusCode: 201, message: 'Work Order berhasil dibuat.' });
   } catch (error) {
     next(error);
@@ -741,12 +926,18 @@ export async function updateWorkOrderStatus(req: Request, res: Response, next: N
       // Strict Before & After photo documentation required before COMPLETED (Opsi 2)
       if (toStatus === WorkOrderStatus.COMPLETED) {
         await ensureWoWorkflowTables();
-        const [evCounts, pendingReqs] = await Promise.all([
+        const [evCounts, pendingReqs, sigRows] = await Promise.all([
           prisma.$queryRaw<Array<{ stage: string; cnt: bigint | number }>>`
             SELECT stage, COUNT(*) AS cnt FROM wo_evidences WHERE wo_id = ${id} GROUP BY stage
           `,
           prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
             SELECT COUNT(*) AS cnt FROM wo_part_requests WHERE wo_id = ${id} AND status = 'PENDING'
+          `,
+          prisma.$queryRaw<RawSignatureRow[]>`
+            SELECT wo_id, mechanic_signer_name, mechanic_signature, mechanic_signed_at, barrack_signer_name, barrack_signature, barrack_signed_at
+            FROM wo_signatures
+            WHERE wo_id = ${id}
+            LIMIT 1
           `,
         ]);
 
@@ -766,7 +957,15 @@ export async function updateWorkOrderStatus(req: Request, res: Response, next: N
           if (afterCount < 1) missing.push('Foto AFTER');
           throw new AppError(
             400,
-            `Dokumentasi belum lengkap! Wajib unggah minimal 1 ${missing.join(' dan 1 ')} sebelum menyelesaikan Work Order.`,
+            `Dokumentasi belum lengkap! Wajib ambil minimal 1 ${missing.join(' dan 1 ')} dengan kamera langsung sebelum menyelesaikan Work Order.`,
+          );
+        }
+
+        const sig = sigRows[0];
+        if (!sig?.mechanic_signature || !sig?.barrack_signature) {
+          throw new AppError(
+            400,
+            'Berita Acara Serah Terima belum lengkap! Wajib mengisi Tanda Tangan Mekanik/PIC WO dan Tanda Tangan PIC Barak sebelum menyelesaikan Work Order.',
           );
         }
       }
@@ -785,8 +984,74 @@ export async function updateWorkOrderStatus(req: Request, res: Response, next: N
       include: WO_INCLUDE,
     });
 
-    const [enriched] = await enrichWorkOrders([updated]);
+    const [enriched] = await enrichWorkOrders([updated], req.user);
     sendSuccess(res, enriched, { message: 'Work Order berhasil diperbarui.' });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Save dual digital signatures (Mechanic/WO PIC + Barrack PIC) captured on Mechanic's device.
+ */
+export async function saveWorkOrderSignatures(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const roleCode = req.user!.role.code;
+    if (!MECHANIC_ROLES.has(roleCode)) {
+      throw new AppError(403, 'Hanya Mekanik / Supervisor Bengkel yang dapat menyimpan tanda tangan BAST.');
+    }
+
+    const parsed = SaveSignaturesBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, parsed.error.errors[0]?.message || 'Data tanda tangan tidak valid.');
+    }
+
+    const wo = await prisma.workOrder.findUnique({ where: { id } });
+    if (!wo) throw new AppError(404, 'Work Order tidak ditemukan.');
+    if (wo.status === WorkOrderStatus.COMPLETED) {
+      throw new AppError(409, 'Work Order sudah COMPLETED dan tanda tangan tidak dapat diubah.');
+    }
+
+    await ensureWoWorkflowTables();
+    await prisma.$executeRaw`
+      INSERT INTO wo_signatures (
+        wo_id,
+        mechanic_signer_name,
+        mechanic_signature,
+        mechanic_signed_at,
+        barrack_signer_name,
+        barrack_signature,
+        barrack_signed_at,
+        updated_at
+      )
+      VALUES (
+        ${id},
+        ${parsed.data.mechanicSignerName},
+        ${parsed.data.mechanicSignature},
+        NOW(3),
+        ${parsed.data.barrackSignerName},
+        ${parsed.data.barrackSignature},
+        NOW(3),
+        NOW(3)
+      )
+      ON DUPLICATE KEY UPDATE
+        mechanic_signer_name = ${parsed.data.mechanicSignerName},
+        mechanic_signature = ${parsed.data.mechanicSignature},
+        mechanic_signed_at = NOW(3),
+        barrack_signer_name = ${parsed.data.barrackSignerName},
+        barrack_signature = ${parsed.data.barrackSignature},
+        barrack_signed_at = NOW(3),
+        updated_at = NOW(3)
+    `;
+
+    const refreshed = await prisma.workOrder.findUnique({ where: { id }, include: WO_INCLUDE });
+    const [enriched] = await enrichWorkOrders([refreshed!], req.user);
+    sendSuccess(res, enriched, { message: 'Tanda tangan BAST (Mekanik & PIC Barak) berhasil disimpan.' });
   } catch (error) {
     next(error);
   }

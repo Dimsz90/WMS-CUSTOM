@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
+import { getBarrackShowPrice, setBarrackShowPrice } from '../lib/barrack-settings';
 import {
   DeliveryOrderStatus,
   InspectionStatus,
@@ -1230,6 +1231,32 @@ export async function saveDashboardLayout(req: Request, res: Response, next: Nex
     `;
 
     sendSuccess(res, payload, { message: 'Tata letak dasbor berhasil disimpan.' });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getSystemSettings(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const barrackShowPrice = await getBarrackShowPrice();
+    sendSuccess(res, { barrackShowPrice });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateSystemSettings(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (req.user?.role.code !== 'SUPER_ADMIN') {
+      throw new AppError(403, 'Hanya Super Admin yang dapat mengubah pengaturan sistem.');
+    }
+    const barrackShowPrice = Boolean(req.body?.barrackShowPrice);
+    await setBarrackShowPrice(barrackShowPrice);
+    sendSuccess(
+      res,
+      { barrackShowPrice },
+      { message: 'Pengaturan visibilitas harga untuk Barak berhasil disimpan.' },
+    );
   } catch (error) {
     next(error);
   }
