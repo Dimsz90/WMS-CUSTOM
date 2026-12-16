@@ -20,6 +20,9 @@ export type ItemUnitStatusValue = z.infer<typeof ItemUnitStatusEnum>;
 export const WarehouseTypeEnum = z.enum(['MAIN', 'CKD_SKD', 'WORKSHOP', 'QUARANTINE']);
 export type WarehouseTypeValue = z.infer<typeof WarehouseTypeEnum>;
 
+export const WarehouseModeEnum = z.enum(['FIXED', 'MOBILE']);
+export type WarehouseModeValue = z.infer<typeof WarehouseModeEnum>;
+
 // ============================================================================
 // ITEM CATEGORIES
 // ============================================================================
@@ -111,6 +114,8 @@ export const CreateWarehouseSchema = z.object({
   code: z.string().trim().min(1, 'Kode gudang wajib diisi').max(40),
   name: z.string().trim().min(1, 'Nama gudang wajib diisi').max(120),
   warehouseType: WarehouseTypeEnum,
+  warehouseMode: WarehouseModeEnum.optional().default('FIXED'),
+  mobileUnitInfo: z.string().trim().max(160).optional().nullable(),
   address: z.string().trim().optional().nullable(),
   isActive: z.boolean().optional().default(true),
 });
@@ -122,6 +127,7 @@ export type UpdateWarehouseInput = z.infer<typeof UpdateWarehouseSchema>;
 
 export const WarehouseQuerySchema = PaginationQuerySchema.extend({
   warehouseType: WarehouseTypeEnum.optional(),
+  warehouseMode: WarehouseModeEnum.optional(),
   isActive: z
     .enum(['true', 'false'])
     .transform((v) => v === 'true')

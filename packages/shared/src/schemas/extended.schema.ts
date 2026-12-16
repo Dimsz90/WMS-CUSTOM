@@ -31,6 +31,9 @@ export const DocumentQuerySchema = z.object({
 });
 export type DocumentQuery = z.infer<typeof DocumentQuerySchema>;
 
+export const UnitConditionEnum = z.enum(['GOOD', 'FAIR', 'NEEDS_REPAIR', 'DAMAGED']);
+export type UnitConditionValue = z.infer<typeof UnitConditionEnum>;
+
 export const CreateItemUnitSchema = z.object({
   itemId: z.string().uuid('Item ID harus berupa UUID yang valid'),
   vinNo: z.string().trim().min(5, 'Nomor VIN minimal 5 karakter').max(64),
@@ -38,6 +41,12 @@ export const CreateItemUnitSchema = z.object({
   color: z.string().trim().max(50).optional().nullable(),
   productionYear: z.coerce.number().int().min(1990).max(2100).optional().nullable(),
   customerId: z.string().uuid().optional().nullable(),
+  siteLocation: z.string().trim().max(160).optional().nullable(),
+  operatorPic: z.string().trim().max(120).optional().nullable(),
+  odometerKm: z.coerce.number().min(0, 'Kilometer tidak boleh negatif').optional().nullable(),
+  hourMeter: z.coerce.number().min(0, 'Jam operasi (HM) tidak boleh negatif').optional().nullable(),
+  initialCondition: UnitConditionEnum.optional().nullable(),
+  conditionNotes: z.string().trim().max(500).optional().nullable(),
 });
 export type CreateItemUnitInput = z.infer<typeof CreateItemUnitSchema>;
 
@@ -46,6 +55,12 @@ export const UpdateItemUnitSchema = z.object({
   color: z.string().trim().max(50).optional().nullable(),
   productionYear: z.coerce.number().int().min(1990).max(2100).optional().nullable(),
   customerId: z.string().uuid().optional().nullable(),
+  siteLocation: z.string().trim().max(160).optional().nullable(),
+  operatorPic: z.string().trim().max(120).optional().nullable(),
+  odometerKm: z.coerce.number().min(0, 'Kilometer tidak boleh negatif').optional().nullable(),
+  hourMeter: z.coerce.number().min(0, 'Jam operasi (HM) tidak boleh negatif').optional().nullable(),
+  initialCondition: UnitConditionEnum.optional().nullable(),
+  conditionNotes: z.string().trim().max(500).optional().nullable(),
 });
 export type UpdateItemUnitInput = z.infer<typeof UpdateItemUnitSchema>;
 
@@ -53,6 +68,7 @@ export const ItemUnitQuerySchema = PaginationQuerySchema.extend({
   itemId: z.string().uuid().optional(),
   currentStatus: ItemUnitStatusEnum.optional(),
   customerId: z.string().uuid().optional(),
+  siteLocation: z.string().trim().optional(),
 });
 export type ItemUnitQuery = z.infer<typeof ItemUnitQuerySchema>;
 

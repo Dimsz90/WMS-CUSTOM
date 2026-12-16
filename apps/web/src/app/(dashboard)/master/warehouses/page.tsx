@@ -12,11 +12,13 @@ import {
   CreateWarehouseSchema,
   UpdateWarehouseBinSchema,
   UpdateWarehouseSchema,
+  WarehouseModeEnum,
   WarehouseTypeEnum,
   type CreateWarehouseBinInput,
   type CreateWarehouseInput,
   type UpdateWarehouseBinInput,
   type UpdateWarehouseInput,
+  type WarehouseModeValue,
   type WarehouseTypeValue,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
@@ -36,6 +38,8 @@ interface WarehouseRecord {
   code: string;
   name: string;
   warehouseType: WarehouseTypeValue;
+  warehouseMode?: WarehouseModeValue;
+  mobileUnitInfo?: string | null;
   address: string | null;
   isActive: boolean;
   _count?: { bins: number };
@@ -72,6 +76,7 @@ export default function MasterWarehousesPage() {
   // Warehouses table state
   const [whPage, setWhPage] = React.useState(1);
   const [whSearch, setWhSearch] = React.useState('');
+  const [whModeFilter, setWhModeFilter] = React.useState('');
   const [whSortBy, setWhSortBy] = React.useState('code');
   const [whSortOrder, setWhSortOrder] = React.useState<'asc' | 'desc'>('asc');
   const [whDialogOpen, setWhDialogOpen] = React.useState(false);
@@ -91,12 +96,13 @@ export default function MasterWarehousesPage() {
   const canDelete = hasPermission('master.warehouse:delete');
 
   const warehousesQuery = useQuery({
-    queryKey: ['warehouses', { whPage, whSearch, whSortBy, whSortOrder }],
+    queryKey: ['warehouses', { whPage, whSearch, whModeFilter, whSortBy, whSortOrder }],
     queryFn: () =>
       apiClient.getPaginated<WarehouseRecord>('/warehouses', {
         page: whPage,
         limit: 15,
         search: whSearch,
+        warehouseMode: whModeFilter || undefined,
         sortBy: whSortBy,
         sortOrder: whSortOrder,
       }),
@@ -125,7 +131,15 @@ export default function MasterWarehousesPage() {
 
   const whForm = useForm<CreateWarehouseInput>({
     resolver: zodResolver(CreateWarehouseSchema),
-    defaultValues: { code: '', name: '', warehouseType: 'MAIN', address: '', isActive: true },
+    defaultValues: {
+      code: '',
+      name: '',
+      warehouseType: 'MAIN',
+      warehouseMode: 'FIXED',
+      mobileUnitInfo: '',
+      address: '',
+      isActive: true,
+    },
   });
 
   const binForm = useForm<CreateWarehouseBinInput>({
@@ -222,12 +236,25 @@ export default function MasterWarehousesPage() {
     },
     {
       accessorKey: 'warehouseType',
-      header: 'Tipe Gudang',
-      cell: ({ row }) => (
-        <Badge variant="outline">
-          {WAREHOUSE_TYPE_LABELS[row.original.warehouseType] ?? row.original.warehouseType}
-        </Badge>
-      ),
+      header: 'Tipe & Mode Gudang',
+      cell: ({ row }) => {
+        const isMobile = row.original.warehouseMode === 'MOBILE';
+        return (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant={isMobile ? 'default' : 'secondary'}>
+                {isMobile ? 'Gudang Mobile' : 'Gudang Tetap'}
+              </Badge>
+              <Badge variant="outline">
+                {WAREHOUSE_TYPE_LABELS[row.original.warehouseType] ?? row.original.warehouseType}
+              </Badge>
+            </div>
+            {isMobile && row.original.mobileUnitInfo ? (
+              <p className="text-[11px] font-medium text-orange-700">{row.original.mobileUnitInfo}</p>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       id: 'binsCount',
@@ -261,6 +288,8 @@ export default function MasterWarehousesPage() {
                   code: row.original.code,
                   name: row.original.name,
                   warehouseType: row.original.warehouseType,
+                  warehouseMode: row.original.warehouseMode ?? 'FIXED',
+                  mobileUnitInfo: row.original.mobileUnitInfo ?? '',
                   address: row.original.address ?? '',
                   isActive: row.original.isActive,
                 });
@@ -468,6 +497,21 @@ export default function MasterWarehousesPage() {
             setWhSearch(val);
             setWhPage(1);
           }}
+          filters={
+            <Select
+              value={whModeFilter}
+              onChange={(e) => {
+                setWhModeFilter(e.target.value);
+                setWhPage(1);
+              }}
+              className="w-44"
+              aria-label="Filter mode gudang"
+            >
+              <option value="">Semua Mode</option>
+              <option value="FIXED">Gudang Tetap</option>
+              <option value="MOBILE">Gudang Mobile</option>
+            </Select>
+          }
           searchPlaceholder="Cari kode atau nama gudang..."
           page={whPage}
           onPageChange={setWhPage}
@@ -538,7 +582,11 @@ export default function MasterWarehousesPage() {
       >
         <form
           onSubmit={whForm.handleSubmit((vals) => {
-            const payload = { ...vals, address: vals.address ? vals.address : null };
+            const payload = {
+              ...vals,
+              address: vals.address ? vals.address : null,
+              mobileUnitInfo: vals.warehouseMode === 'MOBILE' && vals.mobileUnitInfo ? vals.mobileUnitInfo : null,
+            };
             if (editingWh) {
               const parsed = UpdateWarehouseSchema.safeParse(payload);
               if (parsed.success) updateWhMutation.mutate({ id: editingWh.id, payload: parsed.data });
@@ -551,13 +599,32 @@ export default function MasterWarehousesPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="wh-code">Kode Gudang</Label>
-              <Input id="wh-code" placeholder="MAIN" {...whForm.register('code')} />
+              <Input id="wh-code" placeholder="MAIN / MOB-01" {...whForm.register('code')} />
               {whForm.formState.errors.code ? (
                 <p className="mt-1 text-xs text-red-600">{whForm.formState.errors.code.message}</p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="wh-type">Tipe Gudang</Label>
+              <Label htmlFor="wh-mode">Mode Lokasi Gudang</Label>
+              <Select id="wh-mode" {...whForm.register('warehouseMode')}>
+                {WarehouseModeEnum.options.map((m) => (
+                  <option key={m} value={m}>
+                    {m === 'MOBILE' ? 'Gudang Mobile (Service Car / Kontainer Site)' : 'Gudang Tetap (Fixed Warehouse)'}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="wh-name">Nama Gudang</Label>
+              <Input id="wh-name" placeholder="Main Warehouse / Service Car 01" {...whForm.register('name')} />
+              {whForm.formState.errors.name ? (
+                <p className="mt-1 text-xs text-red-600">{whForm.formState.errors.name.message}</p>
+              ) : null}
+            </div>
+            <div>
+              <Label htmlFor="wh-type">Kategori Gudang</Label>
               <Select id="wh-type" {...whForm.register('warehouseType')}>
                 {WarehouseTypeEnum.options.map((t) => (
                   <option key={t} value={t}>
@@ -567,13 +634,16 @@ export default function MasterWarehousesPage() {
               </Select>
             </div>
           </div>
-          <div>
-            <Label htmlFor="wh-name">Nama Gudang</Label>
-            <Input id="wh-name" placeholder="Main Warehouse" {...whForm.register('name')} />
-            {whForm.formState.errors.name ? (
-              <p className="mt-1 text-xs text-red-600">{whForm.formState.errors.name.message}</p>
-            ) : null}
-          </div>
+          {whForm.watch('warehouseMode') === 'MOBILE' ? (
+            <div>
+              <Label htmlFor="wh-mobile-info">Info Armada / Kontainer Mobile (Plat / Site)</Label>
+              <Input
+                id="wh-mobile-info"
+                placeholder="Contoh: Mobil Servis B 9120 MTI · Site Kalimantan"
+                {...whForm.register('mobileUnitInfo')}
+              />
+            </div>
+          ) : null}
           <div>
             <Label htmlFor="wh-address">Alamat (Opsional)</Label>
             <Textarea id="wh-address" {...whForm.register('address')} />

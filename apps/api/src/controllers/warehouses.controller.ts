@@ -13,16 +13,81 @@ import { AppError } from '../middlewares/error.middleware';
 import { buildPaginationMeta, sendSuccess } from '../utils/response';
 
 // ============================================================================
-// WAREHOUSES
+// WAREHOUSES (with FIXED / MOBILE profile)
 // ============================================================================
+
+interface RawWarehouseProfileRow {
+  warehouse_id: string;
+  warehouse_mode: string;
+  mobile_unit_info: string | null;
+}
+
+let warehouseProfilesTableReady = false;
+
+async function ensureWarehouseProfilesTable(): Promise<void> {
+  if (warehouseProfilesTableReady) return;
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS warehouse_profiles (
+      warehouse_id CHAR(36) NOT NULL PRIMARY KEY,
+      warehouse_mode VARCHAR(20) NOT NULL DEFAULT 'FIXED',
+      mobile_unit_info VARCHAR(160) NULL,
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+      INDEX idx_warehouse_mode (warehouse_mode)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  warehouseProfilesTableReady = true;
+}
+
+async function upsertWarehouseProfile(
+  warehouseId: string,
+  warehouseMode?: string,
+  mobileUnitInfo?: string | null,
+): Promise<void> {
+  await ensureWarehouseProfilesTable();
+  const existing = await prisma.$queryRaw<RawWarehouseProfileRow[]>`
+    SELECT warehouse_id, warehouse_mode, mobile_unit_info
+    FROM warehouse_profiles WHERE warehouse_id = ${warehouseId} LIMIT 1
+  `;
+  const prev = existing[0];
+  const mode = warehouseMode ?? prev?.warehouse_mode ?? 'FIXED';
+  const info = mobileUnitInfo !== undefined ? (mobileUnitInfo?.trim() || null) : (prev?.mobile_unit_info ?? null);
+
+  await prisma.$executeRaw`
+    INSERT INTO warehouse_profiles (warehouse_id, warehouse_mode, mobile_unit_info, updated_at)
+    VALUES (${warehouseId}, ${mode}, ${info}, NOW(3))
+    ON DUPLICATE KEY UPDATE
+      warehouse_mode = ${mode},
+      mobile_unit_info = ${info},
+      updated_at = NOW(3)
+  `;
+}
 
 export async function listWarehouses(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { page, limit, search, sortBy, sortOrder, warehouseType, isActive } =
+    const { page, limit, search, sortBy, sortOrder, warehouseType, warehouseMode, isActive } =
       req.query as unknown as WarehouseQuery;
     const skip = (page - 1) * limit;
 
+    await ensureWarehouseProfilesTable();
+
+    let modeFilterWhere: Prisma.WarehouseWhereInput = {};
+    if (warehouseMode === 'MOBILE') {
+      const mobileRows = await prisma.$queryRaw<Array<{ warehouse_id: string }>>`
+        SELECT warehouse_id FROM warehouse_profiles WHERE warehouse_mode = 'MOBILE'
+      `;
+      modeFilterWhere = { id: { in: mobileRows.map((r) => r.warehouse_id) } };
+    } else if (warehouseMode === 'FIXED') {
+      const mobileRows = await prisma.$queryRaw<Array<{ warehouse_id: string }>>`
+        SELECT warehouse_id FROM warehouse_profiles WHERE warehouse_mode = 'MOBILE'
+      `;
+      const mobileIds = mobileRows.map((r) => r.warehouse_id);
+      if (mobileIds.length > 0) {
+        modeFilterWhere = { id: { notIn: mobileIds } };
+      }
+    }
+
     const where: Prisma.WarehouseWhereInput = {
+      ...modeFilterWhere,
       ...(warehouseType ? { warehouseType } : {}),
       ...(isActive !== undefined ? { isActive } : {}),
       ...(search ? { OR: [{ code: { contains: search } }, { name: { contains: search } }] } : {}),
@@ -42,7 +107,26 @@ export async function listWarehouses(req: Request, res: Response, next: NextFunc
       prisma.warehouse.count({ where }),
     ]);
 
-    sendSuccess(res, items, { meta: buildPaginationMeta(page, limit, total) });
+    const profileMap = new Map<string, RawWarehouseProfileRow>();
+    if (items.length > 0) {
+      const ids = items.map((w) => w.id);
+      const rows = await prisma.$queryRaw<RawWarehouseProfileRow[]>`
+        SELECT warehouse_id, warehouse_mode, mobile_unit_info
+        FROM warehouse_profiles WHERE warehouse_id IN (${Prisma.join(ids)})
+      `;
+      for (const r of rows) profileMap.set(r.warehouse_id, r);
+    }
+
+    const enriched = items.map((w) => {
+      const prof = profileMap.get(w.id);
+      return {
+        ...w,
+        warehouseMode: prof?.warehouse_mode === 'MOBILE' ? 'MOBILE' : 'FIXED',
+        mobileUnitInfo: prof?.mobile_unit_info ?? null,
+      };
+    });
+
+    sendSuccess(res, enriched, { meta: buildPaginationMeta(page, limit, total) });
   } catch (error) {
     next(error);
   }
@@ -51,14 +135,27 @@ export async function listWarehouses(req: Request, res: Response, next: NextFunc
 export async function getWarehouseById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params as { id: string };
-    const warehouse = await prisma.warehouse.findUnique({
-      where: { id },
-      include: { bins: { orderBy: { code: 'asc' } } },
-    });
+    await ensureWarehouseProfilesTable();
+
+    const [warehouse, profRows] = await Promise.all([
+      prisma.warehouse.findUnique({
+        where: { id },
+        include: { bins: { orderBy: { code: 'asc' } } },
+      }),
+      prisma.$queryRaw<RawWarehouseProfileRow[]>`
+        SELECT warehouse_id, warehouse_mode, mobile_unit_info
+        FROM warehouse_profiles WHERE warehouse_id = ${id} LIMIT 1
+      `,
+    ]);
     if (!warehouse) {
       throw new AppError(404, 'Gudang tidak ditemukan.');
     }
-    sendSuccess(res, warehouse);
+    const prof = profRows[0];
+    sendSuccess(res, {
+      ...warehouse,
+      warehouseMode: prof?.warehouse_mode === 'MOBILE' ? 'MOBILE' : 'FIXED',
+      mobileUnitInfo: prof?.mobile_unit_info ?? null,
+    });
   } catch (error) {
     next(error);
   }
@@ -76,7 +173,14 @@ export async function createWarehouse(req: Request, res: Response, next: NextFun
         isActive: body.isActive ?? true,
       },
     });
-    sendSuccess(res, warehouse, { statusCode: 201, message: 'Gudang berhasil dibuat.' });
+    const mode = body.warehouseMode ?? 'FIXED';
+    await upsertWarehouseProfile(warehouse.id, mode, body.mobileUnitInfo ?? null);
+
+    sendSuccess(
+      res,
+      { ...warehouse, warehouseMode: mode, mobileUnitInfo: body.mobileUnitInfo ?? null },
+      { statusCode: 201, message: 'Gudang berhasil dibuat.' },
+    );
   } catch (error) {
     next(error);
   }
@@ -96,7 +200,26 @@ export async function updateWarehouse(req: Request, res: Response, next: NextFun
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
       },
     });
-    sendSuccess(res, warehouse, { message: 'Gudang berhasil diperbarui.' });
+    if (body.warehouseMode !== undefined || body.mobileUnitInfo !== undefined) {
+      await upsertWarehouseProfile(id, body.warehouseMode, body.mobileUnitInfo);
+    }
+
+    await ensureWarehouseProfilesTable();
+    const profRows = await prisma.$queryRaw<RawWarehouseProfileRow[]>`
+      SELECT warehouse_id, warehouse_mode, mobile_unit_info
+      FROM warehouse_profiles WHERE warehouse_id = ${id} LIMIT 1
+    `;
+    const prof = profRows[0];
+
+    sendSuccess(
+      res,
+      {
+        ...warehouse,
+        warehouseMode: prof?.warehouse_mode === 'MOBILE' ? 'MOBILE' : 'FIXED',
+        mobileUnitInfo: prof?.mobile_unit_info ?? null,
+      },
+      { message: 'Gudang berhasil diperbarui.' },
+    );
   } catch (error) {
     next(error);
   }
