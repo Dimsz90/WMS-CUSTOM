@@ -106,6 +106,22 @@ export async function getNotifications(req: Request, res: Response, next: NextFu
       }
     }
 
+    if (has('workshop:read')) {
+      const waitingPartsWos = await prisma.workOrder.count({
+        where: { status: WorkOrderStatus.WAITING_PARTS },
+      });
+      if (waitingPartsWos > 0) {
+        notifications.push({
+          id: 'wo-waiting-parts',
+          type: 'APPROVAL',
+          severity: 'warning',
+          title: `${waitingPartsWos} Work Order Menunggu Part Gudang`,
+          description: 'Mekanik menunggu serah terima sparepart dari Staff Gudang.',
+          href: '/workshop',
+        });
+      }
+    }
+
     if (has('finance.invoice:read')) {
       const discrepancyCount = await prisma.supplierInvoice.count({
         where: { matchStatus: InvoiceMatchStatus.DISCREPANCY },

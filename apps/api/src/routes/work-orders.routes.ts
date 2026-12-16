@@ -7,11 +7,15 @@ import {
   WorkOrderQuerySchema,
 } from '@wms/shared';
 import {
+  addWorkOrderEvidence,
   addWorkOrderItem,
   createWorkOrder,
+  deleteWorkOrderEvidence,
   getWorkOrderById,
+  issueWorkOrderPartRequests,
   listWorkOrderAssignees,
   listWorkOrders,
+  requestWorkOrderParts,
   updateWorkOrderStatus,
 } from '../controllers/workshop.controller';
 import { authenticate } from '../middlewares/auth.middleware';
@@ -31,6 +35,29 @@ router.post(
   requirePermission('workshop:create'),
   validateRequest({ params: UuidParamSchema, body: AddWorkOrderItemsPayloadSchema }),
   addWorkOrderItem,
+);
+router.post(
+  '/:id/part-requests',
+  requirePermission('workshop:update'),
+  validateRequest({ params: UuidParamSchema }),
+  requestWorkOrderParts,
+);
+router.post(
+  '/:id/issue-parts',
+  requirePermission('workshop:update'),
+  validateRequest({ params: UuidParamSchema }),
+  issueWorkOrderPartRequests,
+);
+router.post(
+  '/:id/evidences',
+  requirePermission('workshop:update'),
+  validateRequest({ params: UuidParamSchema }),
+  addWorkOrderEvidence,
+);
+router.delete(
+  '/:id/evidences/:evidenceId',
+  requirePermission('workshop:update'),
+  deleteWorkOrderEvidence,
 );
 router.patch(
   '/:id/status',

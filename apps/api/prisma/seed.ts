@@ -252,6 +252,8 @@ const ROLE_PERMISSION_MAP: Record<string, string[]> = {
     'outbound:create',
     'outbound:update',
     'outbound:delete',
+    'workshop:read',
+    'workshop:update',
     'approval_matrix:read',
   ],
   WAREHOUSE_STAFF: [
@@ -270,6 +272,8 @@ const ROLE_PERMISSION_MAP: Record<string, string[]> = {
     'outbound:read',
     'outbound:create',
     'outbound:update',
+    'workshop:read',
+    'workshop:update',
   ],
   PURCHASING: [
     'auth:read',
