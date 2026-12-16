@@ -10,6 +10,7 @@ import {
   addWorkOrderItem,
   createWorkOrder,
   getWorkOrderById,
+  listWorkOrderAssignees,
   listWorkOrders,
   updateWorkOrderStatus,
 } from '../controllers/workshop.controller';
@@ -22,6 +23,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/', requirePermission('workshop:read'), validateRequest({ query: WorkOrderQuerySchema }), listWorkOrders);
+router.get('/assignees', requirePermission('workshop:read'), listWorkOrderAssignees);
 router.get('/:id', requirePermission('workshop:read'), validateRequest({ params: UuidParamSchema }), getWorkOrderById);
 router.post('/', requirePermission('workshop:create'), validateRequest({ body: CreateWorkOrderSchema }), createWorkOrder);
 router.post(

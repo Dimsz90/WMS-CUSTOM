@@ -55,6 +55,13 @@ interface CustomerOption {
   name: string;
 }
 
+interface AssigneeOption {
+  id: string;
+  username: string;
+  fullName: string;
+  role: { code: string; name: string };
+}
+
 interface ItemOption {
   id: string;
   sku: string;
@@ -320,23 +327,26 @@ export default function WorkshopPage() {
   const limit = 20;
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('');
+  const [mechanicFilter, setMechanicFilter] = React.useState('');
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [customerId, setCustomerId] = React.useState('');
   const [itemUnitId, setItemUnitId] = React.useState('');
+  const [mechanicId, setMechanicId] = React.useState('');
   const [complaintNotes, setComplaintNotes] = React.useState('');
 
   const [detailWo, setDetailWo] = React.useState<WorkOrderRecord | null>(null);
   const [draftRows, setDraftRows] = React.useState<PartDraftRow[]>([createEmptyPartRow()]);
 
   const woQuery = useQuery({
-    queryKey: ['work-orders', { page, limit, search, statusFilter }],
+    queryKey: ['work-orders', { page, limit, search, statusFilter, mechanicFilter }],
     queryFn: () =>
       apiClient.getPaginated<WorkOrderRecord>('/work-orders', {
         page,
         limit,
         search: search || undefined,
         status: statusFilter || undefined,
+        mechanicId: mechanicFilter || undefined,
       }),
   });
 
@@ -357,6 +367,7 @@ export default function WorkshopPage() {
       apiClient.post<WorkOrderRecord>('/work-orders', {
         customerId,
         itemUnitId: itemUnitId || null,
+        mechanicId: mechanicId || null,
         complaintNotes: complaintNotes || null,
       }),
     onSuccess: () => {
@@ -364,20 +375,32 @@ export default function WorkshopPage() {
       queryClient.invalidateQueries({ queryKey: ['work-orders'] });
       setCreateOpen(false);
       setItemUnitId('');
+      setMechanicId('');
       setComplaintNotes('');
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat Work Order.'),
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: WorkOrderStatusValue }) =>
-      apiClient.patch<WorkOrderRecord>(`/work-orders/${id}/status`, { status }),
+    mutationFn: ({
+      id,
+      status,
+      mechanicId: nextMechanicId,
+    }: {
+      id: string;
+      status: WorkOrderStatusValue;
+      mechanicId?: string | null;
+    }) =>
+      apiClient.patch<WorkOrderRecord>(`/work-orders/${id}/status`, {
+        status,
+        ...(nextMechanicId !== undefined ? { mechanicId: nextMechanicId } : {}),
+      }),
     onSuccess: (updated) => {
-      toast.success(`Status Work Order diperbarui menjadi ${updated.status}.`);
+      toast.success('Work Order berhasil diperbarui.');
       queryClient.invalidateQueries({ queryKey: ['work-orders'] });
       setDetailWo(updated);
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal mengubah status WO.'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal memperbarui WO.'),
   });
 
   const addItemMutation = useMutation({
@@ -533,21 +556,40 @@ export default function WorkshopPage() {
         page={page}
         onPageChange={setPage}
         filters={
-          <Select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            className="w-44"
-          >
-            <option value="">Semua Status</option>
-            {WorkOrderStatusEnum.options.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </Select>
+          <>
+            <Select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-44"
+            >
+              <option value="">Semua Status</option>
+              {WorkOrderStatusEnum.options.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Select>
+            <div className="w-56">
+              <AsyncSearchableSelect<AssigneeOption>
+                value={mechanicFilter}
+                onChange={(val) => {
+                  setMechanicFilter(val);
+                  setPage(1);
+                }}
+                endpoint="/work-orders/assignees"
+                placeholder="Semua Mekanik / PIC"
+                searchPlaceholder="Cari nama mekanik / PIC..."
+                mapOption={(u) => ({
+                  value: u.id,
+                  label: u.fullName,
+                  sublabel: `${u.role.name} (@${u.username})`,
+                })}
+              />
+            </div>
+          </>
         }
       />
 
@@ -591,6 +633,21 @@ export default function WorkshopPage() {
             />
           </div>
           <div>
+            <Label>Penugasan Mekanik / PIC</Label>
+            <AsyncSearchableSelect<AssigneeOption>
+              value={mechanicId}
+              onChange={(val) => setMechanicId(val)}
+              endpoint="/work-orders/assignees"
+              placeholder="Pilih Mekanik / PIC yang ditugaskan..."
+              searchPlaceholder="Ketik nama mekanik atau teknisi..."
+              mapOption={(u) => ({
+                value: u.id,
+                label: u.fullName,
+                sublabel: `${u.role.name} (@${u.username})`,
+              })}
+            />
+          </div>
+          <div>
             <Label>Keluhan / Instruksi Servis</Label>
             <Textarea
               value={complaintNotes}
@@ -626,10 +683,42 @@ export default function WorkshopPage() {
       >
         {detailWo ? (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-semibold text-zinc-700">Status WO:</span>
-                <Badge variant={WO_BADGE[detailWo.status]}>{detailWo.status}</Badge>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/60 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-slate-600">Status WO:</span>
+                  <Badge variant={WO_BADGE[detailWo.status]}>{detailWo.status}</Badge>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-slate-600">Ditugaskan ke:</span>
+                  {canUpdate ? (
+                    <div className="w-52">
+                      <AsyncSearchableSelect<AssigneeOption>
+                        value={detailWo.mechanic?.id ?? ''}
+                        initialLabel={detailWo.mechanic?.fullName}
+                        onChange={(val) =>
+                          statusMutation.mutate({
+                            id: detailWo.id,
+                            status: detailWo.status,
+                            mechanicId: val || null,
+                          })
+                        }
+                        endpoint="/work-orders/assignees"
+                        placeholder="Belum ditugaskan..."
+                        searchPlaceholder="Cari mekanik / PIC..."
+                        mapOption={(u) => ({
+                          value: u.id,
+                          label: u.fullName,
+                          sublabel: `${u.role.name} (@${u.username})`,
+                        })}
+                      />
+                    </div>
+                  ) : (
+                    <span className="font-bold text-slate-900">
+                      {detailWo.mechanic?.fullName ?? 'Belum ditugaskan'}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 {canUpdate ? (

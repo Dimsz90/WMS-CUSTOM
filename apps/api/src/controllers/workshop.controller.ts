@@ -40,6 +40,56 @@ function generateWoNumber(): string {
   return `WO-${stamp}-${rand}`;
 }
 
+export async function listWorkOrderAssignees(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 25) || 25));
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.UserWhereInput = {
+      isActive: true,
+      ...(search
+        ? {
+            OR: [
+              { fullName: { contains: search } },
+              { username: { contains: search } },
+              { role: { name: { contains: search } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          username: true,
+          fullName: true,
+          role: { select: { code: true, name: true } },
+        },
+        skip,
+        take: limit,
+        orderBy: { fullName: 'asc' },
+      }),
+      prisma.user.count({ where }),
+    ]);
+
+    // Prioritize MECHANIC role first so mechanics appear at the top of the assignment picker
+    users.sort((a, b) => {
+      const aMech = a.role.code === 'MECHANIC' ? 1 : 0;
+      const bMech = b.role.code === 'MECHANIC' ? 1 : 0;
+      if (bMech !== aMech) return bMech - aMech;
+      return a.fullName.localeCompare(b.fullName);
+    });
+
+    sendSuccess(res, users, { meta: buildPaginationMeta(page, limit, total) });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function listWorkOrders(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { page, limit, search, sortBy, sortOrder, customerId, mechanicId, status } =
