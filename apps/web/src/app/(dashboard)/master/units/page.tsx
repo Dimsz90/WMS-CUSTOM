@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Edit2, Gauge, History, Loader2, MapPin, Plus, QrCode, UserCheck } from 'lucide-react';
+import { Edit2, Gauge, History, Loader2, Plus, QrCode } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ItemUnitStatusEnum,
@@ -89,7 +89,6 @@ export default function UnitCbuRegistryPage() {
   const [page, setPage] = React.useState(1);
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('');
-  const [siteFilter, setSiteFilter] = React.useState('');
 
   const [formOpen, setFormOpen] = React.useState(false);
   const [editingUnit, setEditingUnit] = React.useState<ItemUnitRecord | null>(null);
@@ -98,8 +97,6 @@ export default function UnitCbuRegistryPage() {
   const [engineNo, setEngineNo] = React.useState('');
   const [color, setColor] = React.useState('');
   const [productionYear, setProductionYear] = React.useState<number>(new Date().getFullYear());
-  const [siteLocation, setSiteLocation] = React.useState('');
-  const [operatorPic, setOperatorPic] = React.useState('');
   const [odometerKm, setOdometerKm] = React.useState('');
   const [hourMeter, setHourMeter] = React.useState('');
   const [initialCondition, setInitialCondition] = React.useState<UnitConditionValue>('GOOD');
@@ -109,14 +106,13 @@ export default function UnitCbuRegistryPage() {
   const [qrUnit, setQrUnit] = React.useState<ItemUnitRecord | null>(null);
 
   const unitsQuery = useQuery({
-    queryKey: ['item-units', { page, search, statusFilter, siteFilter }],
+    queryKey: ['item-units', { page, search, statusFilter }],
     queryFn: () =>
       apiClient.getPaginated<ItemUnitRecord>('/item-units', {
         page,
         limit: 20,
         search: search || undefined,
         currentStatus: statusFilter || undefined,
-        siteLocation: siteFilter || undefined,
       }),
   });
 
@@ -133,8 +129,6 @@ export default function UnitCbuRegistryPage() {
     setEngineNo('');
     setColor('');
     setProductionYear(new Date().getFullYear());
-    setSiteLocation('');
-    setOperatorPic('');
     setOdometerKm('');
     setHourMeter('');
     setInitialCondition('GOOD');
@@ -149,8 +143,6 @@ export default function UnitCbuRegistryPage() {
     setEngineNo(u.engineNo ?? '');
     setColor(u.color ?? '');
     setProductionYear(u.productionYear ?? new Date().getFullYear());
-    setSiteLocation(u.siteLocation ?? '');
-    setOperatorPic(u.operatorPic ?? '');
     setOdometerKm(u.odometerKm !== null ? String(u.odometerKm) : '');
     setHourMeter(u.hourMeter !== null ? String(u.hourMeter) : '');
     setInitialCondition(u.initialCondition ?? 'GOOD');
@@ -164,8 +156,6 @@ export default function UnitCbuRegistryPage() {
         engineNo: engineNo || null,
         color: color || null,
         productionYear: productionYear || null,
-        siteLocation: siteLocation.trim() || null,
-        operatorPic: operatorPic.trim() || null,
         odometerKm: odometerKm.trim() !== '' ? Number(odometerKm) : null,
         hourMeter: hourMeter.trim() !== '' ? Number(hourMeter) : null,
         initialCondition: initialCondition || null,
@@ -182,7 +172,7 @@ export default function UnitCbuRegistryPage() {
     },
     onSuccess: () => {
       toast.success(
-        editingUnit ? 'Data unit & penugasan site berhasil diperbarui.' : 'Unit CBU (VIN) berhasil didaftarkan.',
+        editingUnit ? 'Data unit CBU berhasil diperbarui.' : 'Unit CBU (VIN) berhasil didaftarkan.',
       );
       queryClient.invalidateQueries({ queryKey: ['item-units'] });
       setFormOpen(false);
@@ -206,19 +196,14 @@ export default function UnitCbuRegistryPage() {
       ),
     },
     {
-      id: 'siteAndPic',
-      header: 'Lokasi Penugasan (Site) & PIC',
+      id: 'binLocation',
+      header: 'Lokasi Gudang / Bin',
       cell: ({ row }) => (
-        <div className="space-y-0.5 text-xs">
-          <p className="flex items-center gap-1 font-semibold text-slate-800">
-            <MapPin className="h-3 w-3 shrink-0 text-orange-500" />
-            <span>{row.original.siteLocation || (row.original.currentBin ? `${row.original.currentBin.warehouse.code}/${row.original.currentBin.code}` : 'Belum ditugaskan')}</span>
-          </p>
-          <p className="flex items-center gap-1 text-[11px] text-slate-500">
-            <UserCheck className="h-3 w-3 shrink-0 text-slate-400" />
-            <span>PIC: {row.original.operatorPic || '-'}</span>
-          </p>
-        </div>
+        <span className="font-mono text-xs text-slate-700">
+          {row.original.currentBin
+            ? `${row.original.currentBin.warehouse.code} / ${row.original.currentBin.code}`
+            : '-'}
+        </span>
       ),
     },
     {
@@ -270,7 +255,7 @@ export default function UnitCbuRegistryPage() {
       cell: ({ row }) => (
         <div className="flex items-center gap-1.5">
           {canUpdate ? (
-            <Button variant="outline" size="sm" onClick={() => openEditModal(row.original)} title="Ubah penugasan site, PIC, KM/HM & kondisi">
+            <Button variant="outline" size="sm" onClick={() => openEditModal(row.original)} title="Ubah data unit, KM/HM & kondisi">
               <Edit2 className="h-3.5 w-3.5" />
               Ubah
             </Button>
@@ -292,9 +277,9 @@ export default function UnitCbuRegistryPage() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-slate-950">Unit &amp; Site — Registry Unit CBU (VIN)</h1>
+          <h1 className="text-xl font-bold text-slate-950">Registry Unit CBU (VIN)</h1>
           <p className="text-xs text-slate-600">
-            Kelola daftar unit berbasis VIN, lokasi penugasan (site), operator/PIC, odometer KM / hour meter, kondisi awal, dan riwayat servis.
+            Kelola daftar unit berbasis VIN, nomor mesin, odometer KM / hour meter, kondisi awal, dan riwayat servis bengkel.
           </p>
         </div>
         {canCreate ? (
@@ -317,48 +302,37 @@ export default function UnitCbuRegistryPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari VIN, mesin, site, operator/PIC, atau model..."
+        searchPlaceholder="Cari VIN, nomor mesin, atau model unit..."
         page={page}
         onPageChange={setPage}
         filters={
-          <>
-            <Select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-40"
-            >
-              <option value="">Semua Status</option>
-              {ItemUnitStatusEnum.options.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </Select>
-            <Input
-              value={siteFilter}
-              onChange={(e) => {
-                setSiteFilter(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Filter lokasi site..."
-              className="w-48"
-            />
-          </>
+          <Select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            className="w-40"
+          >
+            <option value="">Semua Status</option>
+            {ItemUnitStatusEnum.options.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </Select>
         }
       />
 
-      {/* Modal Daftar / Ubah Unit VIN & Site */}
+      {/* Modal Daftar / Ubah Unit VIN */}
       <Dialog
         open={formOpen}
         onOpenChange={(open) => {
           setFormOpen(open);
           if (!open) setEditingUnit(null);
         }}
-        title={editingUnit ? `Ubah Unit & Site · ${editingUnit.vinNo}` : 'Daftarkan Unit CBU (VIN) & Site Baru'}
-        description="Catat identitas unit, lokasi penugasan lapangan, operator/PIC, pembacaan KM/HM, serta kondisi awal."
+        title={editingUnit ? `Ubah Unit CBU · ${editingUnit.vinNo}` : 'Daftarkan Unit CBU (VIN) Baru'}
+        description="Catat identitas unit, pembacaan odometer KM / hour meter, serta kondisi awal unit."
         maxWidthClassName="max-w-2xl"
       >
         <form
@@ -429,28 +403,12 @@ export default function UnitCbuRegistryPage() {
             </div>
           </div>
 
-          {/* Penugasan Site, Operator/PIC, KM/HM & Kondisi Awal */}
+          {/* KM/HM & Kondisi Awal */}
           <div className="space-y-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/50 p-4">
             <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
-              Lokasi Penugasan (Site), Operator/PIC &amp; Kondisi Awal
+              Kilometer / Jam Operasi &amp; Kondisi Awal
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label>Lokasi Penugasan / Site</Label>
-                <Input
-                  value={siteLocation}
-                  onChange={(e) => setSiteLocation(e.target.value)}
-                  placeholder="Contoh: Site Tambang Berau / Proyek Cikarang"
-                />
-              </div>
-              <div>
-                <Label>Operator / PIC</Label>
-                <Input
-                  value={operatorPic}
-                  onChange={(e) => setOperatorPic(e.target.value)}
-                  placeholder="Contoh: Budi Santoso (0812-...)"
-                />
-              </div>
               <div>
                 <Label>Kilometer (Odometer KM)</Label>
                 <Input
@@ -528,18 +486,10 @@ export default function UnitCbuRegistryPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/60 p-4 text-xs sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/60 p-4 text-xs sm:grid-cols-4">
               <div>
                 <p className="text-[11px] text-slate-500">Model</p>
                 <p className="font-bold text-slate-900">{detailQuery.data.item.name}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-500">Lokasi Site</p>
-                <p className="font-semibold text-slate-900">{detailQuery.data.siteLocation || '-'}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-500">Operator / PIC</p>
-                <p className="font-semibold text-slate-900">{detailQuery.data.operatorPic || '-'}</p>
               </div>
               <div>
                 <p className="text-[11px] text-slate-500">Kilometer / Jam (HM)</p>
@@ -566,7 +516,7 @@ export default function UnitCbuRegistryPage() {
                 </Badge>
               </div>
               {detailQuery.data.conditionNotes ? (
-                <div className="col-span-2 border-t border-orange-200/60 pt-2 sm:col-span-3">
+                <div className="col-span-2 border-t border-orange-200/60 pt-2 sm:col-span-4">
                   <p className="text-[11px] text-slate-500">Catatan Kondisi Awal:</p>
                   <p className="mt-0.5 text-slate-700">{detailQuery.data.conditionNotes}</p>
                 </div>
@@ -620,7 +570,7 @@ export default function UnitCbuRegistryPage() {
         }}
         code={qrUnit?.vinNo ?? ''}
         title={qrUnit ? `${qrUnit.item.name}` : ''}
-        subtitle={qrUnit ? `VIN: ${qrUnit.vinNo} • Site: ${qrUnit.siteLocation || '-'}` : undefined}
+        subtitle={qrUnit ? `VIN: ${qrUnit.vinNo}${qrUnit.engineNo ? ` • Engine: ${qrUnit.engineNo}` : ''}` : undefined}
         defaultFormat="qr"
       />
     </div>
