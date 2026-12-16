@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  AddWorkOrderItemSchema,
+  AddWorkOrderItemsPayloadSchema,
   CreateWorkOrderSchema,
   UpdateWorkOrderStatusSchema,
   UuidParamSchema,
@@ -27,7 +27,7 @@ router.post('/', requirePermission('workshop:create'), validateRequest({ body: C
 router.post(
   '/:id/items',
   requirePermission('workshop:create'),
-  validateRequest({ params: UuidParamSchema, body: AddWorkOrderItemSchema }),
+  validateRequest({ params: UuidParamSchema, body: AddWorkOrderItemsPayloadSchema }),
   addWorkOrderItem,
 );
 router.patch(

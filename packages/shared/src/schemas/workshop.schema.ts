@@ -22,6 +22,16 @@ export const AddWorkOrderItemSchema = z.object({
 });
 export type AddWorkOrderItemInput = z.infer<typeof AddWorkOrderItemSchema>;
 
+export const AddWorkOrderItemsBatchSchema = z.object({
+  items: z.array(AddWorkOrderItemSchema).min(1, 'Minimal 1 item/jasa wajib diisi').max(50),
+});
+
+export const AddWorkOrderItemsPayloadSchema = z.union([
+  AddWorkOrderItemsBatchSchema,
+  AddWorkOrderItemSchema,
+]);
+export type AddWorkOrderItemsPayload = z.infer<typeof AddWorkOrderItemsPayloadSchema>;
+
 export const UpdateWorkOrderStatusSchema = z.object({
   status: WorkOrderStatusEnum,
   mechanicId: z.string().uuid().optional().nullable(),

@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { ItemType, ItemUnitStatus, Prisma, WorkOrderStatus } from '@prisma/client';
 import {
   AddWorkOrderItemInput,
+  AddWorkOrderItemsPayload,
   CreateWorkOrderInput,
   UpdateWorkOrderStatusInput,
   WorkOrderQuery,
@@ -117,7 +118,9 @@ export async function createWorkOrder(req: Request, res: Response, next: NextFun
 export async function addWorkOrderItem(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params as { id: string };
-    const body = req.body as AddWorkOrderItemInput;
+    const body = req.body as AddWorkOrderItemsPayload;
+    const isBatch = 'items' in body;
+    const entries: AddWorkOrderItemInput[] = isBatch ? body.items : [body];
 
     const wo = await prisma.workOrder.findUnique({ where: { id } });
     if (!wo) {
@@ -127,54 +130,72 @@ export async function addWorkOrderItem(req: Request, res: Response, next: NextFu
       throw new AppError(409, 'Work Order yang sudah COMPLETED tidak dapat ditambah item.');
     }
 
-    const item = await prisma.item.findUnique({
-      where: { id: body.itemId },
-      select: { id: true, itemType: true, sku: true },
+    // Pre-validate all items before mutating stock
+    const uniqueItemIds = Array.from(new Set(entries.map((e) => e.itemId)));
+    const dbItems = await prisma.item.findMany({
+      where: { id: { in: uniqueItemIds } },
+      select: { id: true, itemType: true, sku: true, name: true },
     });
-    if (!item) {
-      throw new AppError(404, 'Item tidak ditemukan.');
+    const itemMap = new Map(dbItems.map((it) => [it.id, it]));
+
+    for (let idx = 0; idx < entries.length; idx++) {
+      const entry = entries[idx];
+      const item = itemMap.get(entry.itemId);
+      if (!item) {
+        throw new AppError(404, `Item pada baris #${idx + 1} tidak ditemukan.`);
+      }
+      if (item.itemType !== ItemType.SERVICE_LTS && !entry.binId) {
+        throw new AppError(
+          400,
+          `Bin sumber wajib diisi untuk sparepart/consumable "${item.sku}" (baris #${idx + 1}).`,
+        );
+      }
     }
 
-    const isService = item.itemType === ItemType.SERVICE_LTS;
-    if (!isService) {
-      if (!body.binId) {
-        throw new AppError(400, 'Bin ID wajib diisi untuk pemakaian sparepart/consumable.');
+    const createdItems = [];
+    for (const entry of entries) {
+      const item = itemMap.get(entry.itemId)!;
+      const isService = item.itemType === ItemType.SERVICE_LTS;
+
+      if (!isService) {
+        await inventoryService.recordMovement({
+          itemId: entry.itemId,
+          binId: entry.binId!,
+          direction: 'OUT',
+          qty: entry.qtyUsed,
+          batchNo: entry.batchNo || null,
+          referenceType: 'WORK_ORDER',
+          referenceId: wo.woNumber,
+          userId: req.user!.id,
+          outboundUnitStatus: ItemUnitStatus.IN_SERVICE,
+          notes: `Pemakaian Work Order ${wo.woNumber}`,
+        });
       }
 
-      await inventoryService.recordMovement({
-        itemId: body.itemId,
-        binId: body.binId,
-        direction: 'OUT',
-        qty: body.qtyUsed,
-        batchNo: body.batchNo || null,
-        referenceType: 'WORK_ORDER',
-        referenceId: wo.woNumber,
-        userId: req.user!.id,
-        outboundUnitStatus: ItemUnitStatus.IN_SERVICE,
-        notes: `Pemakaian Work Order ${wo.woNumber}`,
+      const woItem = await prisma.woItem.create({
+        data: {
+          woId: id,
+          itemId: entry.itemId,
+          batchNo: isService ? '' : (entry.batchNo ?? ''),
+          binId: isService ? null : (entry.binId ?? null),
+          qtyUsed: new Prisma.Decimal(entry.qtyUsed),
+          unitPrice: new Prisma.Decimal(entry.unitPrice),
+        },
+        include: {
+          item: { select: { id: true, sku: true, name: true, itemType: true } },
+          bin: { select: { id: true, code: true, name: true } },
+        },
       });
+      createdItems.push(woItem);
     }
 
-    const woItem = await prisma.woItem.create({
-      data: {
-        woId: id,
-        itemId: body.itemId,
-        batchNo: isService ? '' : (body.batchNo ?? ''),
-        binId: isService ? null : (body.binId ?? null),
-        qtyUsed: new Prisma.Decimal(body.qtyUsed),
-        unitPrice: new Prisma.Decimal(body.unitPrice),
-      },
-      include: {
-        item: { select: { id: true, sku: true, name: true, itemType: true } },
-        bin: { select: { id: true, code: true, name: true } },
-      },
-    });
-
-    sendSuccess(res, woItem, {
+    sendSuccess(res, isBatch ? createdItems : createdItems[0], {
       statusCode: 201,
-      message: isService
-        ? 'Jasa service (LTS) berhasil ditambahkan ke Work Order.'
-        : 'Pemakaian sparepart berhasil dicatat dan stok gudang telah dipotong.',
+      message: isBatch
+        ? `${createdItems.length} sparepart/jasa berhasil ditambahkan ke Work Order.`
+        : itemMap.get(entries[0].itemId)?.itemType === ItemType.SERVICE_LTS
+          ? 'Jasa service (LTS) berhasil ditambahkan ke Work Order.'
+          : 'Pemakaian sparepart berhasil dicatat dan stok gudang telah dipotong.',
     });
   } catch (error) {
     next(error);

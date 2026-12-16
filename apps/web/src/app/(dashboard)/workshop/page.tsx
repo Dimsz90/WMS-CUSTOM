@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Eye, Loader2, Plus, Printer, Wrench } from 'lucide-react';
+import { Eye, Loader2, Plus, Printer, Trash2, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { WorkOrderStatusEnum, type ItemTypeValue, type WorkOrderStatusValue } from '@wms/shared';
 import { BarcodeScanInput } from '@/components/shared/barcode-scanner';
@@ -63,12 +63,6 @@ interface ItemOption {
   parentUnits?: Array<{ parentItemId: string; positionNotes: string | null }>;
 }
 
-interface BinOption {
-  id: string;
-  code: string;
-  warehouse: { code: string };
-}
-
 interface PartBalanceOption {
   id: string;
   binId: string;
@@ -82,6 +76,231 @@ interface PartBalanceOption {
     isFrozen: boolean;
     warehouse: { code: string; name: string; warehouseType?: string };
   };
+}
+
+interface PartDraftRow {
+  rowKey: string;
+  itemId: string;
+  itemLabel: string;
+  itemType: ItemTypeValue | null;
+  balanceId: string;
+  binId: string;
+  batchNo: string;
+  qtyUsed: number;
+  unitPrice: number;
+}
+
+function createEmptyPartRow(): PartDraftRow {
+  return {
+    rowKey: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    itemId: '',
+    itemLabel: '',
+    itemType: null,
+    balanceId: '',
+    binId: '',
+    batchNo: '',
+    qtyUsed: 1,
+    unitPrice: 0,
+  };
+}
+
+function WoPartRowEditor({
+  row,
+  index,
+  canRemove,
+  unitItemId,
+  onUpdate,
+  onRemove,
+}: {
+  row: PartDraftRow;
+  index: number;
+  canRemove: boolean;
+  unitItemId?: string;
+  onUpdate: (patch: Partial<PartDraftRow>) => void;
+  onRemove: () => void;
+}) {
+  const isService = row.itemType === 'SERVICE_LTS';
+
+  const balancesQuery = useQuery({
+    queryKey: ['inventory-balances', 'for-workshop-row', row.itemId],
+    queryFn: () =>
+      apiClient.getPaginated<PartBalanceOption>('/inventory/balances', {
+        page: 1,
+        limit: 50,
+        itemId: row.itemId,
+      }),
+    enabled: Boolean(row.itemId) && !isService,
+  });
+
+  const availableBalances = React.useMemo(
+    () =>
+      (balancesQuery.data?.data ?? []).filter(
+        (r) =>
+          !r.bin.isFrozen &&
+          r.bin.warehouse.warehouseType !== 'QUARANTINE' &&
+          Number(r.qtyOnHand) - Number(r.qtyReserved) > 0,
+      ),
+    [balancesQuery.data],
+  );
+
+  // Auto-select first available bin when item is chosen and bin is still empty
+  React.useEffect(() => {
+    if (!row.itemId || isService) {
+      if (row.binId || row.balanceId) {
+        onUpdate({ balanceId: '', binId: '', batchNo: '' });
+      }
+      return;
+    }
+    if (balancesQuery.isLoading) return;
+    if (row.balanceId && availableBalances.some((b) => b.id === row.balanceId)) return;
+    const first = availableBalances[0];
+    if (first) {
+      onUpdate({ balanceId: first.id, binId: first.binId, batchNo: first.batchNo });
+    } else if (row.binId || row.balanceId) {
+      onUpdate({ balanceId: '', binId: '', batchNo: '' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [row.itemId, isService, availableBalances, balancesQuery.isLoading]);
+
+  return (
+    <div className="space-y-2.5 rounded-2xl border border-orange-100 bg-white p-3.5 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-orange-600">
+          Baris #{index + 1}
+          {isService ? <Badge variant="secondary">Jasa / Non-Stok</Badge> : null}
+        </span>
+        {canRemove ? (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
+          >
+            <Trash2 className="h-3 w-3" />
+            Hapus
+          </button>
+        ) : null}
+      </div>
+
+      <div className="grid gap-2.5 sm:grid-cols-12">
+        <div className={isService ? 'sm:col-span-6' : 'sm:col-span-6'}>
+          <Label className="text-[11px]">Item / Jasa *</Label>
+          <AsyncSearchableSelect<ItemOption>
+            value={row.itemId}
+            initialLabel={row.itemLabel || undefined}
+            onChange={(val, chosen) => {
+              onUpdate({
+                itemId: val,
+                itemLabel: chosen ? `${chosen.sku} — ${chosen.name}` : '',
+                itemType: chosen?.itemType ?? null,
+                balanceId: '',
+                binId: '',
+                batchNo: '',
+              });
+            }}
+            endpoint="/items"
+            placeholder="Cari & Pilih Item / Jasa..."
+            searchPlaceholder="Ketik SKU, barcode, atau nama part/jasa..."
+            required
+            sortItems={(list) => {
+              if (!unitItemId) return list;
+              return list.sort((a, b) => {
+                const aMatch = (a.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
+                const bMatch = (b.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
+                return bMatch - aMatch;
+              });
+            }}
+            mapOption={(it) => {
+              const match = unitItemId
+                ? (it.parentUnits ?? []).find((p) => p.parentItemId === unitItemId)
+                : undefined;
+              return {
+                value: it.id,
+                label: `${match ? '★ ' : ''}${it.sku} — ${it.name}`,
+                sublabel: match
+                  ? `Cocok untuk Unit Ini${match.positionNotes ? ` (${match.positionNotes})` : ''} • ${it.itemType}`
+                  : it.itemType,
+              };
+            }}
+          />
+        </div>
+
+        {!isService ? (
+          <div className="sm:col-span-6">
+            <Label className="text-[11px]">Bin Sumber (Stok Tersedia) *</Label>
+            <SearchableSelect
+              value={row.balanceId}
+              onChange={(balId) => {
+                const chosen = availableBalances.find((r) => r.id === balId);
+                if (chosen) {
+                  onUpdate({ balanceId: balId, binId: chosen.binId, batchNo: chosen.batchNo });
+                } else {
+                  onUpdate({ balanceId: '', binId: '', batchNo: '' });
+                }
+              }}
+              placeholder={
+                !row.itemId
+                  ? 'Pilih item dulu...'
+                  : balancesQuery.isLoading
+                    ? 'Memuat bin...'
+                    : availableBalances.length === 0
+                      ? 'Stok tersedia kosong'
+                      : 'Pilih Bin...'
+              }
+              searchPlaceholder="Cari gudang, kode bin, atau batch..."
+              required
+              options={availableBalances.map((r) => {
+                const avail = Math.max(0, Number(r.qtyOnHand) - Number(r.qtyReserved));
+                return {
+                  value: r.id,
+                  label: `${r.bin.warehouse.code} / ${r.bin.code}${r.batchNo ? ` (Batch: ${r.batchNo})` : ''}`,
+                  sublabel: `Tersedia: ${formatNumberID(avail)}`,
+                };
+              })}
+            />
+          </div>
+        ) : null}
+
+        <div className="sm:col-span-3">
+          <Label className="text-[11px]">Qty *</Label>
+          <Input
+            type="number"
+            min="0.001"
+            step="any"
+            value={row.qtyUsed}
+            onChange={(e) => onUpdate({ qtyUsed: Number(e.target.value) })}
+            required
+          />
+        </div>
+        <div className="sm:col-span-5">
+          <Label className="text-[11px]">Harga Satuan (IDR) *</Label>
+          <Input
+            type="number"
+            min="0"
+            step="any"
+            value={row.unitPrice}
+            onChange={(e) => onUpdate({ unitPrice: Number(e.target.value) })}
+            required
+          />
+        </div>
+        {!isService ? (
+          <div className="sm:col-span-4">
+            <Label className="text-[11px]">Batch No (Jika BATCH)</Label>
+            <Input
+              value={row.batchNo}
+              onChange={(e) => onUpdate({ batchNo: e.target.value })}
+              placeholder="Otomatis dari bin"
+            />
+          </div>
+        ) : (
+          <div className="flex items-end sm:col-span-4">
+            <p className="w-full rounded-xl bg-slate-50 px-3 py-2 text-right font-mono text-xs font-bold text-slate-700">
+              Subtotal: {formatCurrencyIDR((Number(row.qtyUsed) || 0) * (Number(row.unitPrice) || 0))}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 const WO_BADGE: Record<WorkOrderStatusValue, 'default' | 'secondary' | 'warning' | 'success'> = {
@@ -108,13 +327,7 @@ export default function WorkshopPage() {
   const [complaintNotes, setComplaintNotes] = React.useState('');
 
   const [detailWo, setDetailWo] = React.useState<WorkOrderRecord | null>(null);
-  const [partItemId, setPartItemId] = React.useState('');
-  const [selectedPartItem, setSelectedPartItem] = React.useState<ItemOption | null>(null);
-  const [partBalanceId, setPartBalanceId] = React.useState('');
-  const [partBinId, setPartBinId] = React.useState('');
-  const [partBatch, setPartBatch] = React.useState('');
-  const [partQty, setPartQty] = React.useState(1);
-  const [partPrice, setPartPrice] = React.useState(0);
+  const [draftRows, setDraftRows] = React.useState<PartDraftRow[]>([createEmptyPartRow()]);
 
   const woQuery = useQuery({
     queryKey: ['work-orders', { page, limit, search, statusFilter }],
@@ -127,66 +340,17 @@ export default function WorkshopPage() {
       }),
   });
 
-  const itemsQuery = useQuery({
-    queryKey: ['items', 'all'],
-    queryFn: () => apiClient.getPaginated<ItemOption>('/items', { page: 1, limit: 100 }),
-    enabled: Boolean(detailWo),
-  });
-
-  const binsQuery = useQuery({
-    queryKey: ['warehouse-bins', 'all'],
-    queryFn: () => apiClient.getPaginated<BinOption>('/warehouse-bins', { page: 1, limit: 100 }),
-    enabled: Boolean(detailWo),
-  });
-
-  const selectedItem = React.useMemo(
-    () => selectedPartItem ?? (itemsQuery.data?.data ?? []).find((it) => it.id === partItemId) ?? null,
-    [selectedPartItem, itemsQuery.data, partItemId],
-  );
-  const isServiceItem = selectedItem?.itemType === 'SERVICE_LTS';
-
-  const partBalancesQuery = useQuery({
-    queryKey: ['inventory-balances', 'for-workshop', partItemId],
-    queryFn: () =>
-      apiClient.getPaginated<PartBalanceOption>('/inventory/balances', {
-        page: 1,
-        limit: 50,
-        itemId: partItemId,
-      }),
-    enabled: Boolean(detailWo) && Boolean(partItemId) && !isServiceItem,
-  });
-
-  const availablePartBalances = React.useMemo(
-    () =>
-      (partBalancesQuery.data?.data ?? []).filter(
-        (r) =>
-          !r.bin.isFrozen &&
-          r.bin.warehouse.warehouseType !== 'QUARANTINE' &&
-          Number(r.qtyOnHand) - Number(r.qtyReserved) > 0,
-      ),
-    [partBalancesQuery.data],
-  );
-
-  // Auto-select first available bin & batch when sparepart is selected
+  // Reset draft rows whenever opening a different WO
   React.useEffect(() => {
-    if (!detailWo || !partItemId || isServiceItem) {
-      setPartBalanceId('');
-      setPartBinId('');
-      setPartBatch('');
-      return;
+    if (detailWo) {
+      setDraftRows([createEmptyPartRow()]);
     }
-    if (partBalancesQuery.isLoading) return;
-    const first = availablePartBalances[0];
-    if (first) {
-      setPartBalanceId(first.id);
-      setPartBinId(first.binId);
-      setPartBatch(first.batchNo);
-    } else {
-      setPartBalanceId('');
-      setPartBinId('');
-      setPartBatch('');
-    }
-  }, [detailWo, partItemId, isServiceItem, availablePartBalances, partBalancesQuery.isLoading]);
+  }, [detailWo?.id]);
+
+  const draftTotalEstimate = React.useMemo(
+    () => draftRows.reduce((sum, r) => sum + (Number(r.qtyUsed) || 0) * (Number(r.unitPrice) || 0), 0),
+    [draftRows],
+  );
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -217,27 +381,79 @@ export default function WorkshopPage() {
   });
 
   const addItemMutation = useMutation({
-    mutationFn: () =>
-      apiClient.post(`/work-orders/${detailWo!.id}/items`, {
-        itemId: partItemId,
-        binId: isServiceItem ? null : partBinId,
-        batchNo: isServiceItem ? '' : partBatch,
-        qtyUsed: partQty,
-        unitPrice: partPrice,
-      }),
-    onSuccess: () => {
-      toast.success(
-        isServiceItem
-          ? 'Jasa service (LTS) ditambahkan ke Work Order.'
-          : 'Pemakaian sparepart dicatat & stok gudang dipotong.',
-      );
+    mutationFn: () => {
+      const validRows = draftRows.filter((r) => r.itemId.trim().length > 0);
+      if (validRows.length === 0) {
+        throw new Error('Pilih minimal 1 sparepart atau jasa terlebih dahulu.');
+      }
+      return apiClient.post(`/work-orders/${detailWo!.id}/items`, {
+        items: validRows.map((r) => ({
+          itemId: r.itemId,
+          binId: r.itemType === 'SERVICE_LTS' ? null : r.binId,
+          batchNo: r.itemType === 'SERVICE_LTS' ? '' : r.batchNo,
+          qtyUsed: r.qtyUsed,
+          unitPrice: r.unitPrice,
+        })),
+      });
+    },
+    onSuccess: async () => {
+      const count = draftRows.filter((r) => r.itemId).length;
+      toast.success(`${count} sparepart/jasa berhasil ditambahkan ke Work Order.`);
       queryClient.invalidateQueries({ queryKey: ['work-orders'] });
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
-      setDetailWo(null);
+      if (detailWo) {
+        const refreshed = await apiClient.get<WorkOrderRecord>(`/work-orders/${detailWo.id}`);
+        setDetailWo(refreshed);
+      }
+      setDraftRows([createEmptyPartRow()]);
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menambah item Work Order.'),
+    onError: (err) =>
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Gagal menambah item Work Order.',
+      ),
   });
+
+  const handleScanSkuForDraft = async (code: string) => {
+    const cleaned = code.trim();
+    if (!cleaned) return;
+    try {
+      const res = await apiClient.getPaginated<ItemOption>('/items', {
+        page: 1,
+        limit: 10,
+        search: cleaned,
+      });
+      const exact =
+        res.data.find((it) => it.sku.toLowerCase() === cleaned.toLowerCase()) ?? res.data[0];
+      if (!exact) {
+        toast.error(`SKU / barcode "${cleaned}" tidak ditemukan.`);
+        return;
+      }
+
+      setDraftRows((prev) => {
+        const emptyIdx = prev.findIndex((r) => !r.itemId);
+        const filled: PartDraftRow = {
+          ...createEmptyPartRow(),
+          itemId: exact.id,
+          itemLabel: `${exact.sku} — ${exact.name}`,
+          itemType: exact.itemType,
+        };
+        if (emptyIdx !== -1) {
+          const next = [...prev];
+          next[emptyIdx] = { ...next[emptyIdx], ...filled, rowKey: next[emptyIdx].rowKey };
+          return next;
+        }
+        return [...prev, filled];
+      });
+      toast.success(`Ditambahkan ke daftar: ${exact.sku} — ${exact.name}`);
+    } catch {
+      toast.error('Gagal mencari item dari hasil scan.');
+    }
+  };
 
   const columns: ColumnDef<WorkOrderRecord>[] = [
     {
@@ -394,14 +610,19 @@ export default function WorkshopPage() {
         </form>
       </Dialog>
 
-      {/* Modal Detail & Tambah Part / Jasa */}
+      {/* Modal Detail & Tambah Banyak Part / Jasa Sekaligus */}
       <Dialog
         open={Boolean(detailWo)}
         onOpenChange={(open) => {
           if (!open) setDetailWo(null);
         }}
-        title={`Work Order ${detailWo?.woNumber ?? ''}`}
-        maxWidthClassName="max-w-2xl"
+        title={`Work Order · ${detailWo?.woNumber ?? ''}`}
+        description={
+          detailWo?.itemUnit
+            ? `Unit: ${detailWo.itemUnit.vinNo}${detailWo.itemUnit.item ? ` (${detailWo.itemUnit.item.name})` : ''}`
+            : detailWo?.customer.name
+        }
+        maxWidthClassName="max-w-4xl"
       >
         {detailWo ? (
           <div className="space-y-4">
@@ -504,155 +725,77 @@ export default function WorkshopPage() {
                   e.preventDefault();
                   addItemMutation.mutate();
                 }}
-                className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                className="space-y-3.5 rounded-2xl border border-orange-200/80 bg-[#FFF7ED]/55 p-4"
               >
-                <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
-                  <Wrench className="h-4 w-4" />
-                  Tambah Pemakaian Sparepart / Jasa LTS
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                      <Wrench className="h-4 w-4 text-orange-600" />
+                      Tambah Pemakaian Sparepart / Jasa LTS ({draftRows.length} baris)
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Bisa tambah beberapa sparepart &amp; jasa sekaligus, lalu simpan dalam 1 klik.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDraftRows((prev) => [...prev, createEmptyPartRow()])}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Baris
+                  </Button>
+                </div>
+
                 <BarcodeScanInput
                   compact
-                  placeholder="Scan barcode SKU sparepart atau kode Bin..."
-                  onScan={(code) => {
-                    const normalized = code.trim().toLowerCase();
-                    const matchedItem = (itemsQuery.data?.data ?? []).find(
-                      (it) => it.sku.toLowerCase() === normalized,
-                    );
-                    if (matchedItem) {
-                      setPartItemId(matchedItem.id);
-                      toast.success(`Item dipilih: ${matchedItem.sku}`);
-                      return;
-                    }
-                    const matchedBal = availablePartBalances.find(
-                      (r) => r.bin.code.toLowerCase() === normalized,
-                    );
-                    if (matchedBal) {
-                      setPartBalanceId(matchedBal.id);
-                      setPartBinId(matchedBal.binId);
-                      setPartBatch(matchedBal.batchNo);
-                      toast.success(`Bin dipilih: ${matchedBal.bin.code}`);
-                      return;
-                    }
-                    const matchedBin = (binsQuery.data?.data ?? []).find(
-                      (b) => b.code.toLowerCase() === normalized,
-                    );
-                    if (matchedBin) {
-                      setPartBinId(matchedBin.id);
-                      toast.success(`Bin dipilih: ${matchedBin.code}`);
-                      return;
-                    }
-                    toast.error(`Kode "${code}" tidak ditemukan di daftar item atau bin.`);
-                  }}
+                  placeholder="Scan barcode SKU sparepart untuk langsung masuk ke baris..."
+                  onScan={(code) => void handleScanSkuForDraft(code)}
                 />
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <Label className="text-xs">Item / Jasa</Label>
-                    <AsyncSearchableSelect<ItemOption>
-                      value={partItemId}
-                      onChange={(val, chosen) => {
-                        setPartItemId(val);
-                        setSelectedPartItem(chosen ?? null);
-                      }}
-                      endpoint="/items"
-                      placeholder="Cari & Pilih Item / Jasa..."
-                      searchPlaceholder="Ketik SKU, barcode, atau nama part/jasa..."
-                      required
-                      sortItems={(list) => {
-                        const unitItemId = detailWo.itemUnit?.item?.id;
-                        if (!unitItemId) return list;
-                        return list.sort((a, b) => {
-                          const aMatch = (a.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
-                          const bMatch = (b.parentUnits ?? []).some((p) => p.parentItemId === unitItemId) ? 1 : 0;
-                          return bMatch - aMatch;
-                        });
-                      }}
-                      mapOption={(it) => {
-                        const unitItemId = detailWo.itemUnit?.item?.id;
-                        const match = unitItemId
-                          ? (it.parentUnits ?? []).find((p) => p.parentItemId === unitItemId)
-                          : undefined;
-                        return {
-                          value: it.id,
-                          label: `${match ? '★ ' : ''}${it.sku} — ${it.name}`,
-                          sublabel: match
-                            ? `Cocok untuk Unit Ini${match.positionNotes ? ` (${match.positionNotes})` : ''} • ${it.itemType}`
-                            : it.itemType,
-                        };
-                      }}
+
+                <div className="space-y-2.5">
+                  {draftRows.map((row, idx) => (
+                    <WoPartRowEditor
+                      key={row.rowKey}
+                      row={row}
+                      index={idx}
+                      canRemove={draftRows.length > 1}
+                      unitItemId={detailWo.itemUnit?.item?.id}
+                      onUpdate={(patch) =>
+                        setDraftRows((prev) =>
+                          prev.map((r) => (r.rowKey === row.rowKey ? { ...r, ...patch } : r)),
+                        )
+                      }
+                      onRemove={() =>
+                        setDraftRows((prev) => prev.filter((r) => r.rowKey !== row.rowKey))
+                      }
                     />
-                  </div>
-                  {!isServiceItem ? (
-                    <div>
-                      <Label className="text-xs">Bin Sumber (Stok Tersedia)</Label>
-                      <SearchableSelect
-                        value={partBalanceId}
-                        onChange={(balId) => {
-                          const chosen = availablePartBalances.find((r) => r.id === balId);
-                          setPartBalanceId(balId);
-                          if (chosen) {
-                            setPartBinId(chosen.binId);
-                            setPartBatch(chosen.batchNo);
-                          } else {
-                            setPartBinId('');
-                            setPartBatch('');
-                          }
-                        }}
-                        placeholder={
-                          !partItemId
-                            ? 'Pilih item terlebih dahulu...'
-                            : partBalancesQuery.isLoading
-                              ? 'Memuat bin...'
-                              : availablePartBalances.length === 0
-                                ? 'Stok tersedia kosong'
-                                : 'Pilih Bin...'
-                        }
-                        searchPlaceholder="Cari gudang, kode bin, atau batch..."
-                        required
-                        options={availablePartBalances.map((r) => {
-                          const avail = Math.max(0, Number(r.qtyOnHand) - Number(r.qtyReserved));
-                          return {
-                            value: r.id,
-                            label: `${r.bin.warehouse.code} / ${r.bin.code}${r.batchNo ? ` (Batch: ${r.batchNo})` : ''}`,
-                            sublabel: `Tersedia: ${formatNumberID(avail)}`,
-                          };
-                        })}
-                      />
-                    </div>
-                  ) : null}
-                  <div>
-                    <Label className="text-xs">Qty</Label>
-                    <Input
-                      type="number"
-                      min="0.001"
-                      step="any"
-                      value={partQty}
-                      onChange={(e) => setPartQty(Number(e.target.value))}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-xs">Harga Satuan (IDR)</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={partPrice}
-                      onChange={(e) => setPartPrice(Number(e.target.value))}
-                      required
-                    />
-                  </div>
-                  {!isServiceItem ? (
-                    <div>
-                      <Label className="text-xs">Batch No (Jika BATCH)</Label>
-                      <Input value={partBatch} onChange={(e) => setPartBatch(e.target.value)} />
-                    </div>
-                  ) : null}
+                  ))}
                 </div>
-                <div className="flex justify-end">
-                  <Button type="submit" size="sm" disabled={addItemMutation.isPending}>
-                    {addItemMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                    Tambahkan
-                  </Button>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-orange-200/60 pt-3">
+                  <div className="text-xs text-slate-600">
+                    Estimasi Tambahan ({draftRows.filter((r) => r.itemId).length} item):{' '}
+                    <span className="font-mono font-bold text-slate-900">
+                      {formatCurrencyIDR(draftTotalEstimate)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setDraftRows((prev) => [...prev, createEmptyPartRow()])}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Tambah Baris
+                    </Button>
+                    <Button type="submit" size="sm" disabled={addItemMutation.isPending}>
+                      {addItemMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                      Simpan Semua ({draftRows.filter((r) => r.itemId).length || draftRows.length})
+                    </Button>
+                  </div>
                 </div>
               </form>
             ) : null}
