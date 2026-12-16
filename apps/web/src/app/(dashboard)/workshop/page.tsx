@@ -94,7 +94,7 @@ export default function WorkshopPage() {
       setItemUnitId('');
       setMechanicId('');
       setComplaintNotes('');
-      router.push(`/workshop/${created.id}`);
+      router.push(`/workshop/detail?id=${created.id}`);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat Work Order.'),
   });
@@ -106,7 +106,7 @@ export default function WorkshopPage() {
       cell: ({ row }) => (
         <div>
           <Link
-            href={`/workshop/${row.original.id}`}
+            href={`/workshop/detail?id=${row.original.id}`}
             className="font-mono font-semibold text-orange-600 hover:text-orange-700 hover:underline"
           >
             {row.original.woNumber}
@@ -205,7 +205,7 @@ export default function WorkshopPage() {
       id: 'actions',
       header: 'Aksi',
       cell: ({ row }) => (
-        <Link href={`/workshop/${row.original.id}`}>
+        <Link href={`/workshop/detail?id=${row.original.id}`}>
           <Button variant="outline" size="sm">
             Buka Detail
             <ArrowUpRight className="h-3.5 w-3.5" />
