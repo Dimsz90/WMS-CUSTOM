@@ -48,6 +48,7 @@ export interface MovementInput {
   userId: string;
   notes?: string;
   allowFrozenBin?: boolean;
+  allowQuarantineBin?: boolean;
   /**
    * Optional override status for SERIAL_VIN outbound (e.g., IN_SERVICE for Work Order, SOLD for DO).
    */
@@ -94,6 +95,7 @@ export interface AdjustInput {
   userId: string;
   notes?: string;
   allowFrozenBin?: boolean;
+  allowQuarantineBin?: boolean;
 }
 
 type PrismaTx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
@@ -364,7 +366,8 @@ export class InventoryService {
 
     return prisma.$transaction(async (tx) => {
       const isInbound = input.direction === 'IN';
-      const { item } = await validateItemAndBin(tx, input.itemId, input.binId, input.allowFrozenBin, isInbound);
+      const allowQuarantine = input.allowQuarantineBin ?? isInbound;
+      const { item } = await validateItemAndBin(tx, input.itemId, input.binId, input.allowFrozenBin, allowQuarantine);
       const { batchNo, vinNo } = normalizeTrackingKeys(item.trackingMode, qty, input.batchNo, input.vinNo);
 
       const balanceRow = await lockOrCreateStockBalance(tx, input.itemId, input.binId, batchNo, vinNo, isInbound);

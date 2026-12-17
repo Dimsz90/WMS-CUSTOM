@@ -8,6 +8,7 @@ import {
   ArrowDownToLine,
   ArrowLeftToLine,
   ArrowRightToLine,
+  ArrowUpFromLine,
   BarChart3,
   Bell,
   Boxes,
@@ -27,6 +28,7 @@ import {
   PackageCheck,
   ReceiptText,
   RotateCcw,
+  RotateCw,
   ScanBarcode,
   Settings,
   ShieldAlert,
@@ -174,6 +176,24 @@ const NAV_SECTIONS: NavSection[] = [
     label: 'Barang Keluar',
     icon: ArrowLeftToLine,
     children: [
+      {
+        label: 'Daftar Barang Keluar',
+        href: '/outbound/list',
+        icon: ListChecks,
+        permissions: ['outbound:read'],
+      },
+      {
+        label: 'Buat Barang Keluar',
+        href: '/outbound/create',
+        icon: ArrowUpFromLine,
+        permissions: ['outbound:create'],
+      },
+      {
+        label: 'Buat Retur Keluar',
+        href: '/outbound/return',
+        icon: RotateCw,
+        permissions: ['outbound:create'],
+      },
       {
         label: 'Penjualan (SO & DO)',
         href: '/outbound',
