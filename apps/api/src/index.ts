@@ -11,6 +11,7 @@ import authRoutes from './routes/auth.routes';
 import customersRoutes from './routes/customers.routes';
 import deliveryOrdersRoutes from './routes/delivery-orders.routes';
 import filesRoutes from './routes/files.routes';
+import inboundMovementsRoutes from './routes/inbound-movements.routes';
 import inventoryRoutes from './routes/inventory.routes';
 import itemCategoriesRoutes from './routes/item-categories.routes';
 import itemUnitsRoutes from './routes/item-units.routes';
@@ -125,6 +126,7 @@ app.use('/api/inventory', inventoryRoutes);
 // Purchasing, Receiving & Stocktake
 app.use('/api/purchases', purchasingRoutes);
 app.use('/api/goods-receipts', receivingRoutes);
+app.use('/api/inbound-movements', inboundMovementsRoutes);
 app.use('/api/stocktakes', stocktakeRoutes);
 
 // Outbound, Workshop & 3-Way Matching

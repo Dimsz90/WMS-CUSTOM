@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowDownToLine,
   ArrowLeftToLine,
   ArrowRightToLine,
   BarChart3,
@@ -19,11 +20,13 @@ import {
   FileSpreadsheet,
   History,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   Package,
   PackageCheck,
   ReceiptText,
+  RotateCcw,
   ScanBarcode,
   Settings,
   ShieldAlert,
@@ -110,16 +113,34 @@ const NAV_SECTIONS: NavSection[] = [
     icon: ArrowRightToLine,
     children: [
       {
-        label: 'Pembelian (PO & Bea Cukai)',
-        href: '/purchasing',
-        icon: ShoppingCart,
-        permissions: ['purchasing:read'],
+        label: 'Daftar Barang Masuk',
+        href: '/inbound/list',
+        icon: ListChecks,
+        permissions: ['receiving:read'],
+      },
+      {
+        label: 'Buat Barang Masuk',
+        href: '/inbound/create',
+        icon: ArrowDownToLine,
+        permissions: ['receiving:create'],
+      },
+      {
+        label: 'Buat Retur Masuk',
+        href: '/inbound/return',
+        icon: RotateCcw,
+        permissions: ['receiving:create'],
       },
       {
         label: 'Penerimaan Barang (GRN)',
         href: '/receiving',
         icon: PackageCheck,
         permissions: ['receiving:read'],
+      },
+      {
+        label: 'Pembelian (PO & Bea Cukai)',
+        href: '/purchasing',
+        icon: ShoppingCart,
+        permissions: ['purchasing:read'],
       },
     ],
   },
