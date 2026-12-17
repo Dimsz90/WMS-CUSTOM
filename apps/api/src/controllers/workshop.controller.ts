@@ -537,6 +537,13 @@ export async function createWorkOrder(req: Request, res: Response, next: NextFun
       include: WO_INCLUDE,
     });
 
+    if (body.itemUnitId) {
+      await prisma.itemUnit.update({
+        where: { id: body.itemUnitId },
+        data: { currentStatus: ItemUnitStatus.IN_SERVICE },
+      });
+    }
+
     if (body.suggestedParts && body.suggestedParts.length > 0) {
       await ensureWoWorkflowTables();
       for (const sp of body.suggestedParts) {
@@ -983,6 +990,29 @@ export async function updateWorkOrderStatus(req: Request, res: Response, next: N
       },
       include: WO_INCLUDE,
     });
+
+    // Auto-sync Unit CBU status: IN_SERVICE while active WO exists, Normal (IN_STOCK) once all WOs completed
+    if (updated.itemUnitId) {
+      if (toStatus === WorkOrderStatus.COMPLETED) {
+        const otherActiveWo = await prisma.workOrder.count({
+          where: {
+            itemUnitId: updated.itemUnitId,
+            status: { not: WorkOrderStatus.COMPLETED },
+          },
+        });
+        if (otherActiveWo === 0) {
+          await prisma.itemUnit.update({
+            where: { id: updated.itemUnitId },
+            data: { currentStatus: ItemUnitStatus.IN_STOCK },
+          });
+        }
+      } else {
+        await prisma.itemUnit.update({
+          where: { id: updated.itemUnitId },
+          data: { currentStatus: ItemUnitStatus.IN_SERVICE },
+        });
+      }
+    }
 
     const [enriched] = await enrichWorkOrders([updated], req.user);
     sendSuccess(res, enriched, { message: 'Work Order berhasil diperbarui.' });

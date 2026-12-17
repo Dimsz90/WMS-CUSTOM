@@ -6,7 +6,6 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Edit2, Gauge, History, Loader2, Plus, QrCode } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  ItemUnitStatusEnum,
   UnitConditionEnum,
   type ItemUnitStatusValue,
   type UnitConditionValue,
@@ -61,13 +60,15 @@ interface ItemUnitDetail extends ItemUnitRecord {
   }>;
 }
 
-const UNIT_BADGE: Record<ItemUnitStatusValue, 'default' | 'success' | 'warning' | 'secondary' | 'destructive'> = {
-  IN_TRANSIT: 'secondary',
-  IN_STOCK: 'success',
-  RESERVED: 'warning',
-  SOLD: 'default',
-  IN_SERVICE: 'destructive',
-};
+function getUnitStatusMeta(status: ItemUnitStatusValue): {
+  label: string;
+  variant: 'success' | 'destructive';
+} {
+  if (status === 'IN_SERVICE') {
+    return { label: 'In Service', variant: 'destructive' };
+  }
+  return { label: 'Normal', variant: 'success' };
+}
 
 const CONDITION_META: Record<
   UnitConditionValue,
@@ -258,12 +259,15 @@ export default function UnitCbuRegistryPage() {
     {
       accessorKey: 'currentStatus',
       header: 'Status Unit',
-      cell: ({ row }) => (
-        <div className="space-y-1">
-          <Badge variant={UNIT_BADGE[row.original.currentStatus]}>{row.original.currentStatus}</Badge>
-          <p className="text-[10px] text-slate-500">{row.original._count.workOrders} Work Order</p>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const st = getUnitStatusMeta(row.original.currentStatus);
+        return (
+          <div className="space-y-1">
+            <Badge variant={st.variant}>{st.label}</Badge>
+            <p className="text-[10px] text-slate-500">{row.original._count.workOrders} Work Order</p>
+          </div>
+        );
+      },
     },
     {
       id: 'actions',
@@ -331,11 +335,8 @@ export default function UnitCbuRegistryPage() {
             className="w-40"
           >
             <option value="">Semua Status</option>
-            {ItemUnitStatusEnum.options.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
+            <option value="IN_STOCK">Normal</option>
+            <option value="IN_SERVICE">In Service</option>
           </Select>
         }
       />
@@ -556,8 +557,8 @@ export default function UnitCbuRegistryPage() {
               </div>
               <div>
                 <p className="text-[11px] text-slate-500">Status Unit</p>
-                <Badge variant={UNIT_BADGE[detailQuery.data.currentStatus]}>
-                  {detailQuery.data.currentStatus}
+                <Badge variant={getUnitStatusMeta(detailQuery.data.currentStatus).variant}>
+                  {getUnitStatusMeta(detailQuery.data.currentStatus).label}
                 </Badge>
               </div>
               {detailQuery.data.conditionNotes ? (

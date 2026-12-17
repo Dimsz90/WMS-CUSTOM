@@ -154,7 +154,11 @@ export async function listItemUnits(req: Request, res: Response, next: NextFunct
 
     const where: Prisma.ItemUnitWhereInput = {
       ...(itemId ? { itemId } : {}),
-      ...(currentStatus ? { currentStatus } : {}),
+      ...(currentStatus
+        ? currentStatus === ItemUnitStatus.IN_SERVICE
+          ? { currentStatus: ItemUnitStatus.IN_SERVICE }
+          : { currentStatus: { not: ItemUnitStatus.IN_SERVICE } }
+        : {}),
       ...(effectiveCustomerId ? { customerId: effectiveCustomerId } : {}),
       ...(siteFilteredIds !== null ? { id: { in: siteFilteredIds } } : {}),
       ...(search
@@ -277,7 +281,7 @@ export async function createItemUnit(req: Request, res: Response, next: NextFunc
         color: body.color ?? null,
         productionYear: body.productionYear ?? null,
         customerId: body.customerId ?? null,
-        currentStatus: ItemUnitStatus.IN_TRANSIT,
+        currentStatus: ItemUnitStatus.IN_STOCK,
       },
       include: UNIT_INCLUDE,
     });
