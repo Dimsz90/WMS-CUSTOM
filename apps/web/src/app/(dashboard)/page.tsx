@@ -7,12 +7,16 @@ import { toast } from 'sonner';
 import {
   AlertTriangle,
   Archive,
+  ArrowRight,
   ArrowUpRight,
+  BookOpen,
   Boxes,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   ClipboardList,
   Clock,
   Eye,
@@ -347,6 +351,28 @@ export default function DashboardHomePage() {
   const [layout, setLayout] = React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
   const [draftLayout, setDraftLayout] = React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
   const [isEditingLayout, setIsEditingLayout] = React.useState(false);
+  const [showWoGuide, setShowWoGuide] = React.useState(true);
+
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('wms_dashboard_wo_guide');
+      if (saved === 'hidden') setShowWoGuide(false);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleWoGuide = () => {
+    setShowWoGuide((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('wms_dashboard_wo_guide', next ? 'visible' : 'hidden');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   // Hydrate immediately from per-user localStorage cache to avoid layout shift
   React.useEffect(() => {
@@ -557,9 +583,37 @@ export default function DashboardHomePage() {
           </p>
         </div>
 
-        {/* Period Filter Pills + Atur Tata Letak Button */}
+        {/* Period Filter Pills + Work Order CTA + Atur Tata Letak Button */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
+            {canWorkshop ? (
+              <Link
+                href="/workshop"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm shadow-orange-500/30 transition-all hover:from-orange-600 hover:to-orange-700"
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                Work Order
+                {(data?.operationalHealth.workshopOpen ?? 0) > 0 ? (
+                  <span className="ml-0.5 rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                    {data?.operationalHealth.workshopOpen}
+                  </span>
+                ) : null}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : null}
+
+            {canWorkshop ? (
+              <button
+                type="button"
+                onClick={toggleWoGuide}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700 cursor-pointer"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-orange-500" />
+                Alur WO
+                {showWoGuide ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              </button>
+            ) : null}
+
             {PERIOD_OPTIONS.map((opt) => {
               const isActive = period === opt.key;
               return (
@@ -591,6 +645,111 @@ export default function DashboardHomePage() {
           </div>
         </div>
       </div>
+
+      {/* Panduan Singkat Alur Work Order & Akses Cepat */}
+      {canWorkshop && showWoGuide ? (
+        <div className="overflow-hidden rounded-2xl border border-orange-200/70 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+          <div className="flex flex-col gap-3 border-b border-orange-100/80 bg-[#FFF7ED]/65 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white">
+                <Wrench className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Alur Kerja Work Order (WO) &amp; Distribusi Sparepart
+                  </h2>
+                  {(data?.operationalHealth.workshopWaitingParts ?? 0) > 0 ? (
+                    <Badge variant="warning">
+                      {data?.operationalHealth.workshopWaitingParts} Menunggu Part Gudang
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Setiap tahap memiliki penanggung jawab jelas agar sparepart terpasang di unit yang tepat dan terdokumentasi.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <Link href="/workshop">
+                <Button size="sm">
+                  Buka Halaman Work Order
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+              <button
+                type="button"
+                onClick={toggleWoGuide}
+                title="Sembunyikan panduan alur"
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-orange-100/70 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                step: '1',
+                title: 'Pengajuan WO',
+                status: 'Dibuka',
+                owner: 'PIC Barak / Admin',
+                ownerClass: 'bg-orange-50 text-orange-700 border-orange-200/80',
+                desc: 'Pilih Nomor Plat unit, tulis keluhan dan/atau usulan sparepart untuk dianalisa mekanik.',
+              },
+              {
+                step: '2',
+                title: 'Permintaan Part',
+                status: 'Menunggu Part',
+                owner: 'Mekanik → Gudang',
+                ownerClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
+                desc: 'Mekanik mengecek keluhan lalu mengajukan daftar sparepart resmi ke Staff Gudang Kudus.',
+              },
+              {
+                step: '3',
+                title: 'Serah Terima & Pasang',
+                status: 'Dikerjakan',
+                owner: 'Staff Gudang → Mekanik',
+                ownerClass: 'bg-blue-50 text-blue-700 border-blue-200/80',
+                desc: 'Staff Gudang pilih bin & serahkan part (stok terpotong). Mekanik mengantar & memasang ke unit.',
+              },
+              {
+                step: '4',
+                title: 'Foto Kamera & Dual TTD',
+                status: 'Selesai',
+                owner: 'Mekanik + PIC Barak',
+                ownerClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+                desc: 'Ambil Foto BEFORE & AFTER lewat kamera langsung (stempel No. WO & jam) + TTD Mekanik & PIC Barak.',
+              },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className="flex flex-col justify-between rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 font-mono text-xs font-bold text-white">
+                      {item.step}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.ownerClass}`}
+                    >
+                      {item.owner}
+                    </span>
+                  </div>
+                  <p className="mt-2.5 text-xs font-bold text-slate-900">
+                    {item.title}{' '}
+                    <span className="font-normal text-slate-400">· {item.status}</span>
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{item.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {/* Customize Layout Floating Action Banner */}
       {isEditingLayout ? (
