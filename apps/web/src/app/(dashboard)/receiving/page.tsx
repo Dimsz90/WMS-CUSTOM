@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ClipboardCheck, Eye, Loader2, Plus, Printer, QrCode } from 'lucide-react';
+import { ClipboardCheck, Eye, Loader2, Plus, Printer, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   InspectionStatusEnum,
@@ -14,6 +14,7 @@ import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { BarcodeScanInput } from '@/components/shared/barcode-scanner';
 import { DataTable } from '@/components/shared/data-table';
 import { DocumentAttachmentsPanel } from '@/components/shared/document-attachments';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -71,7 +72,7 @@ interface ApprovedPoOption {
   id: string;
   poNumber: string;
   status: string;
-  supplier: { name: string };
+  supplier: { id: string; code?: string; name: string };
   items: Array<{
     id: string;
     itemId: string;
@@ -79,6 +80,21 @@ interface ApprovedPoOption {
     qtyReceived: string | number;
     item: { sku: string; barcode?: string | null; name: string; trackingMode: string };
   }>;
+}
+
+interface VendorOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+interface TallyDraftRow {
+  key: string;
+  purchaseItemId: string;
+  qtyTally: number;
+  batchNo: string;
+  vinNo: string;
+  targetBinId: string;
 }
 
 interface WarehouseOption {
@@ -113,13 +129,11 @@ export default function ReceivingPage() {
   const [statusFilter, setStatusFilter] = React.useState('');
 
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [selectedVendorId, setSelectedVendorId] = React.useState('');
   const [selectedPoId, setSelectedPoId] = React.useState('');
   const [warehouseId, setWarehouseId] = React.useState('');
-  const [targetBinId, setTargetBinId] = React.useState('');
-  const [purchaseItemId, setPurchaseItemId] = React.useState('');
-  const [qtyTally, setQtyTally] = React.useState(1);
-  const [batchNo, setBatchNo] = React.useState('');
-  const [vinNo, setVinNo] = React.useState('');
+  const [defaultBinId, setDefaultBinId] = React.useState('');
+  const [tallyRows, setTallyRows] = React.useState<TallyDraftRow[]>([]);
 
   const [inspectGrn, setInspectGrn] = React.useState<GrnRecord | null>(null);
   const [decisions, setDecisions] = React.useState<Record<string, { accepted: number; rejected: number }>>({});
@@ -142,8 +156,13 @@ export default function ReceivingPage() {
   });
 
   const posQuery = useQuery({
-    queryKey: ['purchases', 'approved'],
-    queryFn: () => apiClient.getPaginated<ApprovedPoOption>('/purchases', { page: 1, limit: 100 }),
+    queryKey: ['purchases', 'approved', selectedVendorId],
+    queryFn: () =>
+      apiClient.getPaginated<ApprovedPoOption>('/purchases', {
+        page: 1,
+        limit: 100,
+        supplierId: selectedVendorId || undefined,
+      }),
     enabled: createOpen,
   });
 
@@ -182,80 +201,117 @@ export default function ReceivingPage() {
     return selectedPo.items.filter((pi) => Number(pi.qtyOrdered) - Number(pi.qtyReceived) > 0);
   }, [selectedPo]);
 
-  const selectedPoItem = React.useMemo(
-    () => remainingPoItems.find((pi) => pi.id === purchaseItemId) ?? null,
-    [remainingPoItems, purchaseItemId],
-  );
-
-  const maxRemainingQty = selectedPoItem
-    ? Math.max(0, Number(selectedPoItem.qtyOrdered) - Number(selectedPoItem.qtyReceived))
-    : undefined;
-
   const handleScanInReceiving = React.useCallback(
     (code: string) => {
+      if (!selectedPo) {
+        toast.error('Pilih Vendor & PO aktif terlebih dahulu sebelum scan.');
+        return;
+      }
       const normalized = code.trim().toLowerCase();
-      // 1. Check if scanned code matches a remaining PO item by SKU or Barcode
+
+      // 1. STRICT: Only allow items that exist in remainingPoItems of the selected PO
       const matchedItem = remainingPoItems.find(
         (pi) =>
           pi.item.sku.toLowerCase() === normalized ||
           (pi.item.barcode && pi.item.barcode.toLowerCase() === normalized),
       );
       if (matchedItem) {
-        const rem = Number(matchedItem.qtyOrdered) - Number(matchedItem.qtyReceived);
-        if (purchaseItemId === matchedItem.id) {
-          setQtyTally((prev) => Math.min(rem, prev + 1));
-        } else {
-          setPurchaseItemId(matchedItem.id);
-          setQtyTally(Math.min(rem, 1));
-        }
-        toast.success(`Item cocok: ${matchedItem.item.sku} (Sisa: ${formatNumberID(rem)})`);
+        const rem = Math.max(0, Number(matchedItem.qtyOrdered) - Number(matchedItem.qtyReceived));
+        setTallyRows((prev) => {
+          const existingIdx = prev.findIndex((r) => r.purchaseItemId === matchedItem.id);
+          if (existingIdx !== -1 && matchedItem.item.trackingMode !== 'SERIAL_VIN') {
+            const cur = prev[existingIdx];
+            if (cur.qtyTally >= rem) {
+              toast.warning(
+                `Qty tally ${matchedItem.item.sku} sudah mencapai batas sisa PO (${formatNumberID(rem)}).`,
+              );
+              return prev;
+            }
+            const next = [...prev];
+            next[existingIdx] = { ...cur, qtyTally: Math.min(rem, cur.qtyTally + 1) };
+            toast.success(
+              `${matchedItem.item.sku} +1 (Tally: ${formatNumberID(next[existingIdx].qtyTally)} / Sisa PO: ${formatNumberID(rem)})`,
+            );
+            return next;
+          }
+          const added: TallyDraftRow = {
+            key: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            purchaseItemId: matchedItem.id,
+            qtyTally: 1,
+            batchNo: '',
+            vinNo: '',
+            targetBinId: defaultBinId,
+          };
+          toast.success(
+            `Masuk ke daftar tally: ${matchedItem.item.sku} (Sisa PO: ${formatNumberID(rem)})`,
+          );
+          return [...prev, added];
+        });
         return;
       }
 
-      // 2. Check if scanned code matches a Bin code
+      // 2. Check if scanned code matches a Bin code in selected warehouse
       const matchedBin = (binsQuery.data?.data ?? []).find(
         (b) => b.code.toLowerCase() === normalized,
       );
       if (matchedBin) {
-        setTargetBinId(matchedBin.id);
+        setDefaultBinId(matchedBin.id);
+        setTallyRows((prev) =>
+          prev.map((r) => (r.targetBinId ? r : { ...r, targetBinId: matchedBin.id })),
+        );
         toast.success(`Bin putaway dipilih: ${matchedBin.code}`);
         return;
       }
 
-      // 3. If SERIAL_VIN item is selected, populate VIN directly
-      if (selectedPoItem?.item.trackingMode === 'SERIAL_VIN') {
-        setVinNo(code.trim());
-        setQtyTally(1);
-        toast.success(`VIN diisi: ${code.trim()}`);
-        return;
-      }
-
-      toast.error(`Kode "${code}" tidak cocok dengan sisa item PO maupun bin aktif.`);
+      toast.error(
+        `Ditolak! Kode "${code}" tidak terdaftar di PO ${selectedPo.poNumber}. Hanya item pada PO ini yang dapat diterima.`,
+      );
     },
-    [remainingPoItems, purchaseItemId, binsQuery.data, selectedPoItem],
+    [selectedPo, remainingPoItems, binsQuery.data, defaultBinId],
   );
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      apiClient.post<GrnRecord>('/goods-receipts', {
+    mutationFn: () => {
+      if (!selectedPoId) throw new Error('Pilih PO aktif terlebih dahulu.');
+      if (!warehouseId) throw new Error('Pilih Gudang penerima terlebih dahulu.');
+      const validRows = tallyRows.filter((r) => r.purchaseItemId && r.qtyTally > 0);
+      if (validRows.length === 0) {
+        throw new Error('Scan atau tambahkan minimal 1 item dari PO ini terlebih dahulu.');
+      }
+      for (const r of validRows) {
+        const bin = r.targetBinId || defaultBinId;
+        if (!bin) throw new Error('Pilih Bin Putaway untuk setiap baris item.');
+      }
+      return apiClient.post<GrnRecord>('/goods-receipts', {
         purchaseId: selectedPoId,
         warehouseId,
-        items: [
-          {
-            purchaseItemId,
-            qtyTally,
-            batchNo,
-            vinNo,
-            targetBinId,
-          },
-        ],
-      }),
-    onSuccess: () => {
-      toast.success('Draft GRN berhasil dibuat.');
-      queryClient.invalidateQueries({ queryKey: ['goods-receipts'] });
-      setCreateOpen(false);
+        items: validRows.map((r) => ({
+          purchaseItemId: r.purchaseItemId,
+          qtyTally: r.qtyTally,
+          batchNo: r.batchNo.trim(),
+          vinNo: r.vinNo.trim(),
+          targetBinId: r.targetBinId || defaultBinId,
+        })),
+      });
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat GRN.'),
+    onSuccess: () => {
+      toast.success('Draft Penerimaan Barang (GRN) berhasil dibuat. Silakan lanjut Inspeksi QC.');
+      queryClient.invalidateQueries({ queryKey: ['goods-receipts'] });
+      queryClient.invalidateQueries({ queryKey: ['purchases'] });
+      setCreateOpen(false);
+      setSelectedVendorId('');
+      setSelectedPoId('');
+      setDefaultBinId('');
+      setTallyRows([]);
+    },
+    onError: (err) =>
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Gagal membuat GRN.',
+      ),
   });
 
   const inspectMutation = useMutation({
@@ -423,7 +479,7 @@ export default function ReceivingPage() {
                 size="sm"
                 onClick={() => {
                   setSelectedPoId(row.original.purchase.id);
-                  setPurchaseItemId('');
+                  setTallyRows([]);
                   setCreateOpen(true);
                 }}
               >
@@ -532,7 +588,7 @@ export default function ReceivingPage() {
                           size="sm"
                           onClick={() => {
                             setSelectedPoId(activePoGroup.purchase.id);
-                            setPurchaseItemId('');
+                            setTallyRows([]);
                             setDetailPoId(null);
                             setCreateOpen(true);
                           }}
@@ -701,12 +757,13 @@ export default function ReceivingPage() {
         ) : null}
       </Dialog>
 
-      {/* Modal Buat GRN */}
+      {/* Modal Buat GRN (Terpadu: Pilih Vendor -> PO Berjalan -> Scan Item Khusus PO) */}
       <Dialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title="Buat Draft Receiving (GRN)"
-        description="Pilih PO yang sudah Approved dan tentukan lokasi bin putaway."
+        title="Buat Penerimaan Barang Masuk (GRN)"
+        description="Pilih Vendor & PO berjalan, lalu scan barcode barang — hanya item yang terdaftar di PO tersebut yang dapat diterima."
+        maxWidthClassName="max-w-3xl"
       >
         <form
           onSubmit={(e) => {
@@ -715,68 +772,62 @@ export default function ReceivingPage() {
           }}
           className="space-y-4"
         >
-          <div>
-            <Label>Purchase Order (Hanya PO Approved / Partial)</Label>
-            <SearchableSelect
-              value={selectedPoId}
-              onChange={(val) => {
-                setSelectedPoId(val);
-                setPurchaseItemId('');
-                setQtyTally(1);
-              }}
-              placeholder="Pilih PO..."
-              searchPlaceholder="Cari nomor PO atau vendor..."
-              required
-              options={receivablePos.map((p) => ({
-                value: p.id,
-                label: `${p.poNumber} — ${p.supplier.name}`,
-                sublabel: `Status: ${p.status}`,
-              }))}
-            />
-          </div>
-          {selectedPo ? (
-            <>
-              <BarcodeScanInput
-                label="Scan Barcode Item / Bin / VIN (USB atau Kamera)"
-                onScan={handleScanInReceiving}
-                placeholder="Scan SKU, barcode, kode Bin, atau VIN lalu Enter..."
-                compact
-              />
-              <div>
-                <Label>Sisa Item PO yang Belum Diterima / Di-Approve</Label>
-                <SearchableSelect
-                  value={purchaseItemId}
-                  onChange={(id) => {
-                    setPurchaseItemId(id);
-                    const found = remainingPoItems.find((pi) => pi.id === id);
-                    if (found) {
-                      const rem = Number(found.qtyOrdered) - Number(found.qtyReceived);
-                      setQtyTally(found.item.trackingMode === 'SERIAL_VIN' ? 1 : rem);
-                    }
-                  }}
-                  placeholder="Pilih Sisa Item..."
-                  searchPlaceholder="Cari SKU atau nama item..."
-                  required
-                  options={remainingPoItems.map((pi) => {
-                    const rem = Number(pi.qtyOrdered) - Number(pi.qtyReceived);
-                    return {
-                      value: pi.id,
-                      label: `${pi.item.sku} — ${pi.item.name}`,
-                      sublabel: `Sisa belum diterima: ${formatNumberID(rem)}`,
-                    };
-                  })}
-                />
-              </div>
-            </>
-          ) : null}
+          {/* Step 1: Vendor & PO Berjalan */}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Gudang Penerima</Label>
+              <Label>1. Pilih Vendor / Pengirim</Label>
+              <AsyncSearchableSelect<VendorOption>
+                value={selectedVendorId}
+                onChange={(val) => {
+                  setSelectedVendorId(val);
+                  setSelectedPoId('');
+                  setTallyRows([]);
+                }}
+                endpoint="/vendors"
+                placeholder="Semua Vendor (atau filter 1 vendor)..."
+                searchPlaceholder="Cari kode atau nama vendor..."
+                mapOption={(v) => ({
+                  value: v.id,
+                  label: `${v.code} — ${v.name}`,
+                })}
+              />
+            </div>
+            <div>
+              <Label>2. Pilih PO Berjalan (Approved / Partial) *</Label>
+              <SearchableSelect
+                value={selectedPoId}
+                onChange={(val) => {
+                  setSelectedPoId(val);
+                  setTallyRows([]);
+                }}
+                placeholder={
+                  posQuery.isLoading
+                    ? 'Memuat PO berjalan...'
+                    : receivablePos.length === 0
+                      ? 'Tidak ada PO berjalan untuk vendor ini'
+                      : 'Pilih PO Berjalan...'
+                }
+                searchPlaceholder="Cari nomor PO atau vendor..."
+                required
+                options={receivablePos.map((p) => ({
+                  value: p.id,
+                  label: `${p.poNumber} — ${p.supplier.name}`,
+                  sublabel: `Status: ${p.status} · ${p.items.filter((i) => Number(i.qtyOrdered) - Number(i.qtyReceived) > 0).length} item tersisa`,
+                }))}
+              />
+            </div>
+          </div>
+
+          {/* Step 2: Gudang & Bin Putaway Default */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label>3. Gudang Penerima *</Label>
               <Select
                 value={warehouseId}
                 onChange={(e) => {
                   setWarehouseId(e.target.value);
-                  setTargetBinId('');
+                  setDefaultBinId('');
+                  setTallyRows((prev) => prev.map((r) => ({ ...r, targetBinId: '' })));
                 }}
                 required
               >
@@ -789,13 +840,17 @@ export default function ReceivingPage() {
               </Select>
             </div>
             <div>
-              <Label>Bin Putaway</Label>
+              <Label>Bin Putaway Default</Label>
               <SearchableSelect
-                value={targetBinId}
-                onChange={setTargetBinId}
-                placeholder="Pilih Bin..."
+                value={defaultBinId}
+                onChange={(binId) => {
+                  setDefaultBinId(binId);
+                  setTallyRows((prev) =>
+                    prev.map((r) => (r.targetBinId ? r : { ...r, targetBinId: binId })),
+                  );
+                }}
+                placeholder={!warehouseId ? 'Pilih gudang dulu...' : 'Pilih Bin default...'}
                 searchPlaceholder="Cari kode bin..."
-                required
                 options={(binsQuery.data?.data ?? []).map((b) => ({
                   value: b.id,
                   label: b.code,
@@ -803,35 +858,227 @@ export default function ReceivingPage() {
               />
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <Label>Qty Tally {maxRemainingQty !== undefined ? `(Maks: ${formatNumberID(maxRemainingQty)})` : ''}</Label>
-              <Input
-                type="number"
-                min="0.001"
-                max={maxRemainingQty}
-                step="any"
-                value={qtyTally}
-                onChange={(e) => setQtyTally(Number(e.target.value))}
-                required
+
+          {/* Step 3: Strict PO-Only Barcode Scan & Multi-Item Tally */}
+          {selectedPo ? (
+            <div className="space-y-3 rounded-2xl border border-orange-200/80 bg-[#FFF7ED]/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-900">
+                    Scan &amp; Tally Barang Masuk ({selectedPo.poNumber})
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    Hanya {remainingPoItems.length} item sisa pada PO ini yang dapat di-scan atau dimasukkan.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setTallyRows(
+                        remainingPoItems.map((pi, idx) => ({
+                          key: `po-${pi.id}-${idx}`,
+                          purchaseItemId: pi.id,
+                          qtyTally:
+                            pi.item.trackingMode === 'SERIAL_VIN'
+                              ? 1
+                              : Math.max(1, Number(pi.qtyOrdered) - Number(pi.qtyReceived)),
+                          batchNo: '',
+                          vinNo: '',
+                          targetBinId: defaultBinId,
+                        })),
+                      );
+                    }}
+                  >
+                    Muat Semua Sisa PO
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setTallyRows((prev) => [
+                        ...prev,
+                        {
+                          key: `${Date.now()}-${prev.length}`,
+                          purchaseItemId: '',
+                          qtyTally: 1,
+                          batchNo: '',
+                          vinNo: '',
+                          targetBinId: defaultBinId,
+                        },
+                      ])
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Baris
+                  </Button>
+                </div>
+              </div>
+
+              <BarcodeScanInput
+                label="Scan Barcode SKU / EAN (Terkunci ke Item PO Ini)"
+                onScan={handleScanInReceiving}
+                placeholder={`Scan SKU atau barcode item yang ada di ${selectedPo.poNumber}...`}
+                compact
               />
+
+              {tallyRows.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-orange-200 bg-white px-4 py-5 text-center text-xs text-slate-500">
+                  Scan barcode barang di atas atau klik <strong>Muat Semua Sisa PO</strong> / <strong>+ Baris</strong> untuk memulai tally.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {tallyRows.map((row, idx) => {
+                    const poItem = remainingPoItems.find((pi) => pi.id === row.purchaseItemId);
+                    const maxRem = poItem
+                      ? Math.max(0, Number(poItem.qtyOrdered) - Number(poItem.qtyReceived))
+                      : undefined;
+                    const mode = poItem?.item.trackingMode ?? 'NONE';
+
+                    return (
+                      <div
+                        key={row.key}
+                        className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200/80 bg-white p-3 sm:grid-cols-12 sm:items-end"
+                      >
+                        <div className="sm:col-span-5">
+                          <Label className="text-[11px]">Item PO *</Label>
+                          <SearchableSelect
+                            value={row.purchaseItemId}
+                            onChange={(id) => {
+                              const found = remainingPoItems.find((pi) => pi.id === id);
+                              const rem = found
+                                ? Math.max(1, Number(found.qtyOrdered) - Number(found.qtyReceived))
+                                : 1;
+                              setTallyRows((prev) =>
+                                prev.map((r) =>
+                                  r.key === row.key
+                                    ? {
+                                        ...r,
+                                        purchaseItemId: id,
+                                        qtyTally: found?.item.trackingMode === 'SERIAL_VIN' ? 1 : rem,
+                                      }
+                                    : r,
+                                ),
+                              );
+                            }}
+                            placeholder="Pilih Sisa Item PO..."
+                            searchPlaceholder="Cari SKU di PO ini..."
+                            required
+                            options={remainingPoItems.map((pi) => {
+                              const rem = Number(pi.qtyOrdered) - Number(pi.qtyReceived);
+                              return {
+                                value: pi.id,
+                                label: `${pi.item.sku} — ${pi.item.name}`,
+                                sublabel: `Sisa PO: ${formatNumberID(rem)}`,
+                              };
+                            })}
+                          />
+                        </div>
+                        <div className="sm:col-span-3">
+                          <Label className="text-[11px]">Bin Putaway *</Label>
+                          <SearchableSelect
+                            value={row.targetBinId}
+                            onChange={(val) =>
+                              setTallyRows((prev) =>
+                                prev.map((r) => (r.key === row.key ? { ...r, targetBinId: val } : r)),
+                              )
+                            }
+                            placeholder="Pilih Bin..."
+                            searchPlaceholder="Cari kode bin..."
+                            required
+                            options={(binsQuery.data?.data ?? []).map((b) => ({
+                              value: b.id,
+                              label: b.code,
+                            }))}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <Label className="text-[11px]">
+                            Qty {maxRem !== undefined ? `(≤${formatNumberID(maxRem)})` : ''}
+                          </Label>
+                          <Input
+                            type="number"
+                            min="0.001"
+                            max={maxRem}
+                            step="any"
+                            value={row.qtyTally}
+                            onChange={(e) =>
+                              setTallyRows((prev) =>
+                                prev.map((r) =>
+                                  r.key === row.key ? { ...r, qtyTally: Number(e.target.value) } : r,
+                                ),
+                              )
+                            }
+                            className="h-9 text-xs"
+                            required
+                          />
+                        </div>
+                        <div className="flex items-end gap-1.5 sm:col-span-2">
+                          {mode === 'BATCH' ? (
+                            <div className="flex-1">
+                              <Label className="text-[11px]">Batch *</Label>
+                              <Input
+                                value={row.batchNo}
+                                onChange={(e) =>
+                                  setTallyRows((prev) =>
+                                    prev.map((r) =>
+                                      r.key === row.key ? { ...r, batchNo: e.target.value } : r,
+                                    ),
+                                  )
+                                }
+                                placeholder="BATCH..."
+                                className="h-9 text-xs"
+                                required
+                              />
+                            </div>
+                          ) : mode === 'SERIAL_VIN' ? (
+                            <div className="flex-1">
+                              <Label className="text-[11px]">VIN *</Label>
+                              <Input
+                                value={row.vinNo}
+                                onChange={(e) =>
+                                  setTallyRows((prev) =>
+                                    prev.map((r) =>
+                                      r.key === row.key ? { ...r, vinNo: e.target.value } : r,
+                                    ),
+                                  )
+                                }
+                                placeholder="VIN..."
+                                className="h-9 text-xs"
+                                required
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex-1 text-center text-[10px] text-slate-400 pb-2">
+                              Non-Batch
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setTallyRows((prev) => prev.filter((_, i) => i !== idx))}
+                            className="mb-1 p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-            <div>
-              <Label>Batch No (Opsional)</Label>
-              <Input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="BATCH-..." />
-            </div>
-            <div>
-              <Label>VIN No (Unit CBU)</Label>
-              <Input value={vinNo} onChange={(e) => setVinNo(e.target.value)} placeholder="MHR..." />
-            </div>
-          </div>
+          ) : null}
+
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
               Batal
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
+            <Button type="submit" disabled={createMutation.isPending || tallyRows.length === 0}>
               {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Simpan Draft GRN
+              Simpan Draft GRN ({tallyRows.length} Item)
             </Button>
           </div>
         </form>

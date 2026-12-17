@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowDownToLine, Eye, RotateCcw } from 'lucide-react';
+import { Eye, PackageCheck, RotateCcw } from 'lucide-react';
 import { DataTable } from '@/components/shared/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -152,23 +152,23 @@ export default function ListInboundMovementsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Daftar Barang Masuk (Inbound Movements)</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Daftar Retur Masuk (Inbound Returns)</h1>
           <p className="text-sm text-slate-500">
-            Riwayat penerimaan barang langsung (Alokasi Kemenhan / Non-PO) dan pengembalian retur masuk ke Gudang Pusat.
+            Riwayat pengembalian sparepart sisa/batal pasang dan part bekas (core) dari Work Order / Barak ke Gudang Pusat.
           </p>
         </div>
         {canCreate ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/inbound/return">
+            <Link href="/receiving">
               <Button variant="outline">
-                <RotateCcw className="h-4 w-4" />
-                Buat Retur Masuk
+                <PackageCheck className="h-4 w-4" />
+                Penerimaan Barang (GRN)
               </Button>
             </Link>
-            <Link href="/inbound/create">
+            <Link href="/inbound/return">
               <Button>
-                <ArrowDownToLine className="h-4 w-4" />
-                Buat Barang Masuk
+                <RotateCcw className="h-4 w-4" />
+                Buat Retur Masuk
               </Button>
             </Link>
           </div>

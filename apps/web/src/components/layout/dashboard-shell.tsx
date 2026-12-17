@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowDownToLine,
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUpFromLine,
@@ -115,22 +114,10 @@ const NAV_SECTIONS: NavSection[] = [
     icon: ArrowRightToLine,
     children: [
       {
-        label: 'Daftar Barang Masuk',
-        href: '/inbound/list',
-        icon: ListChecks,
-        permissions: ['receiving:read'],
-      },
-      {
-        label: 'Buat Barang Masuk',
-        href: '/inbound/create',
-        icon: ArrowDownToLine,
-        permissions: ['receiving:create'],
-      },
-      {
-        label: 'Buat Retur Masuk',
-        href: '/inbound/return',
-        icon: RotateCcw,
-        permissions: ['receiving:create'],
+        label: 'Pembelian (PO & Bea Cukai)',
+        href: '/purchasing',
+        icon: ShoppingCart,
+        permissions: ['purchasing:read'],
       },
       {
         label: 'Penerimaan Barang (GRN)',
@@ -139,10 +126,16 @@ const NAV_SECTIONS: NavSection[] = [
         permissions: ['receiving:read'],
       },
       {
-        label: 'Pembelian (PO & Bea Cukai)',
-        href: '/purchasing',
-        icon: ShoppingCart,
-        permissions: ['purchasing:read'],
+        label: 'Daftar Retur Masuk',
+        href: '/inbound/list',
+        icon: ListChecks,
+        permissions: ['receiving:read'],
+      },
+      {
+        label: 'Buat Retur Masuk',
+        href: '/inbound/return',
+        icon: RotateCcw,
+        permissions: ['receiving:create'],
       },
     ],
   },

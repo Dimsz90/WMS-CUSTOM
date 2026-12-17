@@ -26,7 +26,6 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { path: '/outbound/list', permissions: ['outbound:read'] },
   { path: '/outbound', permissions: ['outbound:read'] },
   { path: '/stocktake', permissions: ['stocktake:read'] },
-  { path: '/inbound/create', permissions: ['receiving:create'] },
   { path: '/inbound/return', permissions: ['receiving:create'] },
   { path: '/inbound/list', permissions: ['receiving:read'] },
   { path: '/receiving', permissions: ['receiving:read'] },
