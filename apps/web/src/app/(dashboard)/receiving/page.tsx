@@ -128,6 +128,11 @@ export default function ReceivingPage() {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('');
 
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('search');
+    if (q) setSearch(q);
+  }, []);
+
   const [createOpen, setCreateOpen] = React.useState(false);
   const [selectedVendorId, setSelectedVendorId] = React.useState('');
   const [selectedPoId, setSelectedPoId] = React.useState('');

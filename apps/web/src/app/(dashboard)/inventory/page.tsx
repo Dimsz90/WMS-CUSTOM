@@ -11,6 +11,7 @@ import {
   type TrackingModeValue,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -453,8 +454,12 @@ export default function InventoryMonitoringPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <div className="text-xs">
-          <p className="font-semibold text-slate-800">{row.original.referenceType}</p>
-          <p className="font-mono text-slate-500">{row.original.referenceId}</p>
+          <ReferenceLink
+            referenceId={row.original.referenceId}
+            referenceType={row.original.referenceType}
+            className="text-xs"
+          />
+          <p className="text-[10px] text-slate-400">{row.original.referenceType}</p>
         </div>
       ),
     },

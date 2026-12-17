@@ -89,6 +89,11 @@ export default function WorkshopPage() {
   const [statusFilter, setStatusFilter] = React.useState('');
   const [mechanicFilter, setMechanicFilter] = React.useState('');
 
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('search');
+    if (q) setSearch(q);
+  }, []);
+
   const [createOpen, setCreateOpen] = React.useState(false);
   const [customerId, setCustomerId] = React.useState('');
   const [customerInitialLabel, setCustomerInitialLabel] = React.useState<string | undefined>(undefined);

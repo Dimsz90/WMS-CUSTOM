@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Download, Printer } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ReferenceLink } from '@/components/shared/reference-link';
 import { apiClient } from '@/lib/api-client';
 import { printOperationalReportDocument } from '@/lib/print-document';
 import { cn, formatCurrencyIDR, formatDateTimeID, formatNumberID } from '@/lib/utils';
@@ -577,10 +578,20 @@ export default function ReportsPage() {
                   return (
                     <tr key={g.id}>
                       <td className="px-3 py-2.5">
-                        <p className="font-mono font-bold text-zinc-950">{g.grnNumber}</p>
-                        <p className="font-mono text-[11px] text-zinc-600">
-                          {g.purchase.poNumber} · {formatDateTimeID(g.createdAt)}
-                        </p>
+                        <ReferenceLink
+                          referenceId={g.grnNumber}
+                          referenceType="GOODS_RECEIPT"
+                          targetId={g.id}
+                          className="text-xs font-bold"
+                        />
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-zinc-600">
+                          <ReferenceLink
+                            referenceId={g.purchase.poNumber}
+                            referenceType="PURCHASE"
+                            className="text-[11px]"
+                          />
+                          <span>· {formatDateTimeID(g.createdAt)}</span>
+                        </div>
                       </td>
                       <td className="px-3 py-2.5">
                         {g.items.map((it) => (
@@ -672,9 +683,27 @@ export default function ReportsPage() {
                   const solved = isInvoiceSolved(inv);
                   return (
                     <tr key={inv.id}>
-                      <td className="px-3 py-2.5 font-mono font-bold">{inv.invoiceNumber}</td>
-                      <td className="px-3 py-2.5 font-mono">
-                        {inv.purchase.poNumber} / {inv.goodsReceipt.grnNumber}
+                      <td className="px-3 py-2.5">
+                        <ReferenceLink
+                          referenceId={inv.invoiceNumber}
+                          referenceType="INVOICE"
+                          className="text-xs font-bold"
+                        />
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <ReferenceLink
+                            referenceId={inv.purchase.poNumber}
+                            referenceType="PURCHASE"
+                            className="text-xs"
+                          />
+                          <span className="text-slate-400">/</span>
+                          <ReferenceLink
+                            referenceId={inv.goodsReceipt.grnNumber}
+                            referenceType="GOODS_RECEIPT"
+                            className="text-xs"
+                          />
+                        </div>
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono font-semibold">
                         {formatCurrencyIDR(inv.invoiceAmount)}

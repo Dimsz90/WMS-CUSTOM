@@ -46,6 +46,7 @@ import {
   WarehouseDonutChart,
   type DistributionSlice,
 } from '@/components/dashboard/warehouse-donut-chart';
+import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
@@ -1545,9 +1546,16 @@ export default function DashboardHomePage() {
                                       {row.movementType}
                                     </Badge>
                                   </div>
-                                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                                    {row.bin.warehouse.code}/{row.bin.code} · {row.referenceId}
-                                  </p>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                                    <span>
+                                      {row.bin.warehouse.code}/{row.bin.code} ·
+                                    </span>
+                                    <ReferenceLink
+                                      referenceId={row.referenceId}
+                                      referenceType={row.referenceType}
+                                      className="text-[11px]"
+                                    />
+                                  </div>
                                 </div>
                                 <div className="shrink-0 text-right">
                                   <p

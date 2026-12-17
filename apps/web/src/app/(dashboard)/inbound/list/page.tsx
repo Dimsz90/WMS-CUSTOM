@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Eye, PackageCheck, RotateCcw } from 'lucide-react';
 import { DataTable } from '@/components/shared/data-table';
+import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -69,6 +70,11 @@ export default function ListInboundMovementsPage() {
   const [kindFilter, setKindFilter] = React.useState('');
   const [detailRow, setDetailRow] = React.useState<InboundMovementRecord | null>(null);
 
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('search');
+    if (q) setSearch(q);
+  }, []);
+
   const listQuery = useQuery({
     queryKey: ['inbound-movements', { page, search, kindFilter }],
     queryFn: () =>
@@ -109,15 +115,27 @@ export default function ListInboundMovementsPage() {
           <p className="font-semibold text-slate-900">
             {SOURCE_LABELS[row.original.sourceType] ?? row.original.sourceType}
           </p>
-          <p className="text-slate-500">
-            {row.original.workOrder ? `WO: ${row.original.workOrder.woNumber}` : null}
-            {row.original.vendor ? `Vendor: ${row.original.vendor.name}` : null}
-            {row.original.customer ? `Barak: ${row.original.customer.name}` : null}
-            {row.original.sourceRef ? ` · Ref: ${row.original.sourceRef}` : null}
+          <div className="flex flex-wrap items-center gap-1 text-slate-500">
+            {row.original.workOrder ? (
+              <ReferenceLink
+                referenceId={row.original.workOrder.woNumber}
+                referenceType="WORK_ORDER"
+                targetId={row.original.workOrder.id}
+                className="text-xs"
+              />
+            ) : null}
+            {row.original.vendor ? <span>Vendor: {row.original.vendor.name}</span> : null}
+            {row.original.customer ? <span>Barak: {row.original.customer.name}</span> : null}
+            {row.original.sourceRef && row.original.sourceRef !== row.original.workOrder?.woNumber ? (
+              <>
+                <span>·</span>
+                <ReferenceLink referenceId={row.original.sourceRef} className="text-xs" />
+              </>
+            ) : null}
             {!row.original.workOrder && !row.original.vendor && !row.original.customer && !row.original.sourceRef
               ? '-'
               : null}
-          </p>
+          </div>
         </div>
       ),
     },

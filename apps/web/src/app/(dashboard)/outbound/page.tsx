@@ -123,6 +123,11 @@ export default function OutboundPage() {
   const [soStatusFilter, setSoStatusFilter] = React.useState('');
   const [doStatusFilter, setDoStatusFilter] = React.useState('');
 
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('search');
+    if (q) setSearch(q);
+  }, []);
+
   const [createSoOpen, setCreateSoOpen] = React.useState(false);
   const [customerId, setCustomerId] = React.useState('');
   const [soLines, setSoLines] = React.useState<Array<{ itemId: string; qtyOrdered: number }>>([

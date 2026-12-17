@@ -11,6 +11,7 @@ import {
   type PaymentStatusValue,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -65,6 +66,11 @@ export default function SupplierInvoicesPage() {
   const limit = 20;
   const [search, setSearch] = React.useState('');
   const [matchFilter, setMatchFilter] = React.useState('');
+
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('search');
+    if (q) setSearch(q);
+  }, []);
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [invoiceNumber, setInvoiceNumber] = React.useState('');
@@ -158,9 +164,21 @@ export default function SupplierInvoicesPage() {
       header: 'PO & GRN',
       cell: ({ row }) => (
         <div>
-          <p className="font-mono text-xs font-medium text-slate-900">
-            {row.original.purchase.poNumber} / {row.original.goodsReceipt.grnNumber}
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <ReferenceLink
+              referenceId={row.original.purchase.poNumber}
+              referenceType="PURCHASE"
+              targetId={row.original.purchase.id}
+              className="text-xs"
+            />
+            <span className="text-slate-400">/</span>
+            <ReferenceLink
+              referenceId={row.original.goodsReceipt.grnNumber}
+              referenceType="GOODS_RECEIPT"
+              targetId={row.original.goodsReceipt.id}
+              className="text-xs"
+            />
+          </div>
           <p className="text-xs text-slate-500">{row.original.purchase.supplier.name}</p>
         </div>
       ),

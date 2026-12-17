@@ -36,3 +36,10 @@ Sistem ini dirancang untuk menampung **ribuan hingga puluhan ribu data** (4.000+
   - Validasi payload WAJIB memakai Zod dari `packages/shared`.
   - Mutasi stok WAJIB melalui `apps/api/src/services/inventory.service.ts` di dalam `prisma.$transaction` + `FOR UPDATE`.
   - Pastikan query raw SQL kompatibel dengan **MySQL 8 dan MariaDB** (hindari sintaks khusus seperti `CAST(... AS JSON)`).
+
+---
+
+## 4. Referensi Dokumen Wajib Bisa Diklik (`ReferenceLink`)
+
+- Setiap kali menampilkan nomor referensi transaksi (`WO-*`, `PO-*`, `GRN-*`, `SO-*`, `DO-*`, `ST-*`, `INB-*`, `RTN-*`, `OUT-*`, `RTO-*`, `INV-*`) di tabel, kartu stok, laporan, atau riwayat, **WAJIB** menggunakan komponen **`ReferenceLink`** (`apps/web/src/components/shared/reference-link.tsx`) agar user dapat langsung mengklik dan melompat ke halaman detail dokumen terkait.
+- Setiap halaman daftar transaksi harus mendukung inisialisasi pencarian dari query string `?search=...`.

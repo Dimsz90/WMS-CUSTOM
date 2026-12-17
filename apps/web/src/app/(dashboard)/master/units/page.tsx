@@ -12,6 +12,7 @@ import {
 } from '@wms/shared';
 import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { DataTable } from '@/components/shared/data-table';
+import { ReferenceLink } from '@/components/shared/reference-link';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -578,9 +579,14 @@ export default function UnitCbuRegistryPage() {
                 {detailQuery.data.workOrders.map((wo) => (
                   <div key={wo.id} className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="font-mono font-bold text-slate-950">{wo.woNumber}</span>
-                        <span className="ml-2 text-slate-500">{formatDateTimeID(wo.createdAt)}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ReferenceLink
+                          referenceId={wo.woNumber}
+                          referenceType="WORK_ORDER"
+                          targetId={wo.id}
+                          className="text-xs font-bold"
+                        />
+                        <span className="text-slate-500">{formatDateTimeID(wo.createdAt)}</span>
                       </div>
                       <Badge variant="secondary">{wo.status}</Badge>
                     </div>

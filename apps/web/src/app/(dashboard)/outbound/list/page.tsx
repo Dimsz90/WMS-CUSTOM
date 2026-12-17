@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowUpFromLine, Eye, RotateCw } from 'lucide-react';
 import { DataTable } from '@/components/shared/data-table';
+import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -59,6 +60,11 @@ export default function ListOutboundMovementsPage() {
   const [kindFilter, setKindFilter] = React.useState('');
   const [detailRow, setDetailRow] = React.useState<OutboundMovementRecord | null>(null);
 
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('search');
+    if (q) setSearch(q);
+  }, []);
+
   const listQuery = useQuery({
     queryKey: ['outbound-movements', { page, search, kindFilter }],
     queryFn: () =>
@@ -99,12 +105,17 @@ export default function ListOutboundMovementsPage() {
           <p className="font-semibold text-slate-900">
             {DEST_LABELS[row.original.destinationType] ?? row.original.destinationType}
           </p>
-          <p className="text-slate-500">
-            {row.original.customer ? row.original.customer.name : null}
-            {row.original.vendor ? row.original.vendor.name : null}
-            {row.original.destinationRef ? ` · Ref: ${row.original.destinationRef}` : null}
+          <div className="flex flex-wrap items-center gap-1 text-slate-500">
+            {row.original.customer ? <span>{row.original.customer.name}</span> : null}
+            {row.original.vendor ? <span>{row.original.vendor.name}</span> : null}
+            {row.original.destinationRef ? (
+              <>
+                {row.original.customer || row.original.vendor ? <span>·</span> : null}
+                <ReferenceLink referenceId={row.original.destinationRef} className="text-xs" />
+              </>
+            ) : null}
             {!row.original.customer && !row.original.vendor && !row.original.destinationRef ? '-' : null}
-          </p>
+          </div>
         </div>
       ),
     },

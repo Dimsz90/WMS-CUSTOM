@@ -27,6 +27,7 @@ import type {
 } from '@wms/shared';
 import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { DocumentAttachmentsPanel } from '@/components/shared/document-attachments';
+import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
@@ -716,7 +717,11 @@ function ItemDetailContent() {
                               <Badge variant={delta >= 0 ? 'success' : 'warning'}>{l.movementType}</Badge>
                             </td>
                             <td className="px-4 py-3">
-                              <p className="font-mono font-semibold text-slate-800">{l.referenceId}</p>
+                              <ReferenceLink
+                                referenceId={l.referenceId}
+                                referenceType={l.referenceType}
+                                className="text-xs"
+                              />
                               <p className="text-[10px] text-slate-400">{l.referenceType}</p>
                             </td>
                             <td className="px-4 py-3 font-mono text-slate-600">
