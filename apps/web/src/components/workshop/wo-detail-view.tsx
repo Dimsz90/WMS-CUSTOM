@@ -1429,11 +1429,11 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 </div>
               </div>
 
-              {/* BEFORE Section (Live Camera Only) */}
+              {/* BEFORE Section (Live Camera Only — Mechanic/Supervisor) */}
               <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-800">Foto BEFORE (Sebelum)</span>
-                  {canUpdate && wo.status !== 'COMPLETED' ? (
+                  {canUpdate && isMechanicRole && wo.status !== 'COMPLETED' ? (
                     <Button
                       type="button"
                       variant="outline"
@@ -1456,7 +1456,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       <EvidenceThumb
                         key={ev.id}
                         ev={ev}
-                        canDelete={canUpdate && wo.status !== 'COMPLETED'}
+                        canDelete={canUpdate && isMechanicRole && wo.status !== 'COMPLETED'}
                         onZoom={(src, caption) => setLightbox({ src, caption })}
                         onDelete={() => deleteEvidenceMutation.mutate(ev.id)}
                       />
@@ -1465,11 +1465,11 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 )}
               </div>
 
-              {/* AFTER Section (Live Camera Only) */}
+              {/* AFTER Section (Live Camera Only — Mechanic/Supervisor) */}
               <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-800">Foto AFTER (Sesudah)</span>
-                  {canUpdate && wo.status !== 'COMPLETED' ? (
+                  {canUpdate && isMechanicRole && wo.status !== 'COMPLETED' ? (
                     <Button
                       type="button"
                       variant="outline"
@@ -1492,7 +1492,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       <EvidenceThumb
                         key={ev.id}
                         ev={ev}
-                        canDelete={canUpdate && wo.status !== 'COMPLETED'}
+                        canDelete={canUpdate && isMechanicRole && wo.status !== 'COMPLETED'}
                         onZoom={(src, caption) => setLightbox({ src, caption })}
                         onDelete={() => deleteEvidenceMutation.mutate(ev.id)}
                       />

@@ -253,7 +253,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     setMobileOpen(false);
   }, [pathname]);
 
+  const isBarrackPic = user?.role?.code === 'BARRACK_PIC';
+
   const visibleSections = React.useMemo(() => {
+    if (isBarrackPic) {
+      return [
+        { id: 'dashboard', label: 'Dasbor', icon: LayoutDashboard, href: '/' },
+        { id: 'barrack-units', label: 'Unit CBU Barak', icon: Car, href: '/master/units' },
+        { id: 'barrack-wo', label: 'Work Order', icon: Wrench, href: '/workshop' },
+      ];
+    }
     return NAV_SECTIONS.map((section) => {
       if (section.children) {
         const visibleChildren = section.children.filter((item) =>
@@ -265,7 +274,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       if (section.permissions && !hasAnyPermission(section.permissions)) return null;
       return section;
     }).filter((s): s is NavSection => s !== null);
-  }, [hasAnyPermission]);
+  }, [hasAnyPermission, isBarrackPic]);
 
   const activeNavLabel = React.useMemo(() => {
     for (const section of NAV_SECTIONS) {

@@ -673,6 +673,45 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
       req.query.startDate,
       req.query.endDate,
     );
+
+    // Isolate BARRACK_PIC from global Kudus warehouse stock / PO / SO numbers
+    if (user.role.code === 'BARRACK_PIC') {
+      const scopedCustomerId = user.customerId ?? '__UNBOUND__';
+      const [woOpen, woWaiting] = await Promise.all([
+        prisma.workOrder.count({
+          where: { customerId: scopedCustomerId, status: { not: WorkOrderStatus.COMPLETED } },
+        }),
+        prisma.workOrder.count({
+          where: { customerId: scopedCustomerId, status: WorkOrderStatus.WAITING_PARTS },
+        }),
+      ]);
+      sendSuccess(res, {
+        period: {
+          preset,
+          startDate: startDate.toISOString().slice(0, 10),
+          endDate: endDate.toISOString().slice(0, 10),
+        },
+        selectedWarehouseId: null,
+        warehouses: [],
+        purchasingActivity: { total: 0, draft: 0, approved: 0, partialReceived: 0, completed: 0, grnPending: 0 },
+        salesActivity: { total: 0, open: 0, reserved: 0, picking: 0, packed: 0, shipped: 0, doCount: 0 },
+        inventoryKpis: { onHand: 0, allocated: 0, storedSkus: 0, available: 0, onOrder: 0, inTransit: 0, rejected: 0, deliveries: 0 },
+        warehouseDistribution: { mode: 'warehouse', occupancyPercent: 0, occupiedBins: 0, totalBins: 0, slices: [] },
+        outboundTrend: [],
+        topOutboundSkus: [],
+        inboundTrend: [],
+        topInboundSkus: [],
+        operationalHealth: {
+          workshopOpen: woOpen,
+          workshopWaitingParts: woWaiting,
+          activeStocktakes: 0,
+          invoiceDiscrepancy: 0,
+          invoiceUnpaid: 0,
+        },
+        recentLedger: [],
+      });
+      return;
+    }
     const warehouseId =
       typeof req.query.warehouseId === 'string' && req.query.warehouseId.trim() !== ''
         ? req.query.warehouseId.trim()

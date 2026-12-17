@@ -10,8 +10,43 @@ import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { buildPaginationMeta, sendSuccess } from '../utils/response';
 
+let barrackRoleEnsured = false;
+
+async function ensureBarrackPicRole(): Promise<void> {
+  if (barrackRoleEnsured) return;
+  try {
+    const existing = await prisma.role.findUnique({ where: { code: 'BARRACK_PIC' } });
+    if (!existing) {
+      const created = await prisma.role.create({
+        data: {
+          code: 'BARRACK_PIC',
+          name: 'PIC Barak / Satuan',
+          description: 'Mengajukan Work Order dan memantau progres unit khusus untuk barak/satuan terkait.',
+          isSystem: true,
+        },
+      });
+      const perms = await prisma.permission.findMany({
+        where: {
+          code: { in: ['auth:read', 'auth:update', 'master.item:read', 'workshop:read', 'workshop:create'] },
+        },
+        select: { id: true },
+      });
+      if (perms.length > 0) {
+        await prisma.rolePermission.createMany({
+          data: perms.map((p) => ({ roleId: created.id, permissionId: p.id })),
+          skipDuplicates: true,
+        });
+      }
+    }
+    barrackRoleEnsured = true;
+  } catch {
+    // Non-blocking fallback
+  }
+}
+
 export async function listRoles(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    await ensureBarrackPicRole();
     const { page, limit, search, sortBy, sortOrder } = req.query as unknown as PaginationQuery;
     const skip = (page - 1) * limit;
 

@@ -464,6 +464,7 @@ export default function DashboardHomePage() {
   const canInventory = hasPermission('inventory:read');
   const canPurchasing = hasPermission('purchasing:read');
   const canOutbound = hasPermission('outbound:read');
+  const isBarrackPic = user?.role?.code === 'BARRACK_PIC';
   const canWorkshop = hasPermission('workshop:read');
   const canFinance = hasPermission('finance.invoice:read');
   const canStocktake = hasPermission('stocktake:read');
@@ -544,6 +545,110 @@ export default function DashboardHomePage() {
       href: '/outbound',
     },
   ];
+
+  if (isBarrackPic) {
+    return (
+      <div className="space-y-6 pb-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+              Portal Barak · {user?.customer?.name ?? user?.fullName}
+            </h1>
+            <p className="text-sm text-slate-500">
+              Ajukan permintaan perbaikan &amp; sparepart melalui Work Order, serta pantau progres unit barak Anda.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/master/units">
+              <Button variant="outline">Unit CBU Barak Saya</Button>
+            </Link>
+            <Link href="/workshop">
+              <Button>
+                <Wrench className="h-4 w-4" />
+                Buka / Ajukan Work Order
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Link
+            href="/workshop"
+            className="rounded-2xl border border-slate-200/80 bg-white p-5 transition-colors hover:border-orange-200"
+          >
+            <p className="text-xs font-semibold text-slate-500">Work Order Aktif (Barak Saya)</p>
+            <p className="mt-2 font-mono text-3xl font-extrabold text-slate-900">
+              {loading ? '...' : formatNumberID(data?.operationalHealth.workshopOpen ?? 0)}
+            </p>
+            <p className="mt-1 text-xs text-orange-600 font-medium">Klik untuk melihat progres &amp; detail →</p>
+          </Link>
+          <Link
+            href="/workshop"
+            className="rounded-2xl border border-slate-200/80 bg-white p-5 transition-colors hover:border-amber-200"
+          >
+            <p className="text-xs font-semibold text-slate-500">Menunggu Penyiapan Part Gudang Kudus</p>
+            <p className="mt-2 font-mono text-3xl font-extrabold text-amber-700">
+              {loading ? '...' : formatNumberID(data?.operationalHealth.workshopWaitingParts ?? 0)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Part sedang disiapkan oleh Staff Gudang Kudus</p>
+          </Link>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-orange-200/70 bg-white">
+          <div className="border-b border-orange-100/80 bg-[#FFF7ED]/65 px-5 py-3.5">
+            <h2 className="text-sm font-bold text-slate-900">
+              Alur Kerja Work Order (WO) &amp; Pemasangan Sparepart
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Ikuti 4 tahap berikut dari pengajuan hingga serah terima di lokasi.
+            </p>
+          </div>
+          <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                step: '1',
+                title: 'Pengajuan WO',
+                owner: 'PIC Barak / Admin',
+                desc: 'Pilih Nomor Plat unit barak, tulis keluhan dan/atau usulan sparepart.',
+              },
+              {
+                step: '2',
+                title: 'Analisa & Request Part',
+                owner: 'Mekanik → Gudang',
+                desc: 'Mekanik meninjau keluhan lalu meminta sparepart resmi ke Gudang Kudus.',
+              },
+              {
+                step: '3',
+                title: 'Pengiriman & Pemasangan',
+                owner: 'Staff Gudang → Mekanik',
+                desc: 'Gudang Kudus menyerahkan part ke mekanik/kurir untuk dipasang langsung di unit.',
+              },
+              {
+                step: '4',
+                title: 'Foto Kamera & Dual TTD',
+                owner: 'Mekanik + PIC Barak',
+                desc: 'Mekanik ambil Foto BEFORE & AFTER via kamera + tanda tangan BAST bersama PIC Barak.',
+              },
+            ].map((item) => (
+              <div key={item.step} className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 font-mono text-xs font-bold text-white">
+                    {item.step}
+                  </span>
+                  <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700">
+                    {item.owner}
+                  </span>
+                </div>
+                <p className="mt-2.5 text-xs font-bold text-slate-900">{item.title}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 pb-6">

@@ -53,6 +53,7 @@ export async function listWorkOrderAssignees(req: Request, res: Response, next: 
 
     const where: Prisma.UserWhereInput = {
       isActive: true,
+      role: { code: { not: 'BARRACK_PIC' } },
       ...(search
         ? {
             OR: [
@@ -610,7 +611,7 @@ export async function requestWorkOrderParts(req: Request, res: Response, next: N
       include: WO_INCLUDE,
     });
 
-    const [enriched] = await enrichWorkOrders([updated]);
+    const [enriched] = await enrichWorkOrders([updated], req.user);
     sendSuccess(res, enriched, {
       statusCode: 201,
       message: `${parsed.data.items.length} permintaan part dikirim ke Staff Gudang (Status: WAITING_PARTS).`,
@@ -726,7 +727,7 @@ export async function issueWorkOrderPartRequests(req: Request, res: Response, ne
       include: WO_INCLUDE,
     });
 
-    const [enriched] = await enrichWorkOrders([updated]);
+    const [enriched] = await enrichWorkOrders([updated], req.user);
     sendSuccess(res, enriched, {
       message:
         pendingLeft === 0
@@ -741,6 +742,10 @@ export async function issueWorkOrderPartRequests(req: Request, res: Response, ne
 export async function addWorkOrderEvidence(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params as { id: string };
+    const roleCode = req.user!.role.code;
+    if (!MECHANIC_ROLES.has(roleCode)) {
+      throw new AppError(403, 'Hanya Mekanik / Supervisor Bengkel yang dapat mengambil foto Before & After.');
+    }
     const parsed = AddEvidenceBodySchema.safeParse(req.body);
     if (!parsed.success) {
       throw new AppError(400, parsed.error.errors[0]?.message || 'Data bukti foto tidak valid.');
@@ -760,7 +765,7 @@ export async function addWorkOrderEvidence(req: Request, res: Response, next: Ne
     `;
 
     const refreshed = await prisma.workOrder.findUniqueOrThrow({ where: { id }, include: WO_INCLUDE });
-    const [enriched] = await enrichWorkOrders([refreshed]);
+    const [enriched] = await enrichWorkOrders([refreshed], req.user);
     sendSuccess(res, enriched, {
       statusCode: 201,
       message: `Foto ${parsed.data.stage} berhasil dilampirkan ke Work Order.`,
@@ -773,6 +778,10 @@ export async function addWorkOrderEvidence(req: Request, res: Response, next: Ne
 export async function deleteWorkOrderEvidence(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id, evidenceId } = req.params as { id: string; evidenceId: string };
+    const roleCode = req.user!.role.code;
+    if (!MECHANIC_ROLES.has(roleCode)) {
+      throw new AppError(403, 'Hanya Mekanik / Supervisor Bengkel yang dapat menghapus foto Before & After.');
+    }
     const wo = await prisma.workOrder.findUnique({ where: { id } });
     if (!wo) throw new AppError(404, 'Work Order tidak ditemukan.');
     if (wo.status === WorkOrderStatus.COMPLETED) {
@@ -785,7 +794,7 @@ export async function deleteWorkOrderEvidence(req: Request, res: Response, next:
     `;
 
     const refreshed = await prisma.workOrder.findUniqueOrThrow({ where: { id }, include: WO_INCLUDE });
-    const [enriched] = await enrichWorkOrders([refreshed]);
+    const [enriched] = await enrichWorkOrders([refreshed], req.user);
     sendSuccess(res, enriched, { message: 'Foto bukti berhasil dihapus.' });
   } catch (error) {
     next(error);
@@ -795,6 +804,10 @@ export async function deleteWorkOrderEvidence(req: Request, res: Response, next:
 export async function addWorkOrderItem(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params as { id: string };
+    const roleCode = req.user!.role.code;
+    if (!MECHANIC_ROLES.has(roleCode) && !WAREHOUSE_ROLES.has(roleCode)) {
+      throw new AppError(403, 'Hanya Mekanik atau Staff Gudang yang dapat menambahkan part/jasa ke Work Order.');
+    }
     const body = req.body as AddWorkOrderItemsPayload;
     const isBatch = 'items' in body;
     const entries: AddWorkOrderItemInput[] = isBatch ? body.items : [body];
