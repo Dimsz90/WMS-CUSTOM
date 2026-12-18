@@ -1200,6 +1200,7 @@ const DashboardLayoutPayloadSchema = z.object({
   order: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).min(1).max(20),
   hidden: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).max(20).default([]),
   wide: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).max(20).optional().default([]),
+  layoutVersion: z.number().int().optional(),
 });
 
 let dashboardLayoutTableReady = false;
@@ -1234,7 +1235,22 @@ export async function getDashboardLayout(req: Request, res: Response, next: Next
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
     const validated = DashboardLayoutPayloadSchema.safeParse(parsed);
 
-    sendSuccess(res, validated.success ? validated.data : null);
+    if (!validated.success) {
+      sendSuccess(res, null);
+      return;
+    }
+
+    const data = validated.data;
+    // Migrate pre-v2 saved layouts so sales_chart & purchase_chart default to hidden
+    if ((data.layoutVersion ?? 1) < 2) {
+      const migratedHidden = Array.from(
+        new Set([...data.hidden, 'sales_chart' as const, 'purchase_chart' as const]),
+      );
+      sendSuccess(res, { ...data, hidden: migratedHidden, layoutVersion: 2 });
+      return;
+    }
+
+    sendSuccess(res, data);
   } catch (error) {
     next(error);
   }
@@ -1257,6 +1273,7 @@ export async function saveDashboardLayout(req: Request, res: Response, next: Nex
       order: dedupedOrder,
       hidden: dedupedHidden,
       wide: dedupedWide,
+      layoutVersion: 2,
     };
     const serialized = JSON.stringify(payload);
 

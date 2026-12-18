@@ -25,6 +25,7 @@ export interface DashboardLayoutConfig {
   order: DashboardWidgetId[];
   hidden: DashboardWidgetId[];
   wide: DashboardWidgetId[];
+  layoutVersion?: number;
 }
 
 export interface DashboardWidgetDefinition {
@@ -39,14 +40,14 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayoutConfig = {
   order: [
     'activity_kpi',
     'warehouse_donut',
-    'sales_chart',
-    'top_sales_sku',
-    'purchase_chart',
-    'top_purchase_sku',
     'fsn_alerts',
     'ops_ledger',
+    'top_sales_sku',
+    'top_purchase_sku',
+    'sales_chart',
+    'purchase_chart',
   ],
-  hidden: [],
+  hidden: ['sales_chart', 'purchase_chart'],
   wide: [],
 };
 

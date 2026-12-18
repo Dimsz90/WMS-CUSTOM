@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   Eye,
@@ -53,7 +54,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { apiClient } from '@/lib/api-client';
 import { formatDateTimeID, formatNumberID } from '@/lib/utils';
 
-type PeriodPreset = 'last_month' | 'this_month' | 'this_week' | 'today' | 'custom';
+type PeriodPreset = 'today' | 'this_week' | 'this_month' | 'last_month' | 'custom';
 
 interface TopSkuRow {
   rank: number;
@@ -165,12 +166,23 @@ interface DashboardOperationalSummary {
 }
 
 const PERIOD_OPTIONS: Array<{ key: PeriodPreset; label: string }> = [
-  { key: 'last_month', label: 'Bulan Lalu' },
-  { key: 'this_month', label: 'Bulan Ini' },
-  { key: 'this_week', label: 'Minggu Ini' },
   { key: 'today', label: 'Hari Ini' },
+  { key: 'this_week', label: 'Minggu Ini' },
+  { key: 'this_month', label: 'Bulan Ini' },
+  { key: 'last_month', label: 'Bulan Lalu' },
   { key: 'custom', label: 'Manual' },
 ];
+
+const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
+  activity_kpi: 'Posisi Stok & Pipeline',
+  warehouse_donut: 'Okupansi & Persebaran Gudang',
+  fsn_alerts: 'Kesehatan Stok (FSN) & Peringatan Habis',
+  ops_ledger: 'Operasional & Mutasi Terakhir',
+  top_sales_sku: 'Top 5 Barang Keluar (SKU)',
+  top_purchase_sku: 'Top 5 Barang Masuk (SKU)',
+  sales_chart: 'Grafik Tren Barang Keluar / Penjualan',
+  purchase_chart: 'Grafik Tren Barang Masuk / Pembelian',
+};
 
 function formatPeriodDate(isoDate?: string): string {
   if (!isoDate) return '-';
@@ -180,154 +192,101 @@ function formatPeriodDate(isoDate?: string): string {
   if (Number.isNaN(d.getTime())) return isoDate;
   return new Intl.DateTimeFormat('id-ID', {
     year: 'numeric',
-    month: 'long',
+    month: 'short',
     day: '2-digit',
   }).format(d);
 }
 
-function OrangeChevronBadge() {
-  return (
-    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-xs transition-transform group-hover:translate-x-0.5">
-      <ChevronRight className="h-3 w-3 stroke-[2.75]" />
-    </span>
-  );
-}
-
 function TopSkuCard({
   title,
+  subtitle,
   rows,
   loading,
   emptyText,
+  accent = 'orange',
 }: {
   title: string;
+  subtitle: string;
   rows: TopSkuRow[];
   loading: boolean;
   emptyText: string;
+  accent?: 'orange' | 'blue';
 }) {
+  const maxQty = React.useMemo(
+    () => rows.reduce((m, r) => (r.qty > m ? r.qty : m), 0),
+    [rows],
+  );
+
+  const barColor = accent === 'blue' ? 'bg-blue-500/80' : 'bg-orange-500/85';
+  const rankTopBg =
+    accent === 'blue'
+      ? 'bg-blue-600 text-white'
+      : 'bg-gradient-to-br from-orange-500 to-orange-600 text-white';
+
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-[15px] font-bold tracking-tight text-slate-900">{title}</h3>
-        <span className="text-[11px] font-medium text-slate-400">Top 5</span>
+    <div className="flex h-full flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
+      <div className="mb-4 flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+          <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>
+        </div>
+        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+          Top 5
+        </span>
       </div>
 
       <div className="flex-1">
-        {/* Desktop Table View */}
-        <div className="hidden overflow-x-auto sm:block">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 text-[11px] font-semibold text-orange-500">
-                <th className="pb-2.5 pr-2 font-semibold">No</th>
-                <th className="pb-2.5 pr-3 font-semibold">SKU</th>
-                <th className="pb-2.5 pr-3 font-semibold">Deskripsi Produk</th>
-                <th className="pb-2.5 text-right font-semibold">Jumlah</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100/90">
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="py-10 text-center text-slate-400">
-                    Memuat data SKU teratas...
-                  </td>
-                </tr>
-              ) : rows.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="py-10 text-center text-slate-400">
-                    {emptyText}
-                  </td>
-                </tr>
-              ) : (
-                rows.map((row) => {
-                  const isTop = row.rank === 1;
-                  return (
-                    <tr
-                      key={row.itemId}
-                      className="transition-colors hover:bg-orange-50/40"
-                    >
-                      <td
-                        className={`py-3 pr-2 font-mono ${
-                          isTop ? 'font-bold text-slate-900' : 'font-medium text-slate-600'
-                        }`}
-                      >
-                        {row.rank}
-                      </td>
-                      <td className="py-3 pr-3">
-                        <Link
-                          href={`/master/items/detail?id=${row.itemId}`}
-                          className={`font-mono hover:text-orange-600 hover:underline ${
-                            isTop ? 'font-bold text-slate-900' : 'font-medium text-slate-700'
-                          }`}
-                        >
-                          {row.sku}
-                        </Link>
-                      </td>
-                      <td
-                        className={`max-w-[240px] truncate py-3 pr-3 ${
-                          isTop ? 'font-bold text-slate-900' : 'text-slate-600'
-                        }`}
-                        title={row.name}
-                      >
-                        {row.name}
-                      </td>
-                      <td
-                        className={`py-3 text-right font-mono ${
-                          isTop ? 'font-bold text-slate-900' : 'font-semibold text-slate-700'
-                        }`}
-                      >
-                        {formatNumberID(row.qty)}
-                        <span className="ml-1 font-sans text-[10px] font-normal text-slate-400">
-                          {row.uomCode}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Mobile Compact Ranked List View */}
-        <div className="divide-y divide-slate-100 sm:hidden">
-          {loading ? (
-            <p className="py-8 text-center text-xs text-slate-400">Memuat data SKU teratas...</p>
-          ) : rows.length === 0 ? (
-            <p className="py-8 text-center text-xs text-slate-400">{emptyText}</p>
-          ) : (
-            rows.map((row) => {
+        {loading ? (
+          <p className="py-10 text-center text-xs text-slate-400">Memuat data SKU teratas...</p>
+        ) : rows.length === 0 ? (
+          <p className="py-10 text-center text-xs text-slate-400">{emptyText}</p>
+        ) : (
+          <div className="space-y-3">
+            {rows.map((row) => {
               const isTop = row.rank === 1;
+              const pct = maxQty > 0 ? Math.max(6, Math.round((row.qty / maxQty) * 100)) : 0;
               return (
                 <Link
                   key={row.itemId}
                   href={`/master/items/detail?id=${row.itemId}`}
-                  className="flex items-center gap-3 py-2.5 active:bg-orange-50/40"
+                  className="group block rounded-xl border border-slate-100 bg-slate-50/50 p-3 transition-colors hover:border-orange-200 hover:bg-orange-50/30"
                 >
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
-                      isTop
-                        ? 'bg-gradient-to-br from-orange-500 to-orange-600 text-white'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {row.rank}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-mono text-xs font-bold text-slate-900">
-                      {row.sku}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-500">{row.name}</p>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                          isTop ? rankTopBg : 'bg-white text-slate-600 ring-1 ring-slate-200'
+                        }`}
+                      >
+                        {row.rank}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-900 group-hover:text-orange-600">
+                          {row.name}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500">{row.sku}</p>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <span className="font-mono text-sm font-extrabold text-slate-900">
+                        {formatNumberID(row.qty)}
+                      </span>
+                      <span className="ml-1 text-[11px] text-slate-500">{row.uomCode}</span>
+                    </div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-mono text-xs font-extrabold text-slate-900">
-                      {formatNumberID(row.qty)}
-                    </p>
-                    <p className="text-[10px] text-slate-400">{row.uomCode}</p>
+
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
+                    <div
+                      className={`h-full rounded-full transition-all ${barColor}`}
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
                 </Link>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -347,17 +306,18 @@ export default function DashboardHomePage() {
     new Date().toISOString().slice(0, 10),
   );
 
-  // Per-user customizable dashboard layout state
-  const storageKey = user?.id ? `wms_mti_dashboard_layout_${user.id}` : null;
+  // Per-user customizable dashboard layout state (v2 defaults sales_chart & purchase_chart to hidden)
+  const storageKey = user?.id ? `wms_mti_dashboard_layout_v2_${user.id}` : null;
   const [layout, setLayout] = React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
-  const [draftLayout, setDraftLayout] = React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
+  const [draftLayout, setDraftLayout] =
+    React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
   const [isEditingLayout, setIsEditingLayout] = React.useState(false);
-  const [showWoGuide, setShowWoGuide] = React.useState(true);
+  const [showWoGuide, setShowWoGuide] = React.useState(false);
 
   React.useEffect(() => {
     try {
-      const saved = window.localStorage.getItem('wms_dashboard_wo_guide');
-      if (saved === 'hidden') setShowWoGuide(false);
+      const saved = window.localStorage.getItem('wms_dashboard_wo_guide_v2');
+      if (saved === 'visible') setShowWoGuide(true);
     } catch {
       // ignore storage errors
     }
@@ -367,7 +327,7 @@ export default function DashboardHomePage() {
     setShowWoGuide((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem('wms_dashboard_wo_guide', next ? 'visible' : 'hidden');
+        window.localStorage.setItem('wms_dashboard_wo_guide_v2', next ? 'visible' : 'hidden');
       } catch {
         // ignore storage errors
       }
@@ -375,7 +335,6 @@ export default function DashboardHomePage() {
     });
   };
 
-  // Hydrate immediately from per-user localStorage cache to avoid layout shift
   React.useEffect(() => {
     if (!storageKey || typeof window === 'undefined') return;
     try {
@@ -385,7 +344,9 @@ export default function DashboardHomePage() {
         if (Array.isArray(parsed.order) && parsed.order.length > 0) {
           setLayout({
             order: parsed.order as DashboardWidgetId[],
-            hidden: Array.isArray(parsed.hidden) ? (parsed.hidden as DashboardWidgetId[]) : [],
+            hidden: Array.isArray(parsed.hidden)
+              ? (parsed.hidden as DashboardWidgetId[])
+              : DEFAULT_DASHBOARD_LAYOUT.hidden,
             wide: Array.isArray(parsed.wide) ? (parsed.wide as DashboardWidgetId[]) : [],
           });
         }
@@ -495,58 +456,6 @@ export default function DashboardHomePage() {
   const data = summaryQuery.data;
   const loading = summaryQuery.isLoading;
 
-  const kpiCards = [
-    {
-      label: 'On-hand',
-      value: data?.inventoryKpis.onHand ?? 0,
-      icon: Boxes,
-      href: '/inventory',
-    },
-    {
-      label: 'Alokasi',
-      value: data?.inventoryKpis.allocated ?? 0,
-      icon: Lock,
-      href: '/inventory',
-    },
-    {
-      label: 'Tersimpan',
-      value: data?.inventoryKpis.storedSkus ?? 0,
-      icon: Archive,
-      href: '/master/items',
-      suffix: 'SKU',
-    },
-    {
-      label: 'Tersedia',
-      value: data?.inventoryKpis.available ?? 0,
-      icon: CheckCircle2,
-      href: '/inventory',
-    },
-    {
-      label: 'On-order',
-      value: data?.inventoryKpis.onOrder ?? 0,
-      icon: ShoppingCart,
-      href: '/purchasing',
-    },
-    {
-      label: 'In-transit',
-      value: data?.inventoryKpis.inTransit ?? 0,
-      icon: Layers,
-      href: '/receiving',
-    },
-    {
-      label: 'Rusak',
-      value: data?.inventoryKpis.rejected ?? 0,
-      icon: PackageX,
-      href: '/receiving',
-    },
-    {
-      label: 'Pengiriman',
-      value: data?.inventoryKpis.deliveries ?? 0,
-      icon: Truck,
-      href: '/outbound',
-    },
-  ];
-
   if (isBarrackPic) {
     return (
       <div className="space-y-6 pb-6">
@@ -582,7 +491,9 @@ export default function DashboardHomePage() {
             <p className="mt-2 font-mono text-3xl font-extrabold text-slate-900">
               {loading ? '...' : formatNumberID(data?.operationalHealth.workshopOpen ?? 0)}
             </p>
-            <p className="mt-1 text-xs text-orange-600 font-medium">Klik untuk melihat progres &amp; detail →</p>
+            <p className="mt-1 text-xs font-medium text-orange-600">
+              Klik untuk melihat progres &amp; detail →
+            </p>
           </Link>
           <Link
             href="/workshop"
@@ -651,22 +562,40 @@ export default function DashboardHomePage() {
     );
   }
 
+  const woOpenCount = data?.operationalHealth.workshopOpen ?? 0;
+  const woWaitingCount = data?.operationalHealth.workshopWaitingParts ?? 0;
+  const grnPendingCount = data?.purchasingActivity.grnPending ?? 0;
+  const activePoCount =
+    (data?.purchasingActivity.approved ?? 0) + (data?.purchasingActivity.partialReceived ?? 0);
+  const depletionAlerts = fsnQuery.data?.stockDepletionAlerts ?? [];
+  const activeSoCount =
+    (data?.salesActivity.open ?? 0) +
+    (data?.salesActivity.reserved ?? 0) +
+    (data?.salesActivity.picking ?? 0) +
+    (data?.salesActivity.packed ?? 0);
+
+  const fastSku = fsnQuery.data?.velocitySummary?.fastMoving ?? 0;
+  const slowSku = fsnQuery.data?.velocitySummary?.slowMoving ?? 0;
+  const nonSku = fsnQuery.data?.velocitySummary?.nonMoving ?? 0;
+  const totalFsnSku = fastSku + slowSku + nonSku;
+
   return (
-    <div className="space-y-5 pb-6">
-      {/* Top Header: Title, Period Subtitle, Warehouse Filter & Period Pills */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="space-y-6 pb-8">
+      {/* 1. Clean Top Header */}
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Dasbor</h1>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+              Dasbor Operasional
+            </h1>
 
-            {/* Warehouse Filter Pill (inspired by Mologiz top-left warehouse selector) */}
             <div className="relative inline-flex items-center">
               <Warehouse className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-orange-600" />
               <select
                 value={warehouseId}
                 onChange={(e) => setWarehouseId(e.target.value)}
                 aria-label="Filter Gudang"
-                className="h-8 appearance-none rounded-lg border border-orange-200/70 bg-orange-50/80 pl-8 pr-7 text-xs font-semibold text-slate-800 transition-colors hover:bg-orange-100/70 focus:border-orange-400 focus:outline-none cursor-pointer"
+                className="h-8 appearance-none rounded-lg border border-orange-200/80 bg-orange-50/80 pl-8 pr-7 text-xs font-semibold text-slate-800 transition-colors hover:bg-orange-100/70 focus:border-orange-400 focus:outline-none cursor-pointer"
               >
                 <option value="">Semua Gudang ({data?.warehouses.length ?? 0})</option>
                 {(data?.warehouses ?? []).map((wh) => (
@@ -681,45 +610,18 @@ export default function DashboardHomePage() {
             </div>
           </div>
 
-          <p className="text-xs font-medium text-slate-500">
-            Periode{' '}
-            <span className="text-slate-700">
+          <p className="text-xs text-slate-500">
+            Periode aktif:{' '}
+            <span className="font-semibold text-slate-700">
               {formatPeriodDate(data?.period.startDate)} – {formatPeriodDate(data?.period.endDate)}
             </span>
           </p>
         </div>
 
-        {/* Period Filter Pills + Work Order CTA + Atur Tata Letak Button */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
-            {canWorkshop ? (
-              <Link
-                href="/workshop"
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm shadow-orange-500/30 transition-all hover:from-orange-600 hover:to-orange-700"
-              >
-                <Wrench className="h-3.5 w-3.5" />
-                Work Order
-                {(data?.operationalHealth.workshopOpen ?? 0) > 0 ? (
-                  <span className="ml-0.5 rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                    {data?.operationalHealth.workshopOpen}
-                  </span>
-                ) : null}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            ) : null}
-
-            {canWorkshop ? (
-              <button
-                type="button"
-                onClick={toggleWoGuide}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700 cursor-pointer"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-orange-500" />
-                Alur WO
-                {showWoGuide ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-              </button>
-            ) : null}
-
+        {/* Grouped Controls: Segmented Period + Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Segmented Period Selector */}
+          <div className="no-scrollbar flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200/90 bg-white p-1">
             {PERIOD_OPTIONS.map((opt) => {
               const isActive = period === opt.key;
               return (
@@ -727,52 +629,98 @@ export default function DashboardHomePage() {
                   key={opt.key}
                   type="button"
                   onClick={() => setPeriod(opt.key)}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/30'
-                      : 'border border-slate-200/80 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
                   {opt.label}
                 </button>
               );
             })}
-
-            {!isEditingLayout ? (
-              <button
-                type="button"
-                onClick={startEditingLayout}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-orange-200 bg-orange-50/80 px-3.5 py-1.5 text-xs font-semibold text-orange-700 transition-all hover:bg-orange-100 cursor-pointer"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Atur Dasbor
-              </button>
-            ) : null}
           </div>
+
+          {canWorkshop ? (
+            <button
+              type="button"
+              onClick={toggleWoGuide}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700 cursor-pointer"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-orange-500" />
+              Alur WO
+              {showWoGuide ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            </button>
+          ) : null}
+
+          {!isEditingLayout ? (
+            <button
+              type="button"
+              onClick={startEditingLayout}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700 cursor-pointer"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-orange-500" />
+              Atur Dasbor
+              {layout.hidden.length > 0 ? (
+                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+                  +{layout.hidden.length}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
+
+          {canWorkshop ? (
+            <Link
+              href="/workshop"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm shadow-orange-500/25 transition-all hover:from-orange-600 hover:to-orange-700"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              Work Order
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          ) : null}
         </div>
       </div>
 
-      {/* Panduan Singkat Alur Work Order & Akses Cepat */}
+      {/* Inline Custom Date Range Picker */}
+      {period === 'custom' ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-orange-200/70 bg-orange-50/40 px-4 py-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-orange-800">
+            <Calendar className="h-4 w-4 text-orange-500" />
+            Rentang Tanggal Manual:
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input
+              type="date"
+              value={customStart}
+              onChange={(e) => setCustomStart(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-orange-400 focus:outline-none"
+            />
+            <span className="text-slate-400">s/d</span>
+            <input
+              type="date"
+              value={customEnd}
+              onChange={(e) => setCustomEnd(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-orange-400 focus:outline-none"
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {/* Collapsible 4-Step Work Order Workflow Guide */}
       {canWorkshop && showWoGuide ? (
-        <div className="overflow-hidden rounded-2xl border border-orange-200/70 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+        <div className="overflow-hidden rounded-2xl border border-orange-200/70 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
           <div className="flex flex-col gap-3 border-b border-orange-100/80 bg-[#FFF7ED]/65 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white">
                 <Wrench className="h-4 w-4" />
               </div>
               <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Alur Kerja Work Order (WO) &amp; Distribusi Sparepart
-                  </h2>
-                  {(data?.operationalHealth.workshopWaitingParts ?? 0) > 0 ? (
-                    <Badge variant="warning">
-                      {data?.operationalHealth.workshopWaitingParts} Menunggu Part Gudang
-                    </Badge>
-                  ) : null}
-                </div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Panduan Alur Kerja Work Order (WO) &amp; Distribusi Sparepart
+                </h2>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Setiap tahap memiliki penanggung jawab jelas agar sparepart terpasang di unit yang tepat dan terdokumentasi.
+                   Urutan proses dan penanggung jawab dari pengajuan hingga serah terima di lokasi.
                 </p>
               </div>
             </div>
@@ -780,14 +728,14 @@ export default function DashboardHomePage() {
             <div className="flex shrink-0 items-center gap-2">
               <Link href="/workshop">
                 <Button size="sm">
-                  Buka Halaman Work Order
+                  Buka Work Order
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
               </Link>
               <button
                 type="button"
                 onClick={toggleWoGuide}
-                title="Sembunyikan panduan alur"
+                title="Sembunyikan panduan"
                 className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-orange-100/70 hover:text-slate-700 cursor-pointer"
               >
                 <X className="h-4 w-4" />
@@ -832,32 +780,29 @@ export default function DashboardHomePage() {
             ].map((item) => (
               <div
                 key={item.step}
-                className="flex flex-col justify-between rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5"
+                className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5"
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 font-mono text-xs font-bold text-white">
-                      {item.step}
-                    </span>
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.ownerClass}`}
-                    >
-                      {item.owner}
-                    </span>
-                  </div>
-                  <p className="mt-2.5 text-xs font-bold text-slate-900">
-                    {item.title}{' '}
-                    <span className="font-normal text-slate-400">· {item.status}</span>
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{item.desc}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 font-mono text-xs font-bold text-white">
+                    {item.step}
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.ownerClass}`}
+                  >
+                    {item.owner}
+                  </span>
                 </div>
+                <p className="mt-2.5 text-xs font-bold text-slate-900">
+                  {item.title} <span className="font-normal text-slate-400">· {item.status}</span>
+                </p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{item.desc}</p>
               </div>
             ))}
           </div>
         </div>
       ) : null}
 
-      {/* Customize Layout Floating Action Banner */}
+      {/* Customize Layout Action Banner */}
       {isEditingLayout ? (
         <div className="space-y-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-[#FFF7ED] to-amber-50/80 p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -870,7 +815,7 @@ export default function DashboardHomePage() {
                   Mode Atur Tata Letak Dasbor ({user?.fullName})
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-600">
-                  Seret kartu (drag &amp; drop) atau klik tombol panah untuk menggeser urutan. Pengaturan disimpan khusus untuk akun Anda.
+                  Seret kartu untuk mengubah urutan, atau tampilkan/sembunyikan widget (termasuk Grafik Penjualan &amp; Pembelian).
                 </p>
               </div>
             </div>
@@ -911,106 +856,144 @@ export default function DashboardHomePage() {
 
           {draftLayout.hidden.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 border-t border-orange-200/70 pt-3">
-              <span className="text-[11px] font-semibold text-slate-600">Widget Tersembunyi:</span>
-              {draftLayout.hidden.map((hid) => {
-                const labelMap: Record<DashboardWidgetId, string> = {
-                  activity_kpi: 'Aktivitas & 8 KPI Stok',
-                  warehouse_donut: 'Persebaran Gudang',
-                  sales_chart: 'Grafik Penjualan',
-                  top_sales_sku: 'Penjualan Teratas (SKU)',
-                  purchase_chart: 'Grafik Pembelian',
-                  top_purchase_sku: 'Pembelian Teratas (SKU)',
-                  fsn_alerts: 'Analitik FSN & Stok Min.',
-                  ops_ledger: 'Operasional & Mutasi',
-                };
-                return (
-                  <button
-                    key={hid}
-                    type="button"
-                    onClick={() =>
-                      setDraftLayout((prev) => ({
-                        ...prev,
-                        hidden: prev.hidden.filter((x) => x !== hid),
-                      }))
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-white px-3 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-500 hover:text-white transition-colors cursor-pointer"
-                  >
-                    <Eye className="h-3 w-3" />
-                    Tampilkan {labelMap[hid]}
-                  </button>
-                );
-              })}
+              <span className="text-[11px] font-semibold text-slate-600">
+                Widget Tersembunyi (Klik untuk menampilkan):
+              </span>
+              {draftLayout.hidden.map((hid) => (
+                <button
+                  key={hid}
+                  type="button"
+                  onClick={() =>
+                    setDraftLayout((prev) => ({
+                      ...prev,
+                      hidden: prev.hidden.filter((x) => x !== hid),
+                    }))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-white px-3 py-1 text-[11px] font-semibold text-orange-700 transition-colors hover:bg-orange-500 hover:text-white cursor-pointer"
+                >
+                  <Eye className="h-3 w-3" />
+                  Tampilkan {WIDGET_LABELS[hid]}
+                </button>
+              ))}
             </div>
           ) : null}
         </div>
       ) : null}
 
-      {/* MOBILE-ONLY Quick Action Shortcuts (thumb-friendly warehouse tiles) */}
-      <div className="grid grid-cols-4 gap-2.5 md:hidden">
-        <Link
-          href="/inventory"
-          className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] active:scale-95 transition-transform"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-            <Boxes className="h-4 w-4" />
-          </span>
-          <span className="text-[11px] font-semibold text-slate-700">Stok</span>
-        </Link>
-        <Link
-          href="/receiving"
-          className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] active:scale-95 transition-transform"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-            <ShoppingBag className="h-4 w-4" />
-          </span>
-          <span className="text-[11px] font-semibold text-slate-700">GRN</span>
-        </Link>
-        <Link
-          href="/outbound"
-          className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] active:scale-95 transition-transform"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-            <Truck className="h-4 w-4" />
-          </span>
-          <span className="text-[11px] font-semibold text-slate-700">Outbound</span>
-        </Link>
-        <Link
-          href="/workshop"
-          className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] active:scale-95 transition-transform"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-            <Wrench className="h-4 w-4" />
-          </span>
-          <span className="text-[11px] font-semibold text-slate-700">Bengkel</span>
-        </Link>
+      {/* 2. Top Priority Operational Strip ("Fokus Hari Ini — Mudah Dibaca Sekilas") */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        {canWorkshop ? (
+          <Link
+            href="/workshop"
+            className="group flex items-start justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-all hover:border-orange-300 hover:shadow-sm"
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Work Order Bengkel</p>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="font-mono text-2xl font-extrabold text-slate-900">
+                  {loading ? '...' : formatNumberID(woOpenCount)}
+                </span>
+                <span className="text-xs text-slate-500">aktif</span>
+              </div>
+              <p
+                className={`mt-1.5 text-xs font-medium ${
+                  woWaitingCount > 0 ? 'text-amber-700' : 'text-slate-400'
+                }`}
+              >
+                {woWaitingCount > 0
+                  ? `${formatNumberID(woWaitingCount)} menunggu part gudang`
+                  : 'Tidak ada antrean part tertunda'}
+              </p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 transition-colors group-hover:bg-orange-500 group-hover:text-white">
+              <Wrench className="h-5 w-5" />
+            </span>
+          </Link>
+        ) : null}
+
+        {canPurchasing ? (
+          <Link
+            href="/receiving"
+            className="group flex items-start justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-all hover:border-blue-300 hover:shadow-sm"
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Inspeksi Penerimaan (GRN)</p>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="font-mono text-2xl font-extrabold text-slate-900">
+                  {loading ? '...' : formatNumberID(grnPendingCount)}
+                </span>
+                <span className="text-xs text-slate-500">menunggu QC</span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">
+                {formatNumberID(activePoCount)} PO berjalan siap diterima
+              </p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition-colors group-hover:bg-blue-600 group-hover:text-white">
+              <ClipboardCheck className="h-5 w-5" />
+            </span>
+          </Link>
+        ) : null}
+
+        {canInventory ? (
+          <Link
+            href="/reports"
+            className="group flex items-start justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-all hover:border-rose-300 hover:shadow-sm"
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Peringatan Stok Kritis</p>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span
+                  className={`font-mono text-2xl font-extrabold ${
+                    depletionAlerts.length > 0 ? 'text-rose-600' : 'text-emerald-600'
+                  }`}
+                >
+                  {fsnQuery.isLoading ? '...' : formatNumberID(depletionAlerts.length)}
+                </span>
+                <span className="text-xs text-slate-500">SKU</span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">
+                {depletionAlerts.length > 0
+                  ? 'Di bawah min. stok / habis ≤ 4 mgg'
+                  : 'Seluruh stok berada di level aman'}
+              </p>
+            </div>
+            <span
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                depletionAlerts.length > 0
+                  ? 'bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white'
+                  : 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white'
+              }`}
+            >
+              <AlertTriangle className="h-5 w-5" />
+            </span>
+          </Link>
+        ) : null}
+
+        {canOutbound ? (
+          <Link
+            href="/outbound"
+            className="group flex items-start justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-all hover:border-emerald-300 hover:shadow-sm"
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Antrean Barang Keluar (SO)</p>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="font-mono text-2xl font-extrabold text-slate-900">
+                  {loading ? '...' : formatNumberID(activeSoCount)}
+                </span>
+                <span className="text-xs text-slate-500">diproses</span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">
+                {formatNumberID(data?.salesActivity.shipped ?? 0)} pengiriman selesai periode ini
+              </p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition-colors group-hover:bg-emerald-600 group-hover:text-white">
+              <Truck className="h-5 w-5" />
+            </span>
+          </Link>
+        ) : null}
       </div>
 
-      {/* Inline Custom Date Range Picker when "Manual" is selected */}
-      {period === 'custom' ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-orange-200/70 bg-orange-50/40 px-4 py-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-orange-800">
-            <Calendar className="h-4 w-4 text-orange-500" />
-            Rentang Tanggal Manual:
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <input
-              type="date"
-              value={customStart}
-              onChange={(e) => setCustomStart(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-orange-400 focus:outline-none"
-            />
-            <span className="text-slate-400">s/d</span>
-            <input
-              type="date"
-              value={customEnd}
-              onChange={(e) => setCustomEnd(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-orange-400 focus:outline-none"
-            />
-          </div>
-        </div>
-      ) : null}
-
-      {/* Customizable FLIP-Animated Dashboard Widget Grid (saved per-user) */}
+      {/* 3. Customizable FLIP-Animated Dashboard Widget Grid (saved per-user) */}
       <SortableWidgetGrid
         isEditing={isEditingLayout}
         layout={isEditingLayout ? draftLayout : layout}
@@ -1019,165 +1002,235 @@ export default function DashboardHomePage() {
           [
             {
               id: 'activity_kpi',
-              label: 'Aktivitas & 8 KPI Stok',
+              label: WIDGET_LABELS.activity_kpi,
               defaultColSpanClass: 'lg:col-span-7',
               visible: true,
               render: () => (
-                <div className="space-y-4">
-                  {/* Two Activity Cards: Pembelian (Soft Blue) & Penjualan (Soft Orange) */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {/* Aktivitas Pembelian */}
+                <div className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Posisi Stok Gudang &amp; Alur Dokumen
+                        </h3>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Ringkasan ketersediaan stok fisik serta progres dokumen masuk &amp; keluar
+                        </p>
+                      </div>
+                      <Link
+                        href="/inventory"
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-orange-50 hover:text-orange-700"
+                      >
+                        Kartu Stok
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+
+                    {/* 4 Primary Stock Numbers — High Readability */}
+                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <Link
+                        href="/inventory"
+                        className="rounded-xl border border-orange-200/80 bg-[#FFF7ED]/70 p-3.5 transition-colors hover:border-orange-300"
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-800">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-orange-600" />
+                          Siap Pakai
+                        </div>
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                          {loading ? '...' : formatNumberID(data?.inventoryKpis.available ?? 0)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">Unit bebas alokasi</p>
+                      </Link>
+
+                      <Link
+                        href="/inventory"
+                        className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 transition-colors hover:border-slate-300"
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                          <Boxes className="h-3.5 w-3.5 text-slate-500" />
+                          Total Fisik
+                        </div>
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                          {loading ? '...' : formatNumberID(data?.inventoryKpis.onHand ?? 0)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">Unit on-hand di rak</p>
+                      </Link>
+
+                      <Link
+                        href="/inventory"
+                        className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 transition-colors hover:border-slate-300"
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                          <Lock className="h-3.5 w-3.5 text-slate-500" />
+                          Dialokasikan
+                        </div>
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                          {loading ? '...' : formatNumberID(data?.inventoryKpis.allocated ?? 0)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">Terkunci untuk SO</p>
+                      </Link>
+
+                      <Link
+                        href="/master/items"
+                        className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 transition-colors hover:border-slate-300"
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                          <Archive className="h-3.5 w-3.5 text-slate-500" />
+                          SKU Aktif
+                        </div>
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                          {loading ? '...' : formatNumberID(data?.inventoryKpis.storedSkus ?? 0)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">Jenis item berstok</p>
+                      </Link>
+                    </div>
+
+                    {/* Secondary Pipeline Metrics Strip */}
+                    <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-xs sm:grid-cols-4">
+                      <Link href="/purchasing" className="flex items-center justify-between gap-2 sm:block">
+                        <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                          <ShoppingCart className="h-3 w-3 text-slate-400" />
+                          Dipesan (PO)
+                        </span>
+                        <span className="font-mono font-bold text-slate-800 sm:mt-0.5 sm:block">
+                          {loading ? '-' : formatNumberID(data?.inventoryKpis.onOrder ?? 0)}
+                        </span>
+                      </Link>
+                      <Link href="/receiving" className="flex items-center justify-between gap-2 sm:block">
+                        <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                          <Layers className="h-3 w-3 text-slate-400" />
+                          In-Transit
+                        </span>
+                        <span className="font-mono font-bold text-slate-800 sm:mt-0.5 sm:block">
+                          {loading ? '-' : formatNumberID(data?.inventoryKpis.inTransit ?? 0)}
+                        </span>
+                      </Link>
+                      <Link href="/receiving" className="flex items-center justify-between gap-2 sm:block">
+                        <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                          <PackageX className="h-3 w-3 text-rose-400" />
+                          Reject / Rusak
+                        </span>
+                        <span className="font-mono font-bold text-rose-600 sm:mt-0.5 sm:block">
+                          {loading ? '-' : formatNumberID(data?.inventoryKpis.rejected ?? 0)}
+                        </span>
+                      </Link>
+                      <Link href="/outbound" className="flex items-center justify-between gap-2 sm:block">
+                        <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                          <Truck className="h-3 w-3 text-slate-400" />
+                          Surat Jalan (DO)
+                        </span>
+                        <span className="font-mono font-bold text-slate-800 sm:mt-0.5 sm:block">
+                          {loading ? '-' : formatNumberID(data?.inventoryKpis.deliveries ?? 0)}
+                        </span>
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Clean Horizontal Document Pipelines: Inbound PO vs Outbound SO */}
+                  <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
                     <Link
                       href="/purchasing"
-                      className="group block rounded-2xl border border-blue-100/80 bg-[#EFF6FF] p-4 shadow-[0_2px_10px_rgba(37,99,235,0.04)] transition-all hover:border-blue-200 hover:shadow-md"
+                      className="rounded-xl border border-blue-100 bg-blue-50/40 p-3.5 transition-colors hover:border-blue-200"
                     >
-                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                        <ShoppingBag className="h-3.5 w-3.5 text-blue-600" />
-                        Aktivitas Pembelian
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-between">
-                        <span className="font-mono text-2xl font-extrabold tracking-tight text-slate-900">
-                          {loading ? '...' : formatNumberID(data?.purchasingActivity.total ?? 0)}
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                          <ShoppingBag className="h-3.5 w-3.5 text-blue-600" />
+                          Pembelian (PO)
                         </span>
-                        <OrangeChevronBadge />
+                        <span className="font-mono text-sm font-extrabold text-blue-700">
+                          {loading ? '...' : formatNumberID(data?.purchasingActivity.total ?? 0)} dok
+                        </span>
                       </div>
-
-                      <div className="mt-3 space-y-1.5 border-t border-blue-200/50 pt-2.5 text-[11px]">
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Draft</span>
-                          <span className="font-mono font-semibold text-slate-800">
+                      <div className="mt-2.5 grid grid-cols-4 gap-1.5 text-center">
+                        <div className="rounded-lg bg-white/90 px-1.5 py-1.5">
+                          <p className="font-mono text-xs font-bold text-slate-800">
                             {loading ? '-' : formatNumberID(data?.purchasingActivity.draft ?? 0)}
-                          </span>
+                          </p>
+                          <p className="text-[10px] text-slate-500">Draft</p>
                         </div>
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Disetujui</span>
-                          <span className="font-mono font-semibold text-slate-800">
+                        <div className="rounded-lg bg-white/90 px-1.5 py-1.5">
+                          <p className="font-mono text-xs font-bold text-slate-800">
                             {loading ? '-' : formatNumberID(data?.purchasingActivity.approved ?? 0)}
-                          </span>
+                          </p>
+                          <p className="text-[10px] text-slate-500">Approved</p>
                         </div>
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Parsial Diterima</span>
-                          <span className="font-mono font-semibold text-slate-800">
+                        <div className="rounded-lg bg-white/90 px-1.5 py-1.5">
+                          <p className="font-mono text-xs font-bold text-slate-800">
                             {loading
                               ? '-'
                               : formatNumberID(data?.purchasingActivity.partialReceived ?? 0)}
-                          </span>
+                          </p>
+                          <p className="text-[10px] text-slate-500">Parsial</p>
                         </div>
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Selesai</span>
-                          <span className="font-mono font-semibold text-slate-800">
+                        <div className="rounded-lg bg-white/90 px-1.5 py-1.5">
+                          <p className="font-mono text-xs font-bold text-emerald-700">
                             {loading ? '-' : formatNumberID(data?.purchasingActivity.completed ?? 0)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>GRN Menunggu QC</span>
-                          <span className="font-mono font-semibold text-blue-700">
-                            {loading
-                              ? '-'
-                              : formatNumberID(data?.purchasingActivity.grnPending ?? 0)}
-                          </span>
+                          </p>
+                          <p className="text-[10px] text-slate-500">Selesai</p>
                         </div>
                       </div>
                     </Link>
 
-                    {/* Aktivitas Penjualan */}
                     <Link
                       href="/outbound"
-                      className="group block rounded-2xl border border-orange-100/90 bg-[#FFF7ED] p-4 shadow-[0_2px_10px_rgba(234,88,12,0.04)] transition-all hover:border-orange-200 hover:shadow-md"
+                      className="rounded-xl border border-orange-100 bg-orange-50/40 p-3.5 transition-colors hover:border-orange-200"
                     >
-                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                        <Truck className="h-3.5 w-3.5 text-orange-600" />
-                        Aktivitas Penjualan
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-between">
-                        <span className="font-mono text-2xl font-extrabold tracking-tight text-slate-900">
-                          {loading ? '...' : formatNumberID(data?.salesActivity.total ?? 0)}
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                          <Truck className="h-3.5 w-3.5 text-orange-600" />
+                          Barang Keluar (SO)
                         </span>
-                        <OrangeChevronBadge />
+                        <span className="font-mono text-sm font-extrabold text-orange-700">
+                          {loading ? '...' : formatNumberID(data?.salesActivity.total ?? 0)} dok
+                        </span>
                       </div>
-
-                      <div className="mt-3 space-y-1.5 border-t border-orange-200/50 pt-2.5 text-[11px]">
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Dibuat (Open)</span>
-                          <span className="font-mono font-semibold text-slate-800">
+                      <div className="mt-2.5 grid grid-cols-4 gap-1.5 text-center">
+                        <div className="rounded-lg bg-white/90 px-1.5 py-1.5">
+                          <p className="font-mono text-xs font-bold text-slate-800">
                             {loading ? '-' : formatNumberID(data?.salesActivity.open ?? 0)}
-                          </span>
+                          </p>
+                          <p className="text-[10px] text-slate-500">Open</p>
                         </div>
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Reservasi</span>
-                          <span className="font-mono font-semibold text-slate-800">
+                        <div className="rounded-lg bg-white/90 px-1.5 py-1.5">
+                          <p className="font-mono text-xs font-bold text-slate-800">
                             {loading ? '-' : formatNumberID(data?.salesActivity.reserved ?? 0)}
-                          </span>
+                          </p>
+                          <p className="text-[10px] text-slate-500">Reservasi</p>
                         </div>
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Picking</span>
-                          <span className="font-mono font-semibold text-slate-800">
-                            {loading ? '-' : formatNumberID(data?.salesActivity.picking ?? 0)}
-                          </span>
+                        <div className="rounded-lg bg-white/90 px-1.5 py-1.5">
+                          <p className="font-mono text-xs font-bold text-slate-800">
+                            {loading
+                              ? '-'
+                              : formatNumberID(
+                                  (data?.salesActivity.picking ?? 0) +
+                                    (data?.salesActivity.packed ?? 0),
+                                )}
+                          </p>
+                          <p className="text-[10px] text-slate-500">Pick/Pack</p>
                         </div>
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Packed</span>
-                          <span className="font-mono font-semibold text-slate-800">
-                            {loading ? '-' : formatNumberID(data?.salesActivity.packed ?? 0)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-slate-600">
-                          <span>Terkirim</span>
-                          <span className="font-mono font-semibold text-orange-700">
+                        <div className="rounded-lg bg-white/90 px-1.5 py-1.5">
+                          <p className="font-mono text-xs font-bold text-emerald-700">
                             {loading ? '-' : formatNumberID(data?.salesActivity.shipped ?? 0)}
-                          </span>
+                          </p>
+                          <p className="text-[10px] text-slate-500">Terkirim</p>
                         </div>
                       </div>
                     </Link>
-                  </div>
-
-                  {/* 8 Compact White KPI Cards (2 rows x 4 cols) */}
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {kpiCards.map((card) => {
-                      const Icon = card.icon;
-                      return (
-                        <Link
-                          key={card.label}
-                          href={card.href}
-                          className="group flex flex-col justify-between rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200 hover:shadow-md"
-                        >
-                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                            <Icon className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-colors group-hover:text-orange-500" />
-                            <span className="truncate">{card.label}</span>
-                          </div>
-                          <div className="mt-3 flex items-center justify-between gap-1">
-                            <div className="min-w-0">
-                              <span className="font-mono text-lg font-extrabold tracking-tight text-slate-900">
-                                {loading ? '...' : formatNumberID(card.value)}
-                              </span>
-                              {card.suffix ? (
-                                <span className="ml-1 text-[10px] font-medium text-slate-400">
-                                  {card.suffix}
-                                </span>
-                              ) : null}
-                            </div>
-                            <OrangeChevronBadge />
-                          </div>
-                        </Link>
-                      );
-                    })}
                   </div>
                 </div>
               ),
             },
             {
               id: 'warehouse_donut',
-              label: 'Persebaran Gudang',
+              label: WIDGET_LABELS.warehouse_donut,
               defaultColSpanClass: 'lg:col-span-5',
               visible: true,
               render: () => (
                 <WarehouseDonutChart
                   title={
                     data?.warehouseDistribution.mode === 'category'
-                      ? 'Persebaran Kategori Barang di Gudang'
-                      : 'Persebaran Stok dalam Gudang'
+                      ? 'Persebaran Kategori di Gudang'
+                      : 'Okupansi & Persebaran Stok Gudang'
                   }
                   occupancyPercent={data?.warehouseDistribution.occupancyPercent ?? 0}
                   occupiedBins={data?.warehouseDistribution.occupiedBins ?? 0}
@@ -1188,234 +1241,167 @@ export default function DashboardHomePage() {
               ),
             },
             {
-              id: 'sales_chart',
-              label: 'Grafik Penjualan',
-              defaultColSpanClass: 'lg:col-span-6',
-              visible: canOutbound || canInventory,
-              render: () => (
-                <SmoothAreaChart
-                  title="Penjualan"
-                  data={data?.outboundTrend ?? []}
-                  variant="orange"
-                  valueLabel="Qty Keluar"
-                  orderLabel="Sales Order"
-                  loading={loading}
-                  csvFilename={`tren-penjualan-${data?.period.startDate ?? 'periode'}.csv`}
-                />
-              ),
-            },
-            {
-              id: 'top_sales_sku',
-              label: 'Penjualan Teratas (SKU)',
-              defaultColSpanClass: 'lg:col-span-6',
-              visible: canOutbound || canInventory,
-              render: () => (
-                <TopSkuCard
-                  title="Penjualan Teratas (SKU)"
-                  rows={data?.topOutboundSkus ?? []}
-                  loading={loading}
-                  emptyText="Belum ada transaksi penjualan pada periode ini."
-                />
-              ),
-            },
-            {
-              id: 'purchase_chart',
-              label: 'Grafik Pembelian',
-              defaultColSpanClass: 'lg:col-span-6',
-              visible: canPurchasing || canInventory,
-              render: () => (
-                <SmoothAreaChart
-                  title="Pembelian"
-                  data={data?.inboundTrend ?? []}
-                  variant="blue"
-                  valueLabel="Qty Masuk"
-                  orderLabel="Purchase Order"
-                  loading={loading}
-                  csvFilename={`tren-pembelian-${data?.period.startDate ?? 'periode'}.csv`}
-                />
-              ),
-            },
-            {
-              id: 'top_purchase_sku',
-              label: 'Pembelian Teratas (SKU)',
-              defaultColSpanClass: 'lg:col-span-6',
-              visible: canPurchasing || canInventory,
-              render: () => (
-                <TopSkuCard
-                  title="Pembelian Teratas (SKU)"
-                  rows={data?.topInboundSkus ?? []}
-                  loading={loading}
-                  emptyText="Belum ada transaksi pembelian pada periode ini."
-                />
-              ),
-            },
-            {
               id: 'fsn_alerts',
-              label: 'Analitik FSN & Stok Min.',
+              label: WIDGET_LABELS.fsn_alerts,
               defaultColSpanClass: 'lg:col-span-7',
               visible: canInventory,
               render: () => (
-                <div className="flex flex-col gap-4">
-                  {/* Compact FSN Summary Strip */}
-                  <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-                    <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex h-full flex-col gap-4">
+                  {/* FSN Health Card with Visual Proportional Bar */}
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h3 className="text-[14px] font-bold text-slate-900">
-                          Analitik Perputaran Stok (FSN · 90 Hari)
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Kesehatan Perputaran Stok (FSN · 90 Hari)
                         </h3>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
-                          Distribusi kecepatan perputaran barang aktif di gudang
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Proporsi barang cepat keluar vs mengendap di gudang
                         </p>
                       </div>
                       <Link
                         href="/reports"
-                        className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-[11px] font-semibold text-orange-600 transition-colors hover:bg-orange-100"
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-orange-50 hover:text-orange-700"
                       >
-                        Detail FSN
+                        Laporan FSN
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5">
+                    {/* Proportional Stacked Bar */}
+                    {totalFsnSku > 0 ? (
+                      <div className="mt-3.5 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="bg-emerald-500 transition-all"
+                          style={{ width: `${(fastSku / totalFsnSku) * 100}%` }}
+                          title={`Fast Moving: ${fastSku} SKU`}
+                        />
+                        <div
+                          className="bg-amber-400 transition-all"
+                          style={{ width: `${(slowSku / totalFsnSku) * 100}%` }}
+                          title={`Slow Moving: ${slowSku} SKU`}
+                        />
+                        <div
+                          className="bg-rose-400 transition-all"
+                          style={{ width: `${(nonSku / totalFsnSku) * 100}%` }}
+                          title={`Non-Moving: ${nonSku} SKU`}
+                        />
+                      </div>
+                    ) : null}
+
+                    <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/45 p-3.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-emerald-800">
-                            Fast Moving
+                          <span className="text-xs font-bold text-emerald-900">Fast Moving</span>
+                          <span className="font-mono text-xs font-bold text-emerald-700">
+                            {formatNumberID(fastSku)} SKU
                           </span>
-                          <Badge variant="success">Cepat</Badge>
                         </div>
-                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                        <p className="mt-1.5 font-mono text-lg font-extrabold text-slate-900">
                           {fsnQuery.isLoading
                             ? '...'
                             : formatNumberID(fsnQuery.data?.velocitySummary?.fastMovingQty ?? 0)}
-                          <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
+                          <span className="ml-1 font-sans text-xs font-normal text-slate-500">
                             unit
                           </span>
                         </p>
-                        <p className="mt-0.5 text-[11px] text-slate-600">
-                          {formatNumberID(fsnQuery.data?.velocitySummary?.fastMoving ?? 0)} SKU
-                          aktif
-                        </p>
                       </div>
 
-                      <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-3.5">
+                      <div className="rounded-xl border border-amber-100 bg-amber-50/45 p-3.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-amber-800">Slow Moving</span>
-                          <Badge variant="warning">Lambat</Badge>
+                          <span className="text-xs font-bold text-amber-900">Slow Moving</span>
+                          <span className="font-mono text-xs font-bold text-amber-700">
+                            {formatNumberID(slowSku)} SKU
+                          </span>
                         </div>
-                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                        <p className="mt-1.5 font-mono text-lg font-extrabold text-slate-900">
                           {fsnQuery.isLoading
                             ? '...'
                             : formatNumberID(fsnQuery.data?.velocitySummary?.slowMovingQty ?? 0)}
-                          <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
+                          <span className="ml-1 font-sans text-xs font-normal text-slate-500">
                             unit
                           </span>
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-slate-600">
-                          {formatNumberID(fsnQuery.data?.velocitySummary?.slowMoving ?? 0)} SKU
-                          aktif
                         </p>
                       </div>
 
-                      <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-3.5">
+                      <div className="rounded-xl border border-rose-100 bg-rose-50/45 p-3.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-rose-800">Non-Moving</span>
-                          <Badge variant="destructive">Mengendap</Badge>
+                          <span className="text-xs font-bold text-rose-900">Non-Moving</span>
+                          <span className="font-mono text-xs font-bold text-rose-700">
+                            {formatNumberID(nonSku)} SKU
+                          </span>
                         </div>
-                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                        <p className="mt-1.5 font-mono text-lg font-extrabold text-slate-900">
                           {fsnQuery.isLoading
                             ? '...'
                             : formatNumberID(fsnQuery.data?.velocitySummary?.nonMovingQty ?? 0)}
-                          <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
+                          <span className="ml-1 font-sans text-xs font-normal text-slate-500">
                             unit
                           </span>
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-slate-600">
-                          {formatNumberID(fsnQuery.data?.velocitySummary?.nonMoving ?? 0)} SKU pasif
                         </p>
                       </div>
                     </div>
                   </div>
 
                   {/* Stock Depletion Alerts */}
-                  <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+                  <div className="flex-1 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-                          <AlertTriangle className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <h3 className="text-[13.5px] font-bold text-slate-900">
-                            Peringatan Stok Minimum &amp; Estimasi Habis (
-                            {(fsnQuery.data?.stockDepletionAlerts ?? []).length})
-                          </h3>
-                          <p className="text-[11px] text-slate-500">
-                            Prioritas restock untuk item kritis (&le; 4 minggu tersisa)
-                          </p>
-                        </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Daftar Barang Perlu Restock ({depletionAlerts.length})
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Item yang menyentuh batas minimum atau estimasi habis &le; 4 minggu
+                        </p>
                       </div>
                       {canPurchasing && hasPermission('purchasing:create') ? (
                         <Link href="/purchasing">
-                          <Button
-                            size="sm"
-                            className="rounded-full bg-gradient-to-r from-orange-500 to-orange-600 text-xs text-white hover:from-orange-600 hover:to-orange-700"
-                          >
+                          <Button size="sm">
                             <ShoppingCart className="h-3.5 w-3.5" />
-                            Buat PO Restock
+                            Buat PO
                           </Button>
                         </Link>
                       ) : null}
                     </div>
 
-                    {(fsnQuery.data?.stockDepletionAlerts ?? []).length === 0 ? (
-                      <div className="px-5 py-6 text-center text-xs text-slate-400">
-                        Seluruh stok berada di atas batas minimum dan aman untuk &gt; 4 minggu ke
-                        depan.
+                    {depletionAlerts.length === 0 ? (
+                      <div className="px-5 py-8 text-center text-xs text-slate-400">
+                        Seluruh stok berada di atas batas minimum dan aman untuk &gt; 4 minggu ke depan.
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-100">
-                        {(fsnQuery.data?.stockDepletionAlerts ?? []).slice(0, 5).map((alert) => {
+                        {depletionAlerts.slice(0, 5).map((alert) => {
                           const isCritical =
                             alert.available <= 0 ||
                             (alert.estimatedWeeksLeft !== null && alert.estimatedWeeksLeft <= 2);
                           const weeksLabel =
                             alert.available <= 0
-                              ? 'STOK HABIS'
+                              ? 'HABIS'
                               : alert.estimatedWeeksLeft === null
                                 ? '≤ Min. Stok'
                                 : alert.estimatedWeeksLeft < 1
-                                  ? 'Habis < 1 mgg'
-                                  : `Habis ±${alert.estimatedWeeksLeft} mgg`;
+                                  ? '< 1 minggu'
+                                  : `±${alert.estimatedWeeksLeft} minggu`;
                           return (
                             <div
                               key={alert.id}
-                              className="flex flex-col gap-2 px-5 py-3 transition-colors hover:bg-orange-50/30 sm:flex-row sm:items-center sm:justify-between"
+                              className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-orange-50/30"
                             >
                               <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Link
-                                    href={`/master/items/detail?id=${alert.id}`}
-                                    className="font-mono text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
-                                  >
-                                    {alert.sku}
-                                  </Link>
-                                  <span className="truncate text-xs text-slate-600">
-                                    {alert.name}
-                                  </span>
-                                </div>
-                                {alert.stockAlertMessage ? (
-                                  <p className="mt-0.5 text-[11px] text-slate-500">
-                                    {alert.stockAlertMessage}
-                                  </p>
-                                ) : null}
+                                <Link
+                                  href={`/master/items/detail?id=${alert.id}`}
+                                  className="block truncate text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
+                                >
+                                  {alert.name}
+                                </Link>
+                                <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                                  {alert.sku} · Min: {formatNumberID(alert.minStock)} {alert.uomCode}
+                                </p>
                               </div>
-                              <div className="flex shrink-0 items-center gap-2.5">
+
+                              <div className="flex shrink-0 items-center gap-3">
                                 <div className="text-right">
-                                  <p className="font-mono text-xs font-bold text-slate-900">
-                                    {formatNumberID(alert.available)} {alert.uomCode}
-                                  </p>
-                                  <p className="font-mono text-[10px] text-slate-400">
-                                    Min. {formatNumberID(alert.minStock)}
+                                  <p className="font-mono text-xs font-extrabold text-slate-900">
+                                    Sisa {formatNumberID(alert.available)} {alert.uomCode}
                                   </p>
                                 </div>
                                 <Badge
@@ -1437,83 +1423,74 @@ export default function DashboardHomePage() {
             },
             {
               id: 'ops_ledger',
-              label: 'Operasional & Mutasi',
+              label: WIDGET_LABELS.ops_ledger,
               defaultColSpanClass: canInventory ? 'lg:col-span-5' : 'lg:col-span-12',
               visible: true,
               render: () => (
                 <div className="flex h-full flex-col gap-4">
-                  {/* Quick Operational Modules Strip */}
+                  {/* Compact 3-Tile Module Counters */}
                   <div className="grid grid-cols-3 gap-3">
                     {canWorkshop ? (
                       <Link
                         href="/workshop"
-                        className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
+                        className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-orange-300"
                       >
-                        <div className="flex items-center justify-between">
-                          <Wrench className="h-4 w-4 text-orange-500" />
-                          <OrangeChevronBadge />
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                          <span>WO Aktif</span>
+                          <Wrench className="h-3.5 w-3.5 text-orange-500" />
                         </div>
-                        <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
-                          {loading
-                            ? '...'
-                            : formatNumberID(data?.operationalHealth.workshopOpen ?? 0)}
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                          {loading ? '...' : formatNumberID(woOpenCount)}
                         </p>
-                        <p className="text-[11px] font-medium text-slate-500">WO Aktif</p>
                       </Link>
                     ) : null}
 
                     {canStocktake ? (
                       <Link
                         href="/stocktake"
-                        className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
+                        className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-blue-300"
                       >
-                        <div className="flex items-center justify-between">
-                          <ClipboardList className="h-4 w-4 text-blue-600" />
-                          <OrangeChevronBadge />
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                          <span>Stocktake</span>
+                          <ClipboardList className="h-3.5 w-3.5 text-blue-600" />
                         </div>
-                        <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
                           {loading
                             ? '...'
                             : formatNumberID(data?.operationalHealth.activeStocktakes ?? 0)}
                         </p>
-                        <p className="text-[11px] font-medium text-slate-500">Stocktake</p>
                       </Link>
                     ) : null}
 
                     {canFinance ? (
                       <Link
                         href="/finance/invoices"
-                        className="group rounded-xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all hover:border-orange-200"
+                        className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-rose-300"
                       >
-                        <div className="flex items-center justify-between">
-                          <ReceiptText className="h-4 w-4 text-rose-500" />
-                          <OrangeChevronBadge />
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                          <span>Inv. Selisih</span>
+                          <ReceiptText className="h-3.5 w-3.5 text-rose-500" />
                         </div>
-                        <p className="mt-2.5 font-mono text-lg font-extrabold text-slate-900">
+                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
                           {loading
                             ? '...'
                             : formatNumberID(data?.operationalHealth.invoiceDiscrepancy ?? 0)}
                         </p>
-                        <p className="text-[11px] font-medium text-slate-500">Inv. Selisih</p>
                       </Link>
                     ) : null}
                   </div>
 
                   {/* Recent Stock Ledger */}
                   {canInventory ? (
-                    <div className="flex-1 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+                    <div className="flex-1 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
                       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
                         <div>
-                          <h3 className="text-[14px] font-bold text-slate-900">
-                            Mutasi Stok Terakhir
-                          </h3>
-                          <p className="text-[11px] text-slate-500">
-                            Aktivitas Stock Ledger terbaru
-                          </p>
+                          <h3 className="text-sm font-bold text-slate-900">Mutasi Stok Terakhir</h3>
+                          <p className="text-xs text-slate-500">Pergerakan masuk &amp; keluar terbaru</p>
                         </div>
                         <Link
                           href="/inventory"
-                          className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-[11px] font-semibold text-orange-600 transition-colors hover:bg-orange-100"
+                          className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-orange-50 hover:text-orange-700"
                         >
                           Semua
                           <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1535,21 +1512,22 @@ export default function DashboardHomePage() {
                             return (
                               <div
                                 key={row.id}
-                                className="flex items-center justify-between gap-3 px-5 py-2.5 transition-colors hover:bg-slate-50/70"
+                                className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-slate-50/70"
                               >
                                 <div className="min-w-0">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono text-xs font-bold text-slate-900">
-                                      {row.item.sku}
-                                    </span>
-                                    <Badge variant="secondary" className="text-[10px]">
-                                      {row.movementType}
-                                    </Badge>
-                                  </div>
+                                  <Link
+                                    href={`/master/items/detail?id=${row.item.id}`}
+                                    className="block truncate text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
+                                  >
+                                    {row.item.name}
+                                  </Link>
                                   <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                                    <span className="font-mono text-slate-600">{row.item.sku}</span>
+                                    <span>·</span>
                                     <span>
-                                      {row.bin.warehouse.code}/{row.bin.code} ·
+                                      {row.bin.warehouse.code}/{row.bin.code}
                                     </span>
+                                    <span>·</span>
                                     <ReferenceLink
                                       referenceId={row.referenceId}
                                       referenceType={row.referenceType}
@@ -1558,18 +1536,18 @@ export default function DashboardHomePage() {
                                   </div>
                                 </div>
                                 <div className="shrink-0 text-right">
-                                  <p
-                                    className={`font-mono text-xs font-bold ${
+                                  <span
+                                    className={`inline-block rounded-md px-2 py-0.5 font-mono text-xs font-bold ${
                                       delta > 0
-                                        ? 'text-emerald-600'
+                                        ? 'bg-emerald-50 text-emerald-700'
                                         : delta < 0
-                                          ? 'text-rose-600'
-                                          : 'text-slate-700'
+                                          ? 'bg-rose-50 text-rose-700'
+                                          : 'bg-slate-100 text-slate-700'
                                     }`}
                                   >
                                     {delta > 0 ? `+${formatNumberID(delta)}` : formatNumberID(delta)}
-                                  </p>
-                                  <p className="text-[10px] text-slate-400">
+                                  </span>
+                                  <p className="mt-1 text-[10px] text-slate-400">
                                     {formatDateTimeID(row.createdAt)}
                                   </p>
                                 </div>
@@ -1581,6 +1559,72 @@ export default function DashboardHomePage() {
                     </div>
                   ) : null}
                 </div>
+              ),
+            },
+            {
+              id: 'top_sales_sku',
+              label: WIDGET_LABELS.top_sales_sku,
+              defaultColSpanClass: 'lg:col-span-6',
+              visible: canOutbound || canInventory,
+              render: () => (
+                <TopSkuCard
+                  title="Top 5 Barang Keluar (SKU)"
+                  subtitle="Item paling banyak didistribusikan pada periode terpilih"
+                  rows={data?.topOutboundSkus ?? []}
+                  loading={loading}
+                  emptyText="Belum ada transaksi barang keluar pada periode ini."
+                  accent="orange"
+                />
+              ),
+            },
+            {
+              id: 'top_purchase_sku',
+              label: WIDGET_LABELS.top_purchase_sku,
+              defaultColSpanClass: 'lg:col-span-6',
+              visible: canPurchasing || canInventory,
+              render: () => (
+                <TopSkuCard
+                  title="Top 5 Barang Masuk (SKU)"
+                  subtitle="Item paling banyak diterima ke gudang pada periode terpilih"
+                  rows={data?.topInboundSkus ?? []}
+                  loading={loading}
+                  emptyText="Belum ada transaksi barang masuk pada periode ini."
+                  accent="blue"
+                />
+              ),
+            },
+            {
+              id: 'sales_chart',
+              label: WIDGET_LABELS.sales_chart,
+              defaultColSpanClass: 'lg:col-span-6',
+              visible: canOutbound || canInventory,
+              render: () => (
+                <SmoothAreaChart
+                  title="Tren Barang Keluar / Penjualan"
+                  data={data?.outboundTrend ?? []}
+                  variant="orange"
+                  valueLabel="Qty Keluar"
+                  orderLabel="Sales Order"
+                  loading={loading}
+                  csvFilename={`tren-penjualan-${data?.period.startDate ?? 'periode'}.csv`}
+                />
+              ),
+            },
+            {
+              id: 'purchase_chart',
+              label: WIDGET_LABELS.purchase_chart,
+              defaultColSpanClass: 'lg:col-span-6',
+              visible: canPurchasing || canInventory,
+              render: () => (
+                <SmoothAreaChart
+                  title="Tren Barang Masuk / Pembelian"
+                  data={data?.inboundTrend ?? []}
+                  variant="blue"
+                  valueLabel="Qty Masuk"
+                  orderLabel="Purchase Order"
+                  loading={loading}
+                  csvFilename={`tren-pembelian-${data?.period.startDate ?? 'periode'}.csv`}
+                />
               ),
             },
           ] satisfies DashboardWidgetDefinition[]
