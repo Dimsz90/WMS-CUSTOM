@@ -677,14 +677,57 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
     // Isolate BARRACK_PIC from global Kudus warehouse stock / PO / SO numbers
     if (user.role.code === 'BARRACK_PIC') {
       const scopedCustomerId = user.customerId ?? '__UNBOUND__';
-      const [woOpen, woWaiting] = await Promise.all([
+      const hideBarrackPrice = !user.barrackShowPrice;
+      const [woOpen, woWaiting, barrackRecentWos] = await Promise.all([
         prisma.workOrder.count({
           where: { customerId: scopedCustomerId, status: { not: WorkOrderStatus.COMPLETED } },
         }),
         prisma.workOrder.count({
           where: { customerId: scopedCustomerId, status: WorkOrderStatus.WAITING_PARTS },
         }),
+        prisma.workOrder.findMany({
+          where: { customerId: scopedCustomerId },
+          include: {
+            customer: { select: { name: true } },
+            itemUnit: { select: { vinNo: true } },
+            items: { select: { qtyUsed: true, unitPrice: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 6,
+        }),
       ]);
+
+      const recentActivities = barrackRecentWos.map((wo) => {
+        const totalAmount = wo.items.reduce(
+          (sum, it) => sum + Number(it.qtyUsed) * Number(it.unitPrice ?? 0),
+          0,
+        );
+        const totalQty = wo.items.reduce((sum, it) => sum + Number(it.qtyUsed), 0);
+        const statusMeta: Record<
+          WorkOrderStatus,
+          { label: string; tone: 'success' | 'info' | 'warning' | 'danger' | 'neutral' }
+        > = {
+          OPEN: { label: 'Dibuka', tone: 'neutral' },
+          WAITING_PARTS: { label: 'Menunggu Part', tone: 'warning' },
+          IN_PROGRESS: { label: 'Dikerjakan', tone: 'info' },
+          COMPLETED: { label: 'Selesai', tone: 'success' },
+        };
+        const st = statusMeta[wo.status];
+        return {
+          id: `WO:${wo.id}`,
+          targetId: wo.id,
+          referenceType: 'WORK_ORDER' as const,
+          typeLabel: 'Work Order',
+          docNumber: wo.woNumber,
+          partyName: wo.customer.name,
+          date: wo.createdAt.toISOString(),
+          amount: !hideBarrackPrice && totalAmount > 0 ? Math.round(totalAmount) : null,
+          qtyLabel: totalQty > 0 ? `${Math.round(totalQty)} item` : (wo.itemUnit?.vinNo ?? 'Servis Unit'),
+          statusLabel: st.label,
+          statusTone: st.tone,
+        };
+      });
+
       sendSuccess(res, {
         period: {
           preset,
@@ -709,6 +752,7 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
           invoiceUnpaid: 0,
         },
         recentLedger: [],
+        recentActivities,
       });
       return;
     }
@@ -740,6 +784,11 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
       invoiceDiscrepancyCount,
       invoiceUnpaidCount,
       recentLedger,
+      recentWos,
+      recentPos,
+      recentGrns,
+      recentSos,
+      recentInvoices,
     ] = await Promise.all([
       prisma.warehouse.findMany({
         where: { isActive: true },
@@ -927,6 +976,61 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
             include: {
               item: { select: { id: true, sku: true, name: true } },
               bin: { select: { code: true, warehouse: { select: { code: true } } } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 6,
+          })
+        : Promise.resolve([]),
+      has('workshop:read')
+        ? prisma.workOrder.findMany({
+            include: {
+              customer: { select: { name: true } },
+              items: { select: { qtyUsed: true, unitPrice: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 6,
+          })
+        : Promise.resolve([]),
+      has('purchasing:read')
+        ? prisma.purchase.findMany({
+            include: {
+              supplier: { select: { name: true } },
+              items: { select: { qtyOrdered: true, unitPrice: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 6,
+          })
+        : Promise.resolve([]),
+      has('receiving:read')
+        ? prisma.goodsReceipt.findMany({
+            where: warehouseId ? { warehouseId } : {},
+            include: {
+              purchase: { select: { supplier: { select: { name: true } } } },
+              items: {
+                select: {
+                  qtyTally: true,
+                  purchaseItem: { select: { unitPrice: true } },
+                },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 6,
+          })
+        : Promise.resolve([]),
+      has('outbound:read')
+        ? prisma.salesOrder.findMany({
+            include: {
+              customer: { select: { name: true } },
+              items: { select: { qtyOrdered: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 6,
+          })
+        : Promise.resolve([]),
+      has('finance.invoice:read')
+        ? prisma.supplierInvoice.findMany({
+            include: {
+              purchase: { select: { supplier: { select: { name: true } } } },
             },
             orderBy: { createdAt: 'desc' },
             take: 6,
@@ -1155,6 +1259,174 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
       invoiceUnpaid: invoiceUnpaidCount,
     };
 
+    // 9. Cross-Module Recent Document Activity (top 6 latest across permitted modules)
+    type ActivityTone = 'success' | 'info' | 'warning' | 'danger' | 'neutral';
+    interface ActivityEntry {
+      id: string;
+      targetId: string;
+      referenceType: 'WORK_ORDER' | 'PURCHASE' | 'GOODS_RECEIPT' | 'SALES_ORDER' | 'INVOICE';
+      typeLabel: string;
+      docNumber: string;
+      partyName: string;
+      date: string;
+      sortMs: number;
+      amount: number | null;
+      qtyLabel: string | null;
+      statusLabel: string;
+      statusTone: ActivityTone;
+    }
+
+    const activityPool: ActivityEntry[] = [];
+
+    for (const inv of recentInvoices) {
+      let statusLabel = 'Belum Lunas';
+      let statusTone: ActivityTone = 'warning';
+      if (inv.matchStatus === InvoiceMatchStatus.DISCREPANCY) {
+        statusLabel = 'Selisih';
+        statusTone = 'danger';
+      } else if (inv.paymentStatus === 'PAID') {
+        statusLabel = 'Lunas';
+        statusTone = 'success';
+      } else if (inv.paymentStatus === 'PARTIAL') {
+        statusLabel = 'Parsial';
+        statusTone = 'info';
+      }
+      activityPool.push({
+        id: `INV:${inv.id}`,
+        targetId: inv.id,
+        referenceType: 'INVOICE',
+        typeLabel: 'Invoice Supplier',
+        docNumber: inv.invoiceNumber,
+        partyName: inv.purchase.supplier.name,
+        date: inv.createdAt.toISOString(),
+        sortMs: inv.createdAt.getTime(),
+        amount: Math.round(Number(inv.invoiceAmount)),
+        qtyLabel: null,
+        statusLabel,
+        statusTone,
+      });
+    }
+
+    for (const po of recentPos) {
+      const poAmount = po.items.reduce(
+        (sum, it) => sum + Number(it.qtyOrdered) * Number(it.unitPrice),
+        0,
+      );
+      const poQty = po.items.reduce((sum, it) => sum + Number(it.qtyOrdered), 0);
+      const poStatusMap: Record<PurchaseStatus, { label: string; tone: ActivityTone }> = {
+        DRAFT: { label: 'Draft', tone: 'neutral' },
+        APPROVED: { label: 'Disetujui', tone: 'success' },
+        PARTIAL_RECEIVED: { label: 'Parsial', tone: 'info' },
+        COMPLETED: { label: 'Selesai', tone: 'success' },
+        CANCELLED: { label: 'Dibatalkan', tone: 'danger' },
+      };
+      const st = poStatusMap[po.status];
+      activityPool.push({
+        id: `PO:${po.id}`,
+        targetId: po.id,
+        referenceType: 'PURCHASE',
+        typeLabel: 'Purchase Order',
+        docNumber: po.poNumber,
+        partyName: po.supplier.name,
+        date: po.createdAt.toISOString(),
+        sortMs: po.createdAt.getTime(),
+        amount: poAmount > 0 ? Math.round(poAmount) : null,
+        qtyLabel: `${Math.round(poQty)} unit`,
+        statusLabel: st.label,
+        statusTone: st.tone,
+      });
+    }
+
+    for (const grn of recentGrns) {
+      const grnAmount = grn.items.reduce(
+        (sum, it) => sum + Number(it.qtyTally) * Number(it.purchaseItem.unitPrice),
+        0,
+      );
+      const grnQty = grn.items.reduce((sum, it) => sum + Number(it.qtyTally), 0);
+      const grnStatusMap: Record<InspectionStatus, { label: string; tone: ActivityTone }> = {
+        PENDING: { label: 'Menunggu QC', tone: 'warning' },
+        PASSED: { label: 'Diterima', tone: 'success' },
+        PARTIAL_REJECT: { label: 'Parsial QC', tone: 'info' },
+        REJECTED: { label: 'Ditolak', tone: 'danger' },
+      };
+      const st = grnStatusMap[grn.inspectionStatus];
+      activityPool.push({
+        id: `GRN:${grn.id}`,
+        targetId: grn.id,
+        referenceType: 'GOODS_RECEIPT',
+        typeLabel: 'Penerimaan GRN',
+        docNumber: grn.grnNumber,
+        partyName: grn.purchase.supplier.name,
+        date: grn.createdAt.toISOString(),
+        sortMs: grn.createdAt.getTime(),
+        amount: grnAmount > 0 ? Math.round(grnAmount) : null,
+        qtyLabel: `${Math.round(grnQty)} unit`,
+        statusLabel: st.label,
+        statusTone: st.tone,
+      });
+    }
+
+    for (const wo of recentWos) {
+      const woAmount = wo.items.reduce(
+        (sum, it) => sum + Number(it.qtyUsed) * Number(it.unitPrice),
+        0,
+      );
+      const woQty = wo.items.reduce((sum, it) => sum + Number(it.qtyUsed), 0);
+      const woStatusMap: Record<WorkOrderStatus, { label: string; tone: ActivityTone }> = {
+        OPEN: { label: 'Dibuka', tone: 'neutral' },
+        WAITING_PARTS: { label: 'Menunggu Part', tone: 'warning' },
+        IN_PROGRESS: { label: 'Dikerjakan', tone: 'info' },
+        COMPLETED: { label: 'Selesai', tone: 'success' },
+      };
+      const st = woStatusMap[wo.status];
+      activityPool.push({
+        id: `WO:${wo.id}`,
+        targetId: wo.id,
+        referenceType: 'WORK_ORDER',
+        typeLabel: 'Work Order',
+        docNumber: wo.woNumber,
+        partyName: wo.customer.name,
+        date: wo.createdAt.toISOString(),
+        sortMs: wo.createdAt.getTime(),
+        amount: woAmount > 0 ? Math.round(woAmount) : null,
+        qtyLabel: woQty > 0 ? `${Math.round(woQty)} item` : 'Servis Unit',
+        statusLabel: st.label,
+        statusTone: st.tone,
+      });
+    }
+
+    for (const so of recentSos) {
+      const soQty = so.items.reduce((sum, it) => sum + Number(it.qtyOrdered), 0);
+      const soStatusMap: Record<SalesOrderStatus, { label: string; tone: ActivityTone }> = {
+        OPEN: { label: 'Dibuka', tone: 'warning' },
+        RESERVED: { label: 'Reservasi', tone: 'info' },
+        PICKING: { label: 'Picking', tone: 'info' },
+        PACKED: { label: 'Dikemas', tone: 'info' },
+        SHIPPED: { label: 'Terkirim', tone: 'success' },
+        CANCELLED: { label: 'Dibatalkan', tone: 'danger' },
+      };
+      const st = soStatusMap[so.status];
+      activityPool.push({
+        id: `SO:${so.id}`,
+        targetId: so.id,
+        referenceType: 'SALES_ORDER',
+        typeLabel: 'Sales Order',
+        docNumber: so.soNumber,
+        partyName: so.customer.name,
+        date: so.createdAt.toISOString(),
+        sortMs: so.createdAt.getTime(),
+        amount: null,
+        qtyLabel: `${Math.round(soQty)} unit`,
+        statusLabel: st.label,
+        statusTone: st.tone,
+      });
+    }
+
+    const recentActivities = activityPool
+      .sort((a, b) => b.sortMs - a.sortMs)
+      .slice(0, 6)
+      .map(({ sortMs: _ignore, ...rest }) => rest);
+
     sendSuccess(res, {
       period: {
         preset,
@@ -1179,6 +1451,7 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
       topInboundSkus,
       operationalHealth,
       recentLedger,
+      recentActivities,
     });
   } catch (error) {
     next(error);
@@ -1186,6 +1459,8 @@ export async function getDashboardSummary(req: Request, res: Response, next: Nex
 }
 
 const ALLOWED_DASHBOARD_WIDGETS = [
+  'shortcuts',
+  'recent_activity',
   'activity_kpi',
   'warehouse_donut',
   'sales_chart',
@@ -1197,9 +1472,10 @@ const ALLOWED_DASHBOARD_WIDGETS = [
 ] as const;
 
 const DashboardLayoutPayloadSchema = z.object({
-  order: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).min(1).max(20),
-  hidden: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).max(20).default([]),
-  wide: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).max(20).optional().default([]),
+  order: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).min(1).max(25),
+  hidden: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).max(25).default([]),
+  wide: z.array(z.enum(ALLOWED_DASHBOARD_WIDGETS)).max(25).optional().default([]),
+  shortcuts: z.array(z.string().trim().min(1).max(40)).max(15).optional(),
   layoutVersion: z.number().int().optional(),
 });
 
@@ -1241,12 +1517,27 @@ export async function getDashboardLayout(req: Request, res: Response, next: Next
     }
 
     const data = validated.data;
-    // Migrate pre-v2 saved layouts so sales_chart & purchase_chart default to hidden
-    if ((data.layoutVersion ?? 1) < 2) {
-      const migratedHidden = Array.from(
-        new Set([...data.hidden, 'sales_chart' as const, 'purchase_chart' as const]),
+    const ver = data.layoutVersion ?? 1;
+    if (ver < 3) {
+      const migratedHidden =
+        ver < 2
+          ? Array.from(
+              new Set([...data.hidden, 'sales_chart' as const, 'purchase_chart' as const]),
+            )
+          : data.hidden;
+      const migratedOrder = Array.from(
+        new Set([
+          'shortcuts' as const,
+          'recent_activity' as const,
+          ...data.order,
+        ]),
       );
-      sendSuccess(res, { ...data, hidden: migratedHidden, layoutVersion: 2 });
+      sendSuccess(res, {
+        ...data,
+        order: migratedOrder,
+        hidden: migratedHidden,
+        layoutVersion: 3,
+      });
       return;
     }
 
@@ -1269,11 +1560,16 @@ export async function saveDashboardLayout(req: Request, res: Response, next: Nex
     const dedupedHidden = Array.from(new Set(parsed.data.hidden));
     const dedupedWide = Array.from(new Set(parsed.data.wide));
 
+    const dedupedShortcuts = parsed.data.shortcuts
+      ? Array.from(new Set(parsed.data.shortcuts))
+      : undefined;
+
     const payload = {
       order: dedupedOrder,
       hidden: dedupedHidden,
       wide: dedupedWide,
-      layoutVersion: 2,
+      ...(dedupedShortcuts !== undefined ? { shortcuts: dedupedShortcuts } : {}),
+      layoutVersion: 3,
     };
     const serialized = JSON.stringify(payload);
 

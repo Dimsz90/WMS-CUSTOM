@@ -12,6 +12,8 @@ import {
 import { cn } from '@/lib/utils';
 
 export type DashboardWidgetId =
+  | 'shortcuts'
+  | 'recent_activity'
   | 'activity_kpi'
   | 'warehouse_donut'
   | 'sales_chart'
@@ -25,6 +27,7 @@ export interface DashboardLayoutConfig {
   order: DashboardWidgetId[];
   hidden: DashboardWidgetId[];
   wide: DashboardWidgetId[];
+  shortcuts?: string[];
   layoutVersion?: number;
 }
 
@@ -38,6 +41,8 @@ export interface DashboardWidgetDefinition {
 
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayoutConfig = {
   order: [
+    'shortcuts',
+    'recent_activity',
     'activity_kpi',
     'warehouse_donut',
     'fsn_alerts',
@@ -49,6 +54,7 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayoutConfig = {
   ],
   hidden: ['sales_chart', 'purchase_chart'],
   wide: [],
+  layoutVersion: 3,
 };
 
 interface SortableWidgetGridProps {

@@ -47,6 +47,12 @@ import {
   WarehouseDonutChart,
   type DistributionSlice,
 } from '@/components/dashboard/warehouse-donut-chart';
+import {
+  DashboardRecentActivityCard,
+  DashboardShortcutsCard,
+  resolveAvailableShortcuts,
+  type DashboardRecentActivityRow,
+} from '@/components/dashboard/shortcuts-and-activity';
 import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -135,6 +141,7 @@ interface DashboardSummaryResponse {
     invoiceUnpaid: number;
   };
   recentLedger: RecentLedgerRow[];
+  recentActivities?: DashboardRecentActivityRow[];
 }
 
 interface DashboardVelocityAlert {
@@ -174,6 +181,8 @@ const PERIOD_OPTIONS: Array<{ key: PeriodPreset; label: string }> = [
 ];
 
 const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
+  shortcuts: 'Pintasan Cepat (Shortcuts)',
+  recent_activity: 'Aktivitas Dokumen Terbaru',
   activity_kpi: 'Posisi Stok & Pipeline',
   warehouse_donut: 'Okupansi & Persebaran Gudang',
   fsn_alerts: 'Kesehatan Stok (FSN) & Peringatan Habis',
@@ -306,8 +315,8 @@ export default function DashboardHomePage() {
     new Date().toISOString().slice(0, 10),
   );
 
-  // Per-user customizable dashboard layout state (v2 defaults sales_chart & purchase_chart to hidden)
-  const storageKey = user?.id ? `wms_mti_dashboard_layout_v2_${user.id}` : null;
+  // Per-user customizable dashboard layout state (v3 includes Shortcuts + Recent Activity & hides charts by default)
+  const storageKey = user?.id ? `wms_mti_dashboard_layout_v3_${user.id}` : null;
   const [layout, setLayout] = React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
   const [draftLayout, setDraftLayout] =
     React.useState<DashboardLayoutConfig>(DEFAULT_DASHBOARD_LAYOUT);
@@ -348,6 +357,8 @@ export default function DashboardHomePage() {
               ? (parsed.hidden as DashboardWidgetId[])
               : DEFAULT_DASHBOARD_LAYOUT.hidden,
             wide: Array.isArray(parsed.wide) ? (parsed.wide as DashboardWidgetId[]) : [],
+            ...(Array.isArray(parsed.shortcuts) ? { shortcuts: parsed.shortcuts } : {}),
+            layoutVersion: parsed.layoutVersion ?? 3,
           });
         }
       }
@@ -372,6 +383,8 @@ export default function DashboardHomePage() {
       order: serverLayout.order,
       hidden: serverLayout.hidden ?? [],
       wide: serverLayout.wide ?? [],
+      ...(Array.isArray(serverLayout.shortcuts) ? { shortcuts: serverLayout.shortcuts } : {}),
+      layoutVersion: serverLayout.layoutVersion ?? 3,
     };
     setLayout(normalized);
     if (storageKey && typeof window !== 'undefined') {
@@ -391,6 +404,8 @@ export default function DashboardHomePage() {
         order: saved.order,
         hidden: saved.hidden ?? [],
         wide: saved.wide ?? [],
+        ...(Array.isArray(saved.shortcuts) ? { shortcuts: saved.shortcuts } : {}),
+        layoutVersion: saved.layoutVersion ?? 3,
       };
       setLayout(normalized);
       setIsEditingLayout(false);
@@ -420,7 +435,22 @@ export default function DashboardHomePage() {
   };
 
   const resetDraftLayout = () => {
-    setDraftLayout(DEFAULT_DASHBOARD_LAYOUT);
+    setDraftLayout((prev) => ({
+      ...DEFAULT_DASHBOARD_LAYOUT,
+      ...(prev.shortcuts ? { shortcuts: prev.shortcuts } : {}),
+    }));
+  };
+
+  const handleSaveShortcuts = (nextShortcutIds: string[]) => {
+    const base = isEditingLayout ? draftLayout : layout;
+    const nextConfig: DashboardLayoutConfig = {
+      ...base,
+      shortcuts: nextShortcutIds,
+    };
+    if (isEditingLayout) {
+      setDraftLayout(nextConfig);
+    }
+    saveLayoutMutation.mutate(nextConfig);
   };
 
   const canInventory = hasPermission('inventory:read');
@@ -430,6 +460,21 @@ export default function DashboardHomePage() {
   const canWorkshop = hasPermission('workshop:read');
   const canFinance = hasPermission('finance.invoice:read');
   const canStocktake = hasPermission('stocktake:read');
+  const canAudit = hasPermission('rbac:read');
+
+  const availableShortcuts = React.useMemo(
+    () => resolveAvailableShortcuts(hasPermission, isBarrackPic),
+    [hasPermission, isBarrackPic],
+  );
+  const viewAllActivityHref = isBarrackPic
+    ? '/workshop'
+    : canAudit
+      ? '/settings/audit-logs'
+      : canInventory
+        ? '/inventory'
+        : canWorkshop
+          ? '/workshop'
+          : '/purchasing';
 
   const summaryQuery = useQuery({
     queryKey: [
@@ -556,6 +601,19 @@ export default function DashboardHomePage() {
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{item.desc}</p>
               </div>
             ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <DashboardShortcutsCard availableShortcuts={availableShortcuts} />
+          </div>
+          <div className="lg:col-span-8">
+            <DashboardRecentActivityCard
+              rows={data?.recentActivities ?? []}
+              loading={loading}
+              viewAllHref={viewAllActivityHref}
+            />
           </div>
         </div>
       </div>
@@ -1000,6 +1058,33 @@ export default function DashboardHomePage() {
         onChangeLayout={setDraftLayout}
         widgets={
           [
+            {
+              id: 'shortcuts',
+              label: WIDGET_LABELS.shortcuts,
+              defaultColSpanClass: 'lg:col-span-4',
+              visible: availableShortcuts.length > 0,
+              render: () => (
+                <DashboardShortcutsCard
+                  availableShortcuts={availableShortcuts}
+                  savedShortcutIds={(isEditingLayout ? draftLayout : layout).shortcuts}
+                  isSaving={saveLayoutMutation.isPending}
+                  onSaveShortcuts={handleSaveShortcuts}
+                />
+              ),
+            },
+            {
+              id: 'recent_activity',
+              label: WIDGET_LABELS.recent_activity,
+              defaultColSpanClass: 'lg:col-span-8',
+              visible: true,
+              render: () => (
+                <DashboardRecentActivityCard
+                  rows={data?.recentActivities ?? []}
+                  loading={loading}
+                  viewAllHref={viewAllActivityHref}
+                />
+              ),
+            },
             {
               id: 'activity_kpi',
               label: WIDGET_LABELS.activity_kpi,
