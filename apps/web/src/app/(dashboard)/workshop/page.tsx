@@ -59,6 +59,7 @@ interface PartOption {
   sku: string;
   name: string;
   itemType: ItemTypeValue;
+  uom?: { code: string; name: string } | null;
   parentUnits?: Array<{ parentItemId: string; positionNotes: string | null }>;
 }
 
@@ -102,7 +103,7 @@ export default function WorkshopPage() {
   const [mechanicId, setMechanicId] = React.useState('');
   const [complaintNotes, setComplaintNotes] = React.useState('');
   const [suggestedRows, setSuggestedRows] = React.useState<
-    Array<{ key: string; itemId: string; qtyRequested: number; notes: string }>
+    Array<{ key: string; itemId: string; uomCode: string; qtyRequested: number; notes: string }>
   >([]);
 
   const woQuery = useQuery({
@@ -466,7 +467,7 @@ export default function WorkshopPage() {
                 onClick={() =>
                   setSuggestedRows((prev) => [
                     ...prev,
-                    { key: `${Date.now()}-${prev.length}`, itemId: '', qtyRequested: 1, notes: '' },
+                    { key: `${Date.now()}-${prev.length}`, itemId: '', uomCode: '', qtyRequested: 1, notes: '' },
                   ])
                 }
               >
@@ -477,17 +478,30 @@ export default function WorkshopPage() {
 
             {suggestedRows.length > 0 ? (
               <div className="space-y-2">
+                <div className="hidden px-2.5 text-[11px] font-bold uppercase tracking-wide text-slate-500 sm:grid sm:grid-cols-12 sm:gap-2">
+                  <div className="sm:col-span-5">Sparepart / Item</div>
+                  <div className="sm:col-span-2">Jumlah (Qty)</div>
+                  <div className="sm:col-span-2">Satuan</div>
+                  <div className="sm:col-span-3">Catatan</div>
+                </div>
                 {suggestedRows.map((row, idx) => (
                   <div
                     key={row.key}
                     className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200/70 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
                   >
-                    <div className="sm:col-span-6">
+                    <div className="sm:col-span-5">
+                      <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                        Sparepart / Item
+                      </Label>
                       <AsyncSearchableSelect<PartOption>
                         value={row.itemId}
-                        onChange={(val) =>
+                        onChange={(val, chosen) =>
                           setSuggestedRows((prev) =>
-                            prev.map((r) => (r.key === row.key ? { ...r, itemId: val } : r)),
+                            prev.map((r) =>
+                              r.key === row.key
+                                ? { ...r, itemId: val, uomCode: chosen?.uom?.code ?? (val ? r.uomCode : '') }
+                                : r,
+                            ),
                           )
                         }
                         endpoint="/items"
@@ -505,49 +519,69 @@ export default function WorkshopPage() {
                           const match = selectedUnitItemId
                             ? (it.parentUnits ?? []).find((p) => p.parentItemId === selectedUnitItemId)
                             : undefined;
+                          const uomTag = it.uom?.code ? `${it.uom.code} · ` : '';
                           return {
                             value: it.id,
                             label: `${match ? '★ ' : ''}${it.sku} — ${it.name}`,
-                            sublabel: match ? 'Cocok untuk Unit Ini' : it.itemType,
+                            sublabel: match ? `${uomTag}Cocok untuk Unit Ini` : `${uomTag}${it.itemType}`,
                           };
                         }}
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <Input
-                        type="number"
-                        min="0.001"
-                        step="any"
-                        value={row.qtyRequested}
-                        onChange={(e) =>
-                          setSuggestedRows((prev) =>
-                            prev.map((r) =>
-                              r.key === row.key ? { ...r, qtyRequested: Number(e.target.value) } : r,
-                            ),
-                          )
-                        }
-                        placeholder="Qty"
-                        className="h-9 text-xs"
-                      />
+                    <div className="grid grid-cols-2 gap-2 sm:col-span-4 sm:grid-cols-4">
+                      <div className="sm:col-span-2">
+                        <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                          Jumlah (Qty)
+                        </Label>
+                        <Input
+                          type="number"
+                          min="0.001"
+                          step="any"
+                          value={row.qtyRequested}
+                          onChange={(e) =>
+                            setSuggestedRows((prev) =>
+                              prev.map((r) =>
+                                r.key === row.key ? { ...r, qtyRequested: Number(e.target.value) } : r,
+                              ),
+                            )
+                          }
+                          placeholder="Qty"
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                          Satuan
+                        </Label>
+                        <div className="flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs font-bold text-slate-700">
+                          {row.uomCode || <span className="font-sans font-normal text-slate-400">-</span>}
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 sm:col-span-4">
-                      <Input
-                        value={row.notes}
-                        onChange={(e) =>
-                          setSuggestedRows((prev) =>
-                            prev.map((r) => (r.key === row.key ? { ...r, notes: e.target.value } : r)),
-                          )
-                        }
-                        placeholder="Catatan (opsional)"
-                        className="h-9 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setSuggestedRows((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                    <div className="sm:col-span-3">
+                      <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                        Catatan
+                      </Label>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          value={row.notes}
+                          onChange={(e) =>
+                            setSuggestedRows((prev) =>
+                              prev.map((r) => (r.key === row.key ? { ...r, notes: e.target.value } : r)),
+                            )
+                          }
+                          placeholder="Catatan (opsional)"
+                          className="h-9 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSuggestedRows((prev) => prev.filter((_, i) => i !== idx))}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Hapus baris"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}

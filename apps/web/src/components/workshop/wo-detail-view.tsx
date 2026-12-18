@@ -135,6 +135,7 @@ interface ItemOption {
   name: string;
   itemType: ItemTypeValue;
   defaultPrice?: number | null;
+  uom?: { code: string; name: string } | null;
   parentUnits?: Array<{ parentItemId: string; positionNotes: string | null }>;
 }
 
@@ -415,8 +416,16 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
   const isWarehouseRole = ['SUPER_ADMIN', 'WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF'].includes(roleCode);
 
   const [requestRows, setRequestRows] = React.useState<
-    Array<{ key: string; itemId: string; qtyRequested: number; notes: string }>
-  >([{ key: 'init', itemId: '', qtyRequested: 1, notes: '' }]);
+    Array<{
+      key: string;
+      itemId: string;
+      initialLabel?: string;
+      uomCode: string;
+      uomName?: string;
+      qtyRequested: number;
+      notes: string;
+    }>
+  >([{ key: 'init', itemId: '', uomCode: '', qtyRequested: 1, notes: '' }]);
 
   const [issueMap, setIssueMap] = React.useState<Record<string, IssueRowState>>({});
   const [serviceItemId, setServiceItemId] = React.useState('');
@@ -478,7 +487,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
   }, [wo.id, pendingRequests.length]);
 
   React.useEffect(() => {
-    setRequestRows([{ key: `${Date.now()}`, itemId: '', qtyRequested: 1, notes: '' }]);
+    setRequestRows([{ key: `${Date.now()}`, itemId: '', uomCode: '', qtyRequested: 1, notes: '' }]);
     setServiceItemId('');
     setServiceQty(1);
     setServicePrice(0);
@@ -517,7 +526,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
     },
     onSuccess: (updated) => {
       toast.success('Permintaan part dikirim ke Staff Gudang (Status: Menunggu Part).');
-      setRequestRows([{ key: `${Date.now()}`, itemId: '', qtyRequested: 1, notes: '' }]);
+      setRequestRows([{ key: `${Date.now()}`, itemId: '', uomCode: '', qtyRequested: 1, notes: '' }]);
       invalidateAll(updated);
     },
     onError: (err) =>
@@ -950,6 +959,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                           suggestedParts.map((sp, i) => ({
                             key: `sug-${sp.id}-${i}`,
                             itemId: sp.itemId,
+                            initialLabel: `${sp.item.sku} — ${sp.item.name}`,
+                            uomCode: sp.item.uomCode,
                             qtyRequested: sp.qtyRequested,
                             notes: sp.notes ?? '',
                           })),
@@ -1006,7 +1017,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     onClick={() =>
                       setRequestRows((prev) => [
                         ...prev,
-                        { key: `${Date.now()}-${prev.length}`, itemId: '', qtyRequested: 1, notes: '' },
+                        {
+                          key: `${Date.now()}-${prev.length}`,
+                          itemId: '',
+                          uomCode: '',
+                          qtyRequested: 1,
+                          notes: '',
+                        },
                       ])
                     }
                   >
@@ -1015,18 +1032,40 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                   </Button>
                 </div>
 
+                {/* Desktop Column Headers */}
+                <div className="hidden px-3 text-[11px] font-bold uppercase tracking-wide text-slate-500 sm:grid sm:grid-cols-12 sm:gap-2">
+                  <div className="sm:col-span-5">Sparepart / Item *</div>
+                  <div className="sm:col-span-2">Jumlah (Qty) *</div>
+                  <div className="sm:col-span-2">Satuan</div>
+                  <div className="sm:col-span-3">Catatan</div>
+                </div>
+
                 <div className="space-y-2.5">
                   {requestRows.map((row, idx) => (
                     <div
                       key={row.key}
                       className="grid grid-cols-1 gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-12 sm:items-center"
                     >
-                      <div className="sm:col-span-6">
+                      <div className="sm:col-span-5">
+                        <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                          Sparepart / Item *
+                        </Label>
                         <AsyncSearchableSelect<ItemOption>
                           value={row.itemId}
-                          onChange={(val) =>
+                          initialLabel={row.initialLabel}
+                          onChange={(val, chosen) =>
                             setRequestRows((prev) =>
-                              prev.map((r) => (r.key === row.key ? { ...r, itemId: val } : r)),
+                              prev.map((r) =>
+                                r.key === row.key
+                                  ? {
+                                      ...r,
+                                      itemId: val,
+                                      initialLabel: chosen ? `${chosen.sku} — ${chosen.name}` : undefined,
+                                      uomCode: chosen?.uom?.code ?? (val ? r.uomCode : ''),
+                                      uomName: chosen?.uom?.name ?? undefined,
+                                    }
+                                  : r,
+                              ),
                             )
                           }
                           endpoint="/items"
@@ -1045,54 +1084,77 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                             const match = unitItemId
                               ? (it.parentUnits ?? []).find((p) => p.parentItemId === unitItemId)
                               : undefined;
+                            const uomTag = it.uom?.code ? `${it.uom.code} · ` : '';
                             return {
                               value: it.id,
                               label: `${match ? '★ ' : ''}${it.sku} — ${it.name}`,
                               sublabel: match
-                                ? `Cocok untuk Unit Ini${match.positionNotes ? ` (${match.positionNotes})` : ''}`
-                                : it.itemType,
+                                ? `${uomTag}Cocok untuk Unit Ini${match.positionNotes ? ` (${match.positionNotes})` : ''}`
+                                : `${uomTag}${it.itemType}`,
                             };
                           }}
                         />
                       </div>
-                      <div className="sm:col-span-2">
-                        <Input
-                          type="number"
-                          min="0.001"
-                          step="any"
-                          value={row.qtyRequested}
-                          onChange={(e) =>
-                            setRequestRows((prev) =>
-                              prev.map((r) =>
-                                r.key === row.key ? { ...r, qtyRequested: Number(e.target.value) } : r,
-                              ),
-                            )
-                          }
-                          placeholder="Qty"
-                          className="h-9 text-xs"
-                          required
-                        />
-                      </div>
-                      <div className="flex items-center gap-1.5 sm:col-span-4">
-                        <Input
-                          value={row.notes}
-                          onChange={(e) =>
-                            setRequestRows((prev) =>
-                              prev.map((r) => (r.key === row.key ? { ...r, notes: e.target.value } : r)),
-                            )
-                          }
-                          placeholder="Catatan (opsional)"
-                          className="h-9 text-xs"
-                        />
-                        {requestRows.length > 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => setRequestRows((prev) => prev.filter((_, i) => i !== idx))}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                      <div className="grid grid-cols-2 gap-2 sm:col-span-4 sm:grid-cols-4">
+                        <div className="sm:col-span-2">
+                          <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                            Jumlah (Qty) *
+                          </Label>
+                          <Input
+                            type="number"
+                            min="0.001"
+                            step="any"
+                            value={row.qtyRequested}
+                            onChange={(e) =>
+                              setRequestRows((prev) =>
+                                prev.map((r) =>
+                                  r.key === row.key ? { ...r, qtyRequested: Number(e.target.value) } : r,
+                                ),
+                              )
+                            }
+                            placeholder="Qty"
+                            className="h-9 text-xs"
+                            required
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                            Satuan
+                          </Label>
+                          <div
+                            className="flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 font-mono text-xs font-bold text-slate-700"
+                            title={row.uomName || 'Satuan barang (otomatis dari Master Item)'}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        ) : null}
+                            {row.uomCode || <span className="font-sans font-normal text-slate-400">-</span>}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="sm:col-span-3">
+                        <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                          Catatan
+                        </Label>
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            value={row.notes}
+                            onChange={(e) =>
+                              setRequestRows((prev) =>
+                                prev.map((r) => (r.key === row.key ? { ...r, notes: e.target.value } : r)),
+                              )
+                            }
+                            placeholder="Catatan (opsional)"
+                            className="h-9 text-xs"
+                          />
+                          {requestRows.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() => setRequestRows((prev) => prev.filter((_, i) => i !== idx))}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                              title="Hapus baris"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   ))}
