@@ -12,7 +12,7 @@ import { buildPaginationMeta, sendSuccess } from '../utils/response';
 
 let barrackRoleEnsured = false;
 
-async function ensureBarrackPicRole(): Promise<void> {
+export async function ensureBarrackPicRole(): Promise<void> {
   if (barrackRoleEnsured) return;
   try {
     const existing = await prisma.role.findUnique({ where: { code: 'BARRACK_PIC' } });
@@ -20,8 +20,8 @@ async function ensureBarrackPicRole(): Promise<void> {
       const created = await prisma.role.create({
         data: {
           code: 'BARRACK_PIC',
-          name: 'PIC Barak / Satuan',
-          description: 'Mengajukan Work Order dan memantau progres unit khusus untuk barak/satuan terkait.',
+          name: 'PIC Lokasi / Site',
+          description: 'Mengajukan Work Order dan memantau progres unit khusus untuk lokasi/site terkait.',
           isSystem: true,
         },
       });
@@ -37,6 +37,14 @@ async function ensureBarrackPicRole(): Promise<void> {
           skipDuplicates: true,
         });
       }
+    } else if (existing.name.toLowerCase().includes('barak')) {
+      await prisma.role.update({
+        where: { id: existing.id },
+        data: {
+          name: 'PIC Lokasi / Site',
+          description: 'Mengajukan Work Order dan memantau progres unit khusus untuk lokasi/site terkait.',
+        },
+      });
     }
     barrackRoleEnsured = true;
   } catch {

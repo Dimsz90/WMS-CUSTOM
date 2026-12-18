@@ -583,7 +583,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
         barrackSignature: barrackSignature,
       }),
     onSuccess: (updated) => {
-      toast.success('Tanda tangan BAST (Mekanik & PIC Barak) berhasil disimpan.');
+      toast.success('Tanda tangan BAST (Mekanik & PIC Lokasi) berhasil disimpan.');
       invalidateAll(updated);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan tanda tangan.'),
@@ -689,7 +689,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 onClick={() => statusMutation.mutate({ status: 'COMPLETED' })}
                 title={
                   !canComplete
-                    ? 'Wajib Foto BEFORE, Foto AFTER, serta TTD Mekanik & PIC Barak'
+                    ? 'Wajib Foto BEFORE, Foto AFTER, serta TTD Mekanik & PIC Lokasi'
                     : 'Tandai Work Order selesai'
                 }
               >
@@ -927,14 +927,14 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
               </div>
             ) : null}
 
-            {/* Usulan Sparepart dari PIC Barak (untuk dianalisa Mekanik) */}
+            {/* Usulan Sparepart dari PIC Lokasi (untuk dianalisa Mekanik) */}
             {suggestedParts.length > 0 ? (
               <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                       <ClipboardList className="h-4 w-4 text-blue-600" />
-                      Usulan Sparepart dari Pengajuan Barak ({suggestedParts.length})
+                      Usulan Sparepart dari Pengajuan Lokasi ({suggestedParts.length})
                     </h2>
                     <p className="text-[11px] text-slate-600">
                       Daftar ini diajukan saat pembuatan WO untuk dianalisa Mekanik sebelum diajukan resmi ke Gudang Kudus.
@@ -1240,7 +1240,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       Berita Acara Serah Terima (Dual Tanda Tangan)
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Wajib ditandatangani oleh <strong>Mekanik / PIC WO</strong> dan <strong>PIC Barak</strong> langsung di perangkat mekanik sebelum menyelesaikan WO.
+                      Wajib ditandatangani oleh <strong>Mekanik / PIC WO</strong> dan <strong>PIC Lokasi</strong> langsung di perangkat mekanik sebelum menyelesaikan WO.
                     </p>
                   </div>
                   <Badge variant={hasDualSignatures ? 'success' : 'warning'}>
@@ -1270,17 +1270,17 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
 
                   <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
                     <div>
-                      <Label className="text-[11px]">Nama PIC Barak Penerima *</Label>
+                      <Label className="text-[11px]">Nama PIC Lokasi Penerima *</Label>
                       <Input
                         value={barrackSignerName}
                         onChange={(e) => setBarrackSignerName(e.target.value)}
-                        placeholder="Nama jelas PIC Barak di lokasi"
+                        placeholder="Nama jelas PIC Lokasi penerima"
                         disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
                         className="h-9 text-xs"
                       />
                     </div>
                     <SignaturePad
-                      label="Tanda Tangan PIC Barak"
+                      label="Tanda Tangan PIC Lokasi"
                       initialDataUrl={wo.signatures?.barrackSignature}
                       disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
                       onChange={setBarrackSignature}
@@ -1323,7 +1323,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
 
               <div className="space-y-3 divide-y divide-slate-100">
                 <div>
-                  <p className="text-[11px] font-medium text-slate-400">Pelanggan</p>
+                  <p className="text-[11px] font-medium text-slate-400">Lokasi / Site Tujuan</p>
                   <p className="mt-0.5 font-semibold text-slate-900">{wo.customer.name}</p>
                   <p className="font-mono text-[11px] text-slate-500">{wo.customer.code}</p>
                 </div>

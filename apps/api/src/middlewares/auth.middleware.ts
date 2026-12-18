@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { getBarrackShowPrice, getUserCustomerScope } from '../lib/barrack-settings';
 import { verifyAuthToken } from '../lib/jwt';
 import { prisma, runWithAuditUser } from '../lib/prisma';
+import { ensureBarrackPicRole } from '../controllers/roles.controller';
 
 export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
@@ -24,6 +25,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
 
   try {
     const payload = verifyAuthToken(token);
+    await ensureBarrackPicRole();
 
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },

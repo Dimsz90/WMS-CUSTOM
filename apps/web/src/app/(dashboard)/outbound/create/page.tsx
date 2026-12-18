@@ -322,20 +322,20 @@ export default function CreateOutboundMovementPage() {
               value={destinationType}
               onChange={(e) => setDestinationType(e.target.value as 'BARRACK' | 'KEMENHAN' | 'OTHER')}
             >
-              <option value="BARRACK">Barak / Customer</option>
+              <option value="BARRACK">Lokasi / Site Tujuan</option>
               <option value="KEMENHAN">Kemenhan / Pusat</option>
               <option value="OTHER">Lainnya</option>
             </Select>
           </div>
           {destinationType === 'BARRACK' ? (
             <div>
-              <Label>Pilih Barak / Customer</Label>
+              <Label>Pilih Lokasi / Site Tujuan</Label>
               <AsyncSearchableSelect<CustomerOption>
                 value={customerId}
                 onChange={(val) => setCustomerId(val)}
                 endpoint="/customers"
-                placeholder="Cari & Pilih Barak..."
-                searchPlaceholder="Ketik kode atau nama barak..."
+                placeholder="Cari & Pilih Lokasi / Site..."
+                searchPlaceholder="Ketik kode atau nama lokasi..."
                 mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
               />
             </div>

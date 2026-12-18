@@ -210,7 +210,7 @@ export default function UnitCbuRegistryPage() {
     },
     {
       id: 'binLocation',
-      header: 'Barak / Customer & Bin',
+      header: 'Lokasi / Site & Bin',
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs">
           <p className="font-semibold text-slate-800">
@@ -323,7 +323,7 @@ export default function UnitCbuRegistryPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari Nomor Plat, VIN, nomor mesin, barak, atau model..."
+        searchPlaceholder="Cari Nomor Plat, VIN, nomor mesin, lokasi/site, atau model..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -395,14 +395,14 @@ export default function UnitCbuRegistryPage() {
                 />
               </div>
               <div>
-                <Label>Barak / Customer Penempatan</Label>
+                <Label>Lokasi / Site Penempatan</Label>
                 <AsyncSearchableSelect<{ id: string; code: string; name: string }>
                   value={customerId}
                   initialLabel={editingUnit?.customer ? `${editingUnit.customer.code} — ${editingUnit.customer.name}` : undefined}
                   onChange={(val) => setCustomerId(val)}
                   endpoint="/customers"
-                  placeholder="Pilih Barak / Customer (Opsional)..."
-                  searchPlaceholder="Cari kode atau nama barak/customer..."
+                  placeholder="Pilih Lokasi / Site (Opsional)..."
+                  searchPlaceholder="Cari kode atau nama lokasi/customer..."
                   mapOption={(c) => ({
                     value: c.id,
                     label: `${c.code} — ${c.name}`,
@@ -535,7 +535,7 @@ export default function UnitCbuRegistryPage() {
                 <p className="text-[11px] text-slate-600">{detailQuery.data.item.name}</p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500">Barak / Customer</p>
+                <p className="text-[11px] text-slate-500">Lokasi / Site</p>
                 <p className="font-semibold text-slate-900">{detailQuery.data.customer?.name ?? 'Gudang Pusat'}</p>
               </div>
               <div>

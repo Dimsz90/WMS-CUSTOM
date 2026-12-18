@@ -676,10 +676,10 @@ export function printWorkOrderDocument(params: {
         </div>
       </div>
       <div style="border:1px solid #d1d5db;padding:10px;text-align:center;">
-        <div style="font-size:8.5pt;font-weight:700;color:#374151;">PIC Barak / Penerima di Lokasi</div>
+        <div style="font-size:8.5pt;font-weight:700;color:#374151;">PIC Lokasi / Penerima</div>
         ${
           params.signatures.barrackSignature
-            ? `<img src="${params.signatures.barrackSignature}" alt="TTD PIC Barak" style="max-height:72px;margin:8px auto;display:block;" />`
+            ? `<img src="${params.signatures.barrackSignature}" alt="TTD PIC Lokasi" style="max-height:72px;margin:8px auto;display:block;" />`
             : `<div style="height:72px;"></div>`
         }
         <div style="border-top:1px solid #9ca3af;padding-top:4px;font-size:8.5pt;font-weight:700;">
@@ -734,7 +734,7 @@ export function printWorkOrderDocument(params: {
       ['Mekanik / PIC WO', params.mechanicName || '-'],
     ],
     metaRight: [
-      ['Barak / Customer', `${params.customerName} (${params.customerCode})`],
+      ['Lokasi / Site', `${params.customerName} (${params.customerCode})`],
       ['Nomor Plat / Reg', params.plateNumber || '-'],
       ['Nomor Rangka (VIN)', params.vinNo || 'Tanpa VIN / Servis Umum'],
     ],
@@ -746,7 +746,7 @@ export function printWorkOrderDocument(params: {
       : [
           { role: 'Admin Gudang Kudus', subtitle: 'Workshop Admin' },
           { role: 'Mekanik Pelaksana', subtitle: params.mechanicName || 'Teknisi Bengkel' },
-          { role: 'PIC Barak / Penerima', subtitle: params.customerName },
+          { role: 'PIC Lokasi / Penerima', subtitle: params.customerName },
         ],
   });
 

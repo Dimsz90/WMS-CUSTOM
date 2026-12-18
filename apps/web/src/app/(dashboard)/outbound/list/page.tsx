@@ -45,7 +45,7 @@ interface OutboundMovementRecord {
 }
 
 const DEST_LABELS: Record<string, string> = {
-  BARRACK: 'Barak / Customer',
+  BARRACK: 'Lokasi / Site',
   VENDOR: 'Vendor / Supplier',
   KEMENHAN: 'Kemenhan / Principal',
   OTHER: 'Lainnya',

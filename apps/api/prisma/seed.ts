@@ -145,8 +145,8 @@ const ROLES: RoleSeed[] = [
   },
   {
     code: 'BARRACK_PIC',
-    name: 'PIC Barak / Satuan',
-    description: 'Mengajukan Work Order dan memantau progres unit khusus untuk barak/satuan terkait.',
+    name: 'PIC Lokasi / Site',
+    description: 'Mengajukan Work Order dan memantau progres unit khusus untuk lokasi/site terkait.',
     isSystem: true,
   },
 ];

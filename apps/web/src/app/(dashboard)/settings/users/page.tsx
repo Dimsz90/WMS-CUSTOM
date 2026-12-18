@@ -93,8 +93,8 @@ export default function UsersSettingsPage() {
     onSuccess: (res) => {
       toast.success(
         res.barrackShowPrice
-          ? 'Harga item kini DITAMPILKAN untuk PIC Barak.'
-          : 'Harga item kini DISEMBUNYIKAN dari PIC Barak.',
+          ? 'Harga item kini DITAMPILKAN untuk PIC Lokasi.'
+          : 'Harga item kini DISEMBUNYIKAN dari PIC Lokasi.',
       );
       queryClient.setQueryData(['system-settings'], res);
     },
@@ -213,7 +213,7 @@ export default function UsersSettingsPage() {
     },
     {
       accessorKey: 'role',
-      header: 'Role & Barak',
+      header: 'Role & Lokasi',
       enableSorting: false,
       cell: ({ row }) => (
         <div className="space-y-0.5">
@@ -311,10 +311,10 @@ export default function UsersSettingsPage() {
             </div>
             <div>
               <p className="text-sm font-bold text-slate-900">
-                Visibilitas Harga Item untuk PIC Barak
+                Visibilitas Harga Item untuk PIC Lokasi
               </p>
               <p className="text-xs text-slate-500">
-                Semua staf internal (Super Admin, Manager, Admin, Gudang, Mekanik) tetap melihat harga. Atur apakah akun <strong>PIC Barak</strong> diperbolehkan melihat harga sparepart/WO.
+                Semua staf internal (Super Admin, Manager, Admin, Gudang, Mekanik) tetap melihat harga. Atur apakah akun <strong>PIC Lokasi</strong> diperbolehkan melihat harga sparepart/WO.
               </p>
             </div>
           </div>
@@ -334,7 +334,7 @@ export default function UsersSettingsPage() {
             ) : (
               <EyeOff className="h-3.5 w-3.5" />
             )}
-            {sysSettingsQuery.data?.barrackShowPrice ? 'Harga Tampil di Barak (ON)' : 'Harga Disembunyikan (OFF)'}
+            {sysSettingsQuery.data?.barrackShowPrice ? 'Harga Tampil di Lokasi (ON)' : 'Harga Disembunyikan (OFF)'}
           </Button>
         </div>
       ) : null}
@@ -436,7 +436,7 @@ export default function UsersSettingsPage() {
 
             {selectedEditRole?.code === 'BARRACK_PIC' ? (
               <div>
-                <Label>Barak / Customer Terkait *</Label>
+                <Label>Lokasi / Site Terkait *</Label>
                 <AsyncSearchableSelect<{ id: string; code: string; name: string }>
                   value={updateForm.watch('customerId') ?? ''}
                   initialLabel={
@@ -446,13 +446,13 @@ export default function UsersSettingsPage() {
                   }
                   onChange={(val) => updateForm.setValue('customerId', val || null, { shouldDirty: true })}
                   endpoint="/customers"
-                  placeholder="Pilih Barak / Customer..."
-                  searchPlaceholder="Cari kode atau nama barak/customer..."
+                  placeholder="Pilih Lokasi / Site..."
+                  searchPlaceholder="Cari kode atau nama lokasi/customer..."
                   required
                   mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Akun PIC Barak hanya dapat melihat unit &amp; Work Order milik barak ini.
+                  Akun PIC Lokasi hanya dapat melihat unit &amp; Work Order milik lokasi ini.
                 </p>
               </div>
             ) : null}
@@ -530,18 +530,18 @@ export default function UsersSettingsPage() {
 
             {selectedCreateRole?.code === 'BARRACK_PIC' ? (
               <div>
-                <Label>Barak / Customer Terkait *</Label>
+                <Label>Lokasi / Site Terkait *</Label>
                 <AsyncSearchableSelect<{ id: string; code: string; name: string }>
                   value={createForm.watch('customerId') ?? ''}
                   onChange={(val) => createForm.setValue('customerId', val || null, { shouldDirty: true })}
                   endpoint="/customers"
-                  placeholder="Pilih Barak / Customer..."
-                  searchPlaceholder="Cari kode atau nama barak/customer..."
+                  placeholder="Pilih Lokasi / Site..."
+                  searchPlaceholder="Cari kode atau nama lokasi/customer..."
                   required
                   mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Akun PIC Barak hanya dapat melihat unit &amp; Work Order milik barak ini.
+                  Akun PIC Lokasi hanya dapat melihat unit &amp; Work Order milik lokasi ini.
                 </p>
               </div>
             ) : null}

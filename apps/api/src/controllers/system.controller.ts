@@ -1311,7 +1311,7 @@ export async function updateSystemSettings(req: Request, res: Response, next: Ne
     sendSuccess(
       res,
       { barrackShowPrice },
-      { message: 'Pengaturan visibilitas harga untuk Barak berhasil disimpan.' },
+      { message: 'Pengaturan visibilitas harga untuk PIC Lokasi berhasil disimpan.' },
     );
   } catch (error) {
     next(error);

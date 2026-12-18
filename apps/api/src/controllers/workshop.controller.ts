@@ -239,12 +239,12 @@ const SaveSignaturesBodySchema = z.object({
     .min(20, 'Tanda tangan Mekanik wajib diisi')
     .max(500_000)
     .refine((v) => v.startsWith('data:image/'), 'Format tanda tangan Mekanik harus berupa gambar'),
-  barrackSignerName: z.string().trim().min(1, 'Nama PIC Barak penerima wajib diisi').max(160),
+  barrackSignerName: z.string().trim().min(1, 'Nama PIC Lokasi penerima wajib diisi').max(160),
   barrackSignature: z
     .string()
-    .min(20, 'Tanda tangan PIC Barak wajib diisi')
+    .min(20, 'Tanda tangan PIC Lokasi wajib diisi')
     .max(500_000)
-    .refine((v) => v.startsWith('data:image/'), 'Format tanda tangan PIC Barak harus berupa gambar'),
+    .refine((v) => v.startsWith('data:image/'), 'Format tanda tangan PIC Lokasi harus berupa gambar'),
 });
 
 async function enrichWorkOrders<
@@ -494,7 +494,7 @@ export async function getWorkOrderById(req: Request, res: Response, next: NextFu
       throw new AppError(404, 'Work Order tidak ditemukan.');
     }
     if (req.user?.role.code === 'BARRACK_PIC' && wo.customerId !== req.user.customerId) {
-      throw new AppError(403, 'Anda hanya dapat melihat Work Order milik barak/satuan Anda.');
+      throw new AppError(403, 'Anda hanya dapat melihat Work Order milik lokasi/site Anda.');
     }
     const [enriched] = await enrichWorkOrders([wo], req.user);
     sendSuccess(res, enriched);
@@ -511,7 +511,7 @@ export async function createWorkOrder(req: Request, res: Response, next: NextFun
     let resolvedCustomerId = body.customerId;
     if (isBarrackPic) {
       if (!req.user?.customerId) {
-        throw new AppError(400, 'Akun PIC Barak Anda belum terhubung ke Customer/Barak manapun. Hubungi Admin.');
+        throw new AppError(400, 'Akun PIC Lokasi Anda belum terhubung ke Lokasi/Site manapun. Hubungi Admin.');
       }
       resolvedCustomerId = req.user.customerId;
     } else if (!resolvedCustomerId && body.itemUnitId) {
@@ -523,7 +523,7 @@ export async function createWorkOrder(req: Request, res: Response, next: NextFun
     }
 
     if (!resolvedCustomerId) {
-      throw new AppError(400, 'Pelanggan / Barak wajib dipilih.');
+      throw new AppError(400, 'Lokasi / Site wajib dipilih.');
     }
 
     const wo = await prisma.workOrder.create({
@@ -985,7 +985,7 @@ export async function updateWorkOrderStatus(req: Request, res: Response, next: N
         if (!sig?.mechanic_signature || !sig?.barrack_signature) {
           throw new AppError(
             400,
-            'Berita Acara Serah Terima belum lengkap! Wajib mengisi Tanda Tangan Mekanik/PIC WO dan Tanda Tangan PIC Barak sebelum menyelesaikan Work Order.',
+            'Berita Acara Serah Terima belum lengkap! Wajib mengisi Tanda Tangan Mekanik/PIC WO dan Tanda Tangan PIC Lokasi sebelum menyelesaikan Work Order.',
           );
         }
       }
@@ -1094,7 +1094,7 @@ export async function saveWorkOrderSignatures(
 
     const refreshed = await prisma.workOrder.findUnique({ where: { id }, include: WO_INCLUDE });
     const [enriched] = await enrichWorkOrders([refreshed!], req.user);
-    sendSuccess(res, enriched, { message: 'Tanda tangan BAST (Mekanik & PIC Barak) berhasil disimpan.' });
+    sendSuccess(res, enriched, { message: 'Tanda tangan BAST (Mekanik & PIC Lokasi) berhasil disimpan.' });
   } catch (error) {
     next(error);
   }

@@ -51,7 +51,7 @@ const SOURCE_LABELS: Record<string, string> = {
   VENDOR: 'Vendor / Principal',
   WORK_ORDER: 'Retur Work Order',
   DELIVERY_ORDER: 'Retur Delivery Order',
-  BARRACK: 'Pengembalian Barak',
+  BARRACK: 'Pengembalian Lokasi / Site',
   OTHER: 'Lainnya',
 };
 
@@ -125,7 +125,7 @@ export default function ListInboundMovementsPage() {
               />
             ) : null}
             {row.original.vendor ? <span>Vendor: {row.original.vendor.name}</span> : null}
-            {row.original.customer ? <span>Barak: {row.original.customer.name}</span> : null}
+            {row.original.customer ? <span>Lokasi: {row.original.customer.name}</span> : null}
             {row.original.sourceRef && row.original.sourceRef !== row.original.workOrder?.woNumber ? (
               <>
                 <span>·</span>
@@ -172,7 +172,7 @@ export default function ListInboundMovementsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Daftar Retur Masuk (Inbound Returns)</h1>
           <p className="text-sm text-slate-500">
-            Riwayat pengembalian sparepart sisa/batal pasang dan part bekas (core) dari Work Order / Barak ke Gudang Pusat.
+            Riwayat pengembalian sparepart sisa/batal pasang dan part bekas (core) dari Work Order / Lokasi ke Gudang Pusat.
           </p>
         </div>
         {canCreate ? (

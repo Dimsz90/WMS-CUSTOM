@@ -293,7 +293,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     if (isBarrackPic) {
       return [
         { id: 'dashboard', label: 'Dasbor', icon: LayoutDashboard, href: '/' },
-        { id: 'barrack-units', label: 'Unit CBU Barak', icon: Car, href: '/master/units' },
+        { id: 'barrack-units', label: 'Unit CBU Lokasi', icon: Car, href: '/master/units' },
         { id: 'barrack-wo', label: 'Work Order', icon: Wrench, href: '/workshop' },
       ];
     }

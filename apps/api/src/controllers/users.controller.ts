@@ -10,6 +10,7 @@ import {
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { buildPaginationMeta, sendSuccess } from '../utils/response';
+import { ensureBarrackPicRole } from './roles.controller';
 
 const USER_SAFE_SELECT = {
   id: true,
@@ -32,6 +33,7 @@ const USER_SAFE_SELECT = {
 
 export async function listUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    await ensureBarrackPicRole();
     const { page, limit, search, sortBy, sortOrder } = req.query as unknown as PaginationQuery;
     const skip = (page - 1) * limit;
 

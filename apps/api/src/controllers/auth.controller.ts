@@ -6,12 +6,14 @@ import { signAuthToken } from '../lib/jwt';
 import { prisma, runWithAuditUser } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { sendSuccess } from '../utils/response';
+import { ensureBarrackPicRole } from './roles.controller';
 
 // Dummy bcrypt hash used to equalize timing when username does not exist
 const DUMMY_PASSWORD_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8u1S9fW2mM2r5g5c5m5e5v5g5k5i5u';
 
 export async function login(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    await ensureBarrackPicRole();
     const { username, password } = req.body as LoginInput;
 
     const user = await prisma.user.findFirst({

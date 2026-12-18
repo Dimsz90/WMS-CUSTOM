@@ -163,7 +163,7 @@ export default function CreateInboundReturnPage() {
         </Link>
         <h1 className="mt-1 text-2xl font-bold text-slate-900">Buat Retur Masuk (Inbound Return)</h1>
         <p className="text-sm text-slate-500">
-          Catat pengembalian sparepart sisa/batal pasang atau part bekas (core) dari Work Order / Barak kembali ke Gudang Kudus.
+          Catat pengembalian sparepart sisa/batal pasang atau part bekas (core) dari Work Order / Lokasi kembali ke Gudang Kudus.
         </p>
       </div>
 
@@ -184,7 +184,7 @@ export default function CreateInboundReturnPage() {
               }
             >
               <option value="WORK_ORDER">Work Order (Sisa / Part Bekas)</option>
-              <option value="BARRACK">Pengembalian Barak</option>
+              <option value="BARRACK">Pengembalian Lokasi / Site</option>
               <option value="DELIVERY_ORDER">Retur Delivery Order (DO)</option>
               <option value="OTHER">Lainnya</option>
             </Select>
@@ -204,7 +204,7 @@ export default function CreateInboundReturnPage() {
                     }}
                     endpoint="/work-orders"
                     placeholder="Cari No. WO..."
-                    searchPlaceholder="Ketik No. WO atau nama barak..."
+                    searchPlaceholder="Ketik No. WO atau nama lokasi..."
                     mapOption={(w) => ({
                       value: w.id,
                       label: w.woNumber,
@@ -221,13 +221,13 @@ export default function CreateInboundReturnPage() {
             </div>
           ) : (
             <div>
-              <Label>Barak / Customer</Label>
+              <Label>Lokasi / Site</Label>
               <AsyncSearchableSelect<CustomerOption>
                 value={customerId}
                 onChange={(val) => setCustomerId(val)}
                 endpoint="/customers"
-                placeholder="Pilih Barak / Customer..."
-                searchPlaceholder="Cari nama barak..."
+                placeholder="Pilih Lokasi / Site..."
+                searchPlaceholder="Cari nama lokasi / customer..."
                 mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
               />
             </div>

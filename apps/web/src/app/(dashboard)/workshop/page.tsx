@@ -176,7 +176,7 @@ export default function WorkshopPage() {
     },
     {
       id: 'customer',
-      header: 'Barak / Customer & Unit (Plat / VIN)',
+      header: 'Lokasi / Site & Unit (Plat / VIN)',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.customer.name}</p>
@@ -312,7 +312,7 @@ export default function WorkshopPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari No. WO, nomor plat, customer/barak, atau VIN..."
+        searchPlaceholder="Cari No. WO, nomor plat, lokasi/site, atau VIN..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -397,23 +397,23 @@ export default function WorkshopPage() {
             <div className="flex items-center gap-2 rounded-xl border border-orange-200/80 bg-orange-50/50 px-3.5 py-2.5 text-xs">
               <Building2 className="h-4 w-4 shrink-0 text-orange-600" />
               <div>
-                <p className="text-[11px] text-slate-500">Barak / Customer Pemohon</p>
+                <p className="text-[11px] text-slate-500">Lokasi / Site Pemohon</p>
                 <p className="font-bold text-slate-900">
-                  {user?.customer ? `${user.customer.code} — ${user.customer.name}` : 'Belum terhubung ke Barak'}
+                  {user?.customer ? `${user.customer.code} — ${user.customer.name}` : 'Belum terhubung ke Lokasi'}
                 </p>
               </div>
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>Barak / Customer *</Label>
+                <Label>Lokasi / Site Tujuan *</Label>
                 <AsyncSearchableSelect<CustomerOption>
                   value={customerId}
                   initialLabel={customerInitialLabel}
                   onChange={(val) => setCustomerId(val)}
                   endpoint="/customers"
-                  placeholder="Cari & Pilih Barak / Customer..."
-                  searchPlaceholder="Ketik kode atau nama barak/customer..."
+                  placeholder="Cari & Pilih Lokasi / Site..."
+                  searchPlaceholder="Ketik kode atau nama lokasi/customer..."
                   required
                   mapOption={(c) => ({
                     value: c.id,

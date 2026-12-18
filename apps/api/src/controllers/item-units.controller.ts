@@ -249,7 +249,7 @@ export async function getItemUnitById(req: Request, res: Response, next: NextFun
     }
 
     if (req.user?.role.code === 'BARRACK_PIC' && unit.customerId !== req.user.customerId) {
-      throw new AppError(403, 'Anda hanya dapat melihat unit CBU milik barak/satuan Anda.');
+      throw new AppError(403, 'Anda hanya dapat melihat unit CBU milik lokasi/site Anda.');
     }
 
     sendSuccess(res, { ...unit, ...formatProfile(profileRows[0]) });

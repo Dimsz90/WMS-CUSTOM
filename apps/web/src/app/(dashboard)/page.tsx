@@ -462,15 +462,15 @@ export default function DashboardHomePage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-              Portal Barak · {user?.customer?.name ?? user?.fullName}
+              Portal Lokasi · {user?.customer?.name ?? user?.fullName}
             </h1>
             <p className="text-sm text-slate-500">
-              Ajukan permintaan perbaikan &amp; sparepart melalui Work Order, serta pantau progres unit barak Anda.
+              Ajukan permintaan perbaikan &amp; sparepart melalui Work Order, serta pantau progres unit di lokasi Anda.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/master/units">
-              <Button variant="outline">Unit CBU Barak Saya</Button>
+              <Button variant="outline">Unit CBU Lokasi Saya</Button>
             </Link>
             <Link href="/workshop">
               <Button>
@@ -487,7 +487,7 @@ export default function DashboardHomePage() {
             href="/workshop"
             className="rounded-2xl border border-slate-200/80 bg-white p-5 transition-colors hover:border-orange-200"
           >
-            <p className="text-xs font-semibold text-slate-500">Work Order Aktif (Barak Saya)</p>
+            <p className="text-xs font-semibold text-slate-500">Work Order Aktif (Lokasi Saya)</p>
             <p className="mt-2 font-mono text-3xl font-extrabold text-slate-900">
               {loading ? '...' : formatNumberID(data?.operationalHealth.workshopOpen ?? 0)}
             </p>
@@ -521,8 +521,8 @@ export default function DashboardHomePage() {
               {
                 step: '1',
                 title: 'Pengajuan WO',
-                owner: 'PIC Barak / Admin',
-                desc: 'Pilih Nomor Plat unit barak, tulis keluhan dan/atau usulan sparepart.',
+                owner: 'PIC Lokasi / Admin',
+                desc: 'Pilih Nomor Plat unit lokasi, tulis keluhan dan/atau usulan sparepart.',
               },
               {
                 step: '2',
@@ -539,8 +539,8 @@ export default function DashboardHomePage() {
               {
                 step: '4',
                 title: 'Foto Kamera & Dual TTD',
-                owner: 'Mekanik + PIC Barak',
-                desc: 'Mekanik ambil Foto BEFORE & AFTER via kamera + tanda tangan BAST bersama PIC Barak.',
+                owner: 'Mekanik + PIC Lokasi',
+                desc: 'Mekanik ambil Foto BEFORE & AFTER via kamera + tanda tangan BAST bersama PIC Lokasi.',
               },
             ].map((item) => (
               <div key={item.step} className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5">
@@ -749,7 +749,7 @@ export default function DashboardHomePage() {
                 step: '1',
                 title: 'Pengajuan WO',
                 status: 'Dibuka',
-                owner: 'PIC Barak / Admin',
+                owner: 'PIC Lokasi / Admin',
                 ownerClass: 'bg-orange-50 text-orange-700 border-orange-200/80',
                 desc: 'Pilih Nomor Plat unit, tulis keluhan dan/atau usulan sparepart untuk dianalisa mekanik.',
               },
@@ -773,9 +773,9 @@ export default function DashboardHomePage() {
                 step: '4',
                 title: 'Foto Kamera & Dual TTD',
                 status: 'Selesai',
-                owner: 'Mekanik + PIC Barak',
+                owner: 'Mekanik + PIC Lokasi',
                 ownerClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
-                desc: 'Ambil Foto BEFORE & AFTER lewat kamera langsung (stempel No. WO & jam) + TTD Mekanik & PIC Barak.',
+                desc: 'Ambil Foto BEFORE & AFTER lewat kamera langsung (stempel No. WO & jam) + TTD Mekanik & PIC Lokasi.',
               },
             ].map((item) => (
               <div
