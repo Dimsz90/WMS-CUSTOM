@@ -156,12 +156,6 @@ const NAV_SECTIONS: NavSection[] = [
         icon: ClipboardList,
         permissions: ['stocktake:read'],
       },
-      {
-        label: 'Workshop & Work Order',
-        href: '/workshop',
-        icon: Wrench,
-        permissions: ['workshop:read'],
-      },
     ],
   },
   {
@@ -169,6 +163,12 @@ const NAV_SECTIONS: NavSection[] = [
     label: 'Barang Keluar',
     icon: ArrowLeftToLine,
     children: [
+      {
+        label: 'Workshop & Work Order',
+        href: '/workshop',
+        icon: Wrench,
+        permissions: ['workshop:read'],
+      },
       {
         label: 'Daftar Barang Keluar',
         href: '/outbound/list',
