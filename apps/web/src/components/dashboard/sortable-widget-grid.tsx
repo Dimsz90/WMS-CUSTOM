@@ -246,16 +246,16 @@ export function SortableWidgetGrid({
               colSpanClass,
               'relative will-change-transform',
               isEditing &&
-                'rounded-2xl ring-2 ring-dashed ring-orange-300/80 bg-orange-50/20 p-1.5 transition-[box-shadow,opacity,background-color] duration-200',
-              isDragging && 'z-20 scale-[0.985] opacity-65 ring-orange-500 shadow-xl shadow-orange-500/15',
-              isDragOver && 'ring-orange-500 bg-orange-50/50',
+                'rounded-2xl ring-2 ring-dashed ring-blue-300/80 bg-blue-50/20 p-1.5 transition-[box-shadow,opacity,background-color] duration-200',
+              isDragging && 'z-20 scale-[0.985] opacity-65 ring-blue-600 shadow-xl shadow-blue-600/15',
+              isDragOver && 'ring-blue-600 bg-blue-50/50',
             )}
           >
             {/* Edit Mode Control Handle Bar */}
             {isEditing ? (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-orange-50 to-amber-50/80 px-3 py-1.5 border border-orange-200/70">
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-blue-50 to-amber-50/80 px-3 py-1.5 border border-blue-200/70">
                 <div className="flex min-w-0 items-center gap-2 cursor-grab active:cursor-grabbing">
-                  <GripVertical className="h-4 w-4 shrink-0 text-orange-500" />
+                  <GripVertical className="h-4 w-4 shrink-0 text-blue-600" />
                   <span className="truncate text-[11px] font-bold text-slate-800">
                     {widget.label}
                   </span>
@@ -267,7 +267,7 @@ export function SortableWidgetGrid({
                     onClick={() => nudgeWidget(widget.id, -1)}
                     disabled={idx === 0}
                     title="Pindah ke atas / kiri"
-                    className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs ring-1 ring-slate-200/80 transition-colors hover:bg-orange-500 hover:text-white disabled:opacity-35 cursor-pointer"
+                    className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs ring-1 ring-slate-200/80 transition-colors hover:bg-blue-600 hover:text-white disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowUp className="h-3 w-3" />
                   </button>
@@ -276,7 +276,7 @@ export function SortableWidgetGrid({
                     onClick={() => nudgeWidget(widget.id, 1)}
                     disabled={idx === orderedVisibleWidgets.length - 1}
                     title="Pindah ke bawah / kanan"
-                    className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs ring-1 ring-slate-200/80 transition-colors hover:bg-orange-500 hover:text-white disabled:opacity-35 cursor-pointer"
+                    className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs ring-1 ring-slate-200/80 transition-colors hover:bg-blue-600 hover:text-white disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowDown className="h-3 w-3" />
                   </button>
@@ -287,8 +287,8 @@ export function SortableWidgetGrid({
                     className={cn(
                       'hidden h-6 w-6 items-center justify-center rounded-lg shadow-2xs ring-1 transition-colors lg:flex cursor-pointer',
                       isWide
-                        ? 'bg-orange-500 text-white ring-orange-500'
-                        : 'bg-white text-slate-600 ring-slate-200/80 hover:bg-orange-500 hover:text-white',
+                        ? 'bg-blue-600 text-white ring-blue-600'
+                        : 'bg-white text-slate-600 ring-slate-200/80 hover:bg-blue-600 hover:text-white',
                     )}
                   >
                     {isWide ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}

@@ -169,7 +169,7 @@ export function DocumentAttachmentsPanel({
           {(docsQuery.data ?? []).map((doc) => (
             <div key={doc.id} className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-2">
-                <FileText className="h-4 w-4 shrink-0 text-orange-600" />
+                <FileText className="h-4 w-4 shrink-0 text-blue-600" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <Badge variant="secondary">{doc.docCategory}</Badge>

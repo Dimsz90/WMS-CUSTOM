@@ -101,8 +101,8 @@ export function SearchableSelect({
           setQuery('');
         }}
         className={cn(
-          'flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-left text-sm text-slate-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/20 focus-visible:border-orange-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 cursor-pointer',
-          open && 'border-orange-500 ring-2 ring-orange-500/20',
+          'flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-left text-sm text-slate-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/20 focus-visible:border-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 cursor-pointer',
+          open && 'border-blue-600 ring-2 ring-blue-600/20',
         )}
       >
         <span className={cn('truncate', !selectedOption && 'text-zinc-500')}>
@@ -169,7 +169,7 @@ export function SearchableSelect({
                     className={cn(
                       'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer',
                       isSelected
-                        ? 'bg-orange-50 font-semibold text-orange-800'
+                        ? 'bg-blue-50 font-semibold text-blue-800'
                         : 'text-slate-800 hover:bg-slate-100',
                     )}
                   >
@@ -179,7 +179,7 @@ export function SearchableSelect({
                         <p className="truncate text-[11px] text-slate-500">{opt.sublabel}</p>
                       ) : null}
                     </div>
-                    {isSelected ? <Check className="h-3.5 w-3.5 shrink-0 text-orange-600" /> : null}
+                    {isSelected ? <Check className="h-3.5 w-3.5 shrink-0 text-blue-600" /> : null}
                   </button>
                 );
               })

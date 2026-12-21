@@ -128,7 +128,7 @@ export function WoCameraCaptureModal({
     ctx.fillRect(0, height - barHeight, width, barHeight);
 
     // Stage pill accent stripe
-    ctx.fillStyle = stage === 'BEFORE' ? '#F97316' : '#10B981';
+    ctx.fillStyle = stage === 'BEFORE' ? '#2563EB' : '#10B981';
     ctx.fillRect(0, height - barHeight, Math.max(8, Math.round(width * 0.008)), barHeight);
 
     // Line 1: Stage + WO Number + Unit
@@ -177,7 +177,7 @@ export function WoCameraCaptureModal({
             <p className="flex items-center gap-2 text-sm font-bold">
               <span
                 className={`inline-block h-2.5 w-2.5 rounded-full ${
-                  stage === 'BEFORE' ? 'bg-orange-500' : 'bg-emerald-500'
+                  stage === 'BEFORE' ? 'bg-blue-600' : 'bg-emerald-500'
                 }`}
               />
               Kamera Langsung · Foto {stage}
@@ -222,7 +222,7 @@ export function WoCameraCaptureModal({
               />
               {!cameraReady ? (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/70">
-                  <Loader2 className="h-7 w-7 animate-spin text-orange-400" />
+                  <Loader2 className="h-7 w-7 animate-spin text-blue-500" />
                 </div>
               ) : (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-950/70 px-3 py-2 text-[11px]">
@@ -230,7 +230,7 @@ export function WoCameraCaptureModal({
                     [{stage}] {woNumber}
                     {unitLabel ? ` · ${unitLabel}` : ''}
                   </p>
-                  <p className="text-orange-200">
+                  <p className="text-blue-200">
                     {liveClock} · Petugas: {capturedBy}
                   </p>
                 </div>

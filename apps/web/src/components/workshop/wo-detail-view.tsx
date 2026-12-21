@@ -663,7 +663,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
           <div className="space-y-1">
             <Link
               href="/workshop"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition-colors hover:text-orange-600"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition-colors hover:text-blue-600"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Kembali ke Daftar Work Order
@@ -769,7 +769,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       isDone
                         ? 'bg-emerald-600 text-white'
                         : isActive
-                          ? 'bg-orange-500 text-white ring-4 ring-orange-100'
+                          ? 'bg-blue-600 text-white ring-4 ring-blue-100'
                           : 'border border-slate-300 bg-white text-slate-400',
                     )}
                   >
@@ -786,7 +786,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                   <p
                     className={cn(
                       'text-[11px] font-medium',
-                      isActive ? 'text-orange-600' : 'text-slate-400',
+                      isActive ? 'text-blue-600' : 'text-slate-400',
                     )}
                   >
                     {st.owner}
@@ -803,7 +803,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 ? 'border-l-emerald-600 bg-emerald-50/40'
                 : wo.status === 'WAITING_PARTS'
                   ? 'border-l-amber-500 bg-amber-50/50'
-                  : 'border-l-orange-500 bg-orange-50/40',
+                  : 'border-l-blue-600 bg-blue-50/40',
             )}
           >
             <div className="min-w-0">
@@ -1001,7 +1001,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                      <Wrench className="h-4 w-4 text-orange-600" />
+                      <Wrench className="h-4 w-4 text-blue-600" />
                       {wo.status === 'OPEN'
                         ? 'Ajukan Permintaan Sparepart ke Gudang'
                         : 'Ajukan Permintaan Part Tambahan ke Gudang'}
@@ -1298,7 +1298,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div>
                     <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                      <PenTool className="h-4 w-4 text-orange-600" />
+                      <PenTool className="h-4 w-4 text-blue-600" />
                       Berita Acara Serah Terima (Dual Tanda Tangan)
                     </h2>
                     <p className="text-xs text-slate-500">

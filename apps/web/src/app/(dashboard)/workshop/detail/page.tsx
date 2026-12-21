@@ -45,7 +45,7 @@ function WorkOrderDetailContent() {
   if (woQuery.isLoading) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-slate-500">
-        <Loader2 className="h-7 w-7 animate-spin text-orange-500" />
+        <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
         <p className="text-sm font-medium">Memuat detail Work Order...</p>
       </div>
     );
@@ -85,7 +85,7 @@ export default function WorkOrderDetailPage() {
     <React.Suspense
       fallback={
         <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-slate-500">
-          <Loader2 className="h-7 w-7 animate-spin text-orange-500" />
+          <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
           <p className="text-sm font-medium">Memuat detail Work Order...</p>
         </div>
       }

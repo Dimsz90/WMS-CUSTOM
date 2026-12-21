@@ -162,8 +162,8 @@ export function AsyncSearchableSelect<T>({
           setOpen((prev) => !prev);
         }}
         className={cn(
-          'flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-left text-sm text-slate-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/20 focus-visible:border-orange-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 cursor-pointer',
-          open && 'border-orange-500 ring-2 ring-orange-500/20',
+          'flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-left text-sm text-slate-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/20 focus-visible:border-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 cursor-pointer',
+          open && 'border-blue-600 ring-2 ring-blue-600/20',
         )}
       >
         <span className={cn('truncate', !value && 'text-slate-400')}>
@@ -185,7 +185,7 @@ export function AsyncSearchableSelect<T>({
             </span>
           ) : null}
           <ChevronDown
-            className={cn('h-4 w-4 text-slate-400 transition-transform', open && 'rotate-180 text-orange-500')}
+            className={cn('h-4 w-4 text-slate-400 transition-transform', open && 'rotate-180 text-blue-600')}
           />
         </div>
       </button>
@@ -194,7 +194,7 @@ export function AsyncSearchableSelect<T>({
         <div className="absolute left-0 top-full z-50 mt-1 w-full min-w-[260px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10">
           <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-3 py-2">
             {listQuery.isFetching ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-orange-500" />
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
             ) : (
               <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             )}
@@ -238,7 +238,7 @@ export function AsyncSearchableSelect<T>({
                     className={cn(
                       'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
                       isSelected
-                        ? 'bg-orange-50 font-semibold text-orange-800'
+                        ? 'bg-blue-50 font-semibold text-blue-800'
                         : 'text-slate-800 hover:bg-slate-50',
                     )}
                   >
@@ -248,7 +248,7 @@ export function AsyncSearchableSelect<T>({
                         <p className="truncate text-[11px] text-slate-500">{opt.sublabel}</p>
                       ) : null}
                     </div>
-                    {isSelected ? <Check className="h-3.5 w-3.5 shrink-0 text-orange-600" /> : null}
+                    {isSelected ? <Check className="h-3.5 w-3.5 shrink-0 text-blue-600" /> : null}
                   </button>
                 );
               })
@@ -256,7 +256,7 @@ export function AsyncSearchableSelect<T>({
           </div>
 
           {totalCount > options.length ? (
-            <div className="border-t border-slate-100 bg-orange-50/40 px-3 py-1.5 text-[10px] font-medium text-slate-500">
+            <div className="border-t border-slate-100 bg-blue-50/40 px-3 py-1.5 text-[10px] font-medium text-slate-500">
               Menampilkan {formatNumberID(options.length)} dari{' '}
               <span className="font-bold text-slate-700">{formatNumberID(totalCount)}</span> data — ketik untuk mencari lebih spesifik.
             </div>

@@ -71,7 +71,7 @@ const WO_BADGE: Record<WorkOrderStatusValue, 'default' | 'secondary' | 'warning'
 };
 
 const OWNER_PILL_STYLE: Record<WorkOrderStatusValue, string> = {
-  OPEN: 'text-orange-700 bg-orange-50 border-orange-200/80',
+  OPEN: 'text-blue-700 bg-blue-50 border-blue-200/80',
   WAITING_PARTS: 'text-amber-800 bg-amber-50 border-amber-200/80',
   IN_PROGRESS: 'text-blue-700 bg-blue-50 border-blue-200/80',
   COMPLETED: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
@@ -167,7 +167,7 @@ export default function WorkshopPage() {
         <div>
           <Link
             href={`/workshop/detail?id=${row.original.id}`}
-            className="font-mono font-semibold text-orange-600 hover:text-orange-700 hover:underline"
+            className="font-mono font-semibold text-blue-600 hover:text-blue-700 hover:underline"
           >
             {row.original.woNumber}
           </Link>
@@ -395,8 +395,8 @@ export default function WorkshopPage() {
           </div>
 
           {isBarrackPic ? (
-            <div className="flex items-center gap-2 rounded-xl border border-orange-200/80 bg-orange-50/50 px-3.5 py-2.5 text-xs">
-              <Building2 className="h-4 w-4 shrink-0 text-orange-600" />
+            <div className="flex items-center gap-2 rounded-xl border border-blue-200/80 bg-blue-50/50 px-3.5 py-2.5 text-xs">
+              <Building2 className="h-4 w-4 shrink-0 text-blue-600" />
               <div>
                 <p className="text-[11px] text-slate-500">Lokasi / Site Pemohon</p>
                 <p className="font-bold text-slate-900">

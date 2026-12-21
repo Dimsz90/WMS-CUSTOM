@@ -260,7 +260,7 @@ export function DashboardShortcutsCard({
                     >
                       <Icon className="h-4 w-4" />
                     </span>
-                    <span className="truncate text-sm font-medium text-slate-800 transition-colors group-hover:text-orange-600">
+                    <span className="truncate text-sm font-medium text-slate-800 transition-colors group-hover:text-blue-600">
                       {item.label}
                     </span>
                   </div>
@@ -362,7 +362,7 @@ export function DashboardShortcutsCard({
                       className={cn(
                         'flex items-center justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors cursor-pointer',
                         checked
-                          ? 'border-orange-300 bg-orange-50/60'
+                          ? 'border-blue-300 bg-blue-50/60'
                           : 'border-slate-200 bg-white hover:bg-slate-50',
                       )}
                     >
@@ -383,7 +383,7 @@ export function DashboardShortcutsCard({
                         className={cn(
                           'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px]',
                           checked
-                            ? 'border-orange-500 bg-orange-500 text-white'
+                            ? 'border-blue-600 bg-blue-600 text-white'
                             : 'border-slate-300 bg-white',
                         )}
                       >
@@ -572,7 +572,7 @@ export function DashboardRecentActivityCard({
       <div className="mt-3 border-t border-slate-100 pt-3">
         <Link
           href={viewAllHref}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 transition-colors hover:text-orange-600"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 transition-colors hover:text-blue-700"
         >
           <span>Lihat semua aktivitas</span>
           <ArrowRight className="h-3.5 w-3.5" />

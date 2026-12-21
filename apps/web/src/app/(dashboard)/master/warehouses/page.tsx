@@ -250,7 +250,7 @@ export default function MasterWarehousesPage() {
               </Badge>
             </div>
             {isMobile && row.original.mobileUnitInfo ? (
-              <p className="text-[11px] font-medium text-orange-700">{row.original.mobileUnitInfo}</p>
+              <p className="text-[11px] font-medium text-blue-700">{row.original.mobileUnitInfo}</p>
             ) : null}
           </div>
         );

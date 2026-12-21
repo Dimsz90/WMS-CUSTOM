@@ -866,7 +866,7 @@ export default function ReceivingPage() {
 
           {/* Step 3: Strict PO-Only Barcode Scan & Multi-Item Tally */}
           {selectedPo ? (
-            <div className="space-y-3 rounded-2xl border border-orange-200/80 bg-[#FFF7ED]/50 p-4">
+            <div className="space-y-3 rounded-2xl border border-blue-200/80 bg-[#EFF6FF]/50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-bold text-slate-900">
@@ -931,7 +931,7 @@ export default function ReceivingPage() {
               />
 
               {tallyRows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-orange-200 bg-white px-4 py-5 text-center text-xs text-slate-500">
+                <div className="rounded-xl border border-dashed border-blue-200 bg-white px-4 py-5 text-center text-xs text-slate-500">
                   Scan barcode barang di atas atau klik <strong>Muat Semua Sisa PO</strong> / <strong>+ Baris</strong> untuk memulai tally.
                 </div>
               ) : (

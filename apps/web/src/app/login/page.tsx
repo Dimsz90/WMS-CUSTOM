@@ -41,11 +41,11 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-[#f8f9fa] px-4 py-10">
+    <div className="flex min-h-screen flex-col justify-between bg-[#f8fafc] px-4 py-10">
       <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center">
         {/* Clean Minimal Brand Header */}
         <div className="mb-7 flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-red-600 text-[11px] font-extrabold tracking-wider text-white shadow-sm shadow-orange-500/25">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-[11px] font-extrabold tracking-wider text-white shadow-sm shadow-blue-600/25">
             MTI
           </div>
           <div className="leading-tight">

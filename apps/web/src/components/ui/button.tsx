@@ -8,12 +8,12 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantClasses: Record<NonNullable<ButtonProps['variant']>, string> = {
   default:
-    'bg-gradient-to-r from-orange-500 to-orange-600 text-white hover:from-orange-600 hover:to-orange-700 active:from-orange-700 active:to-orange-800 border border-orange-500/30 shadow-xs shadow-orange-500/20',
+    'bg-gradient-to-r from-blue-600 to-blue-700 text-white hover:from-blue-700 hover:to-blue-800 active:from-blue-800 active:to-blue-900 border border-blue-600/30 shadow-xs shadow-blue-600/20',
   secondary:
-    'bg-orange-50 text-orange-700 hover:bg-orange-100/80 border border-orange-200/70',
+    'bg-blue-50 text-blue-700 hover:bg-blue-100/80 border border-blue-200/70',
   outline:
-    'border border-slate-200/90 bg-white text-slate-700 hover:bg-orange-50/60 hover:border-orange-300 hover:text-orange-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
-  ghost: 'text-slate-700 hover:bg-orange-50/70 hover:text-orange-700',
+    'border border-slate-200/90 bg-white text-slate-700 hover:bg-blue-50/60 hover:border-blue-300 hover:text-blue-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
+  ghost: 'text-slate-700 hover:bg-blue-50/70 hover:text-blue-700',
   destructive: 'bg-rose-600 text-white hover:bg-rose-700 shadow-xs border border-rose-600/30',
 };
 
@@ -31,7 +31,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          'inline-flex items-center justify-center gap-2 font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/50 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+          'inline-flex items-center justify-center gap-2 font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
           variantClasses[variant],
           sizeClasses[size],
           className,

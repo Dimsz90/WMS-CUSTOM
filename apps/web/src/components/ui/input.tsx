@@ -115,7 +115,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           min={min}
           placeholder={placeholder}
           className={cn(
-            'flex h-9 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 text-sm text-slate-950 placeholder:text-slate-400 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/20 focus-visible:border-orange-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500',
+            'flex h-9 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 text-sm text-slate-950 placeholder:text-slate-400 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:border-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500',
             className,
           )}
           {...props}
@@ -155,7 +155,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           }
         }}
         className={cn(
-          'flex h-9 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 font-mono text-sm text-slate-950 placeholder:text-slate-400 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/20 focus-visible:border-orange-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500',
+          'flex h-9 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 font-mono text-sm text-slate-950 placeholder:text-slate-400 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:border-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500',
           className,
         )}
         {...props}

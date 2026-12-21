@@ -57,16 +57,16 @@ export function Dialog({
           maxWidthClassName,
         )}
       >
-        {/* Top Orange Brand Accent Bar */}
-        <div className="h-1 w-full shrink-0 bg-gradient-to-r from-orange-500 via-orange-400 to-amber-400" />
+        {/* Top Corporate Blue Brand Accent Bar */}
+        <div className="h-1 w-full shrink-0 bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500" />
 
         {/* Mobile Bottom-Sheet Drag Indicator */}
         <div className="flex justify-center pt-2 sm:hidden">
           <div className="h-1 w-10 rounded-full bg-slate-200" />
         </div>
 
-        {/* Warm Peach-Tinted Modal Header */}
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-orange-100/80 bg-gradient-to-r from-[#FFF7ED]/90 via-white to-white px-5 py-4 sm:px-6 sm:py-4.5">
+        {/* Clean Soft-Blue Tinted Modal Header */}
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-blue-100/80 bg-gradient-to-r from-[#EFF6FF]/90 via-white to-white px-5 py-4 sm:px-6 sm:py-4.5">
           <div className="min-w-0">
             <h2
               id="dialog-title"
@@ -81,7 +81,7 @@ export function Dialog({
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-500 shadow-2xs transition-colors hover:border-orange-200 hover:bg-orange-50 hover:text-orange-600 cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-500 shadow-2xs transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600 cursor-pointer"
             aria-label="Tutup dialog"
           >
             <X className="h-4 w-4" />

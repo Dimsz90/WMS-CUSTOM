@@ -286,7 +286,7 @@ function ItemDetailContent() {
   if (itemQuery.isLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center gap-2 text-slate-500">
-        <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
         <span className="text-sm font-medium">Memuat kartu stok item...</span>
       </div>
     );
@@ -373,7 +373,7 @@ function ItemDetailContent() {
       <div>
         <Link
           href="/master/items"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition-colors hover:text-orange-600"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition-colors hover:text-blue-600"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Master Item &amp; SKU
@@ -409,7 +409,7 @@ function ItemDetailContent() {
               <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
                 {item.category?.name ?? '-'}
               </span>
-              <span className="rounded-md bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-700 ring-1 ring-orange-200/70">
+              <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-blue-200/70">
                 {ITEM_TYPE_LABEL[item.itemType]}
               </span>
               {item.movementClass && item.movementClass !== 'AUTO' ? (
@@ -566,7 +566,7 @@ function ItemDetailContent() {
                   className={cn(
                     'relative shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer',
                     isActive
-                      ? 'border-b-2 border-orange-500 text-orange-600'
+                      ? 'border-b-2 border-blue-600 text-blue-600'
                       : 'text-slate-500 hover:text-slate-900',
                   )}
                 >
@@ -575,7 +575,7 @@ function ItemDetailContent() {
                     <span
                       className={cn(
                         'ml-1.5 rounded-full px-1.5 py-0.5 font-mono text-[10px]',
-                        isActive ? 'bg-orange-50 text-orange-700' : 'bg-slate-100 text-slate-500',
+                        isActive ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500',
                       )}
                     >
                       {tab.count}
@@ -818,7 +818,7 @@ function ItemDetailContent() {
                       <Link
                         key={pu.id}
                         href={`/master/items/detail?id=${pu.parentItemId}`}
-                        className="flex items-center justify-between px-5 py-3 text-xs hover:bg-orange-50/40"
+                        className="flex items-center justify-between px-5 py-3 text-xs hover:bg-blue-50/40"
                       >
                         <div>
                           <p className="font-semibold text-slate-900">{pu.name}</p>
@@ -849,7 +849,7 @@ function ItemDetailContent() {
                       <Link
                         key={cp.id}
                         href={`/master/items/detail?id=${cp.childItemId}`}
-                        className="flex items-center justify-between px-5 py-3 text-xs hover:bg-orange-50/40"
+                        className="flex items-center justify-between px-5 py-3 text-xs hover:bg-blue-50/40"
                       >
                         <div>
                           <p className="font-semibold text-slate-900">{cp.name}</p>
@@ -1005,7 +1005,7 @@ export default function ItemDetailPage() {
     <React.Suspense
       fallback={
         <div className="flex min-h-[50vh] items-center justify-center gap-2 text-slate-500">
-          <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
+          <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
           <span className="text-sm font-medium">Memuat detail item...</span>
         </div>
       }

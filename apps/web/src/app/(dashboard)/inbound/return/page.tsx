@@ -156,7 +156,7 @@ export default function CreateInboundReturnPage() {
       <div>
         <Link
           href="/inbound/list"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-orange-600"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Kembali ke Daftar Barang Masuk

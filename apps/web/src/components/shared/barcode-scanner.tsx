@@ -737,7 +737,7 @@ export function CameraScannerModal({
           {/* Top Floating Controls (Mobile full / PC minimal overlay) */}
           <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/35 to-transparent px-4 py-4">
             <div className="flex items-center gap-2 md:hidden">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-500/90 text-white shadow-sm">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600/90 text-white shadow-sm">
                 <Camera className="h-3.5 w-3.5" />
               </span>
               <div className="leading-tight">
@@ -801,7 +801,7 @@ export function CameraScannerModal({
           ) : null}
 
           <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-[10px] font-semibold tracking-wide text-white/90 backdrop-blur-sm">
-            Powered by <span className="font-extrabold text-orange-400">WMS MTI</span>
+            Powered by <span className="font-extrabold text-blue-500">WMS MTI</span>
           </p>
         </div>
 
@@ -814,7 +814,7 @@ export function CameraScannerModal({
             </div>
           ) : (
             <>
-              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-orange-600 shadow-lg shadow-orange-500/30 ring-4 ring-orange-50">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-600/30 ring-4 ring-blue-50">
                 <ScanBarcode className="h-7 w-7 text-white" />
               </div>
               <p className="text-xs font-medium text-slate-600">
@@ -844,7 +844,7 @@ export function CameraScannerModal({
                     window.localStorage.setItem(CAMERA_PREF_KEY, nextId);
                   }
                 }}
-                className="h-8 flex-1 truncate rounded-full border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 focus:border-orange-500 focus:outline-none"
+                className="h-8 flex-1 truncate rounded-full border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
               >
                 {cameras.map((cam) => (
                   <option key={cam.id} value={cam.id}>
@@ -861,7 +861,7 @@ export function CameraScannerModal({
           <div className="space-y-5">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-sm shadow-orange-500/25">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-sm shadow-blue-600/25">
                   <ScanBarcode className="h-5 w-5" />
                 </div>
                 <div>
@@ -885,7 +885,7 @@ export function CameraScannerModal({
                 <p className="mt-1 leading-relaxed">{cameraError}</p>
               </div>
             ) : (
-              <div className="space-y-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/70 p-4 text-xs text-slate-700">
+              <div className="space-y-3 rounded-2xl border border-blue-100 bg-[#EFF6FF]/70 p-4 text-xs text-slate-700">
                 <p className="font-bold text-slate-900">Panduan Scan Cepat</p>
                 <ul className="space-y-1.5 text-[11px] leading-relaxed text-slate-600">
                   <li>&bull; Deteksi aktif di <span className="font-semibold text-slate-800">seluruh layar</span> tanpa kotak sempit.</li>
@@ -914,7 +914,7 @@ export function CameraScannerModal({
                       window.localStorage.setItem(CAMERA_PREF_KEY, nextId);
                     }
                   }}
-                  className="h-9 w-full truncate rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none"
+                  className="h-9 w-full truncate rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
                 >
                   {cameras.map((cam) => (
                     <option key={cam.id} value={cam.id}>
@@ -985,7 +985,7 @@ export function BarcodeScanInput({
       {label ? <p className="text-xs font-bold text-zinc-900">{label}</p> : null}
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-orange-600" />
+          <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-600" />
           <Input
             ref={inputRef}
             value={value}
@@ -1007,7 +1007,7 @@ export function BarcodeScanInput({
           onClick={() => setCameraOpen(true)}
           title="Scan menggunakan kamera HP / webcam"
         >
-          <Camera className="h-3.5 w-3.5 text-orange-600" />
+          <Camera className="h-3.5 w-3.5 text-blue-600" />
           <span className="hidden sm:inline">Scan Kamera</span>
         </Button>
       </div>

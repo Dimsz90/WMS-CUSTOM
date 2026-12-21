@@ -461,7 +461,7 @@ export default function MasterItemsPage() {
         <div>
           <Link
             href={`/master/items/detail?id=${row.original.id}`}
-            className="font-mono text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
+            className="font-mono text-xs font-bold text-slate-900 hover:text-blue-600 hover:underline"
           >
             {row.original.sku}
           </Link>
@@ -514,7 +514,7 @@ export default function MasterItemsPage() {
               <Link
                 key={p.id}
                 href={`/master/items/detail?id=${p.parentItemId}`}
-                className="inline-flex items-center rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700 ring-1 ring-inset ring-orange-200 hover:bg-orange-100"
+                className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-200 hover:bg-blue-100"
                 title={`${p.sku} — ${p.name}${p.positionNotes ? ` (${p.positionNotes})` : ''}`}
               >
                 {p.name}
@@ -778,7 +778,7 @@ export default function MasterItemsPage() {
       >
         <form onSubmit={itemForm.handleSubmit(onSubmitItem)} className="space-y-5">
           {/* Pill Tab Switcher */}
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-orange-100/90 bg-[#FFF7ED]/70 p-1.5">
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-blue-100/90 bg-[#EFF6FF]/70 p-1.5">
             {(
               [
                 { key: 'basic', label: 'Informasi Dasar' },
@@ -802,7 +802,7 @@ export default function MasterItemsPage() {
                   onClick={() => setModalTab(tab.key)}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
                     active
-                      ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/25'
+                      ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-sm shadow-blue-600/25'
                       : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                   }`}
                 >
@@ -810,7 +810,7 @@ export default function MasterItemsPage() {
                   {'badge' in tab && tab.badge > 0 ? (
                     <span
                       className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
-                        active ? 'bg-white/25 text-white' : 'bg-orange-100 text-orange-700'
+                        active ? 'bg-white/25 text-white' : 'bg-blue-100 text-blue-700'
                       }`}
                     >
                       {tab.badge}
@@ -824,7 +824,7 @@ export default function MasterItemsPage() {
           {/* TAB 1: Informasi Dasar */}
           <div className={modalTab === 'basic' ? 'space-y-4' : 'hidden'}>
             <div className="space-y-3.5 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
                 Identitas Barang
               </p>
 
@@ -905,13 +905,13 @@ export default function MasterItemsPage() {
 
             <div className="space-y-3.5 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
                   Pengaturan Stok &amp; Pelacakan
                 </p>
                 <label className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
-                    className="h-3.5 w-3.5 rounded accent-orange-500"
+                    className="h-3.5 w-3.5 rounded accent-blue-600"
                     {...itemForm.register('isActive')}
                   />
                   Item Aktif
@@ -941,8 +941,8 @@ export default function MasterItemsPage() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2.5 rounded-xl border border-orange-200/70 bg-[#FFF7ED]/80 p-3 text-xs text-slate-700">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
+              <div className="flex items-start gap-2.5 rounded-xl border border-blue-200/70 bg-[#EFF6FF]/80 p-3 text-xs text-slate-700">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                 <div>
                   <p className="font-bold text-slate-900">Mode Pelacakan: {watchedTrackingMode}</p>
                   <p className="mt-0.5 text-[11px] text-slate-600">{TRACKING_MODE_NOTES[watchedTrackingMode]}</p>
@@ -1020,7 +1020,7 @@ export default function MasterItemsPage() {
           {/* TAB 2: Induk Unit & Spesifikasi Teknis */}
           <div className={modalTab === 'compat' ? 'space-y-4' : 'hidden'}>
             {itemForm.watch('itemType') !== 'CBU_UNIT' && itemForm.watch('itemType') !== 'CKD_SKD' ? (
-              <div className="space-y-3 rounded-2xl border border-orange-200/80 bg-[#FFF7ED]/60 p-4">
+              <div className="space-y-3 rounded-2xl border border-blue-200/80 bg-[#EFF6FF]/60 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-bold text-slate-900">
@@ -1047,7 +1047,7 @@ export default function MasterItemsPage() {
                 </div>
 
                 {compatRows.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-orange-200 bg-white/70 px-4 py-5 text-center text-xs text-slate-500">
+                  <div className="rounded-xl border border-dashed border-blue-200 bg-white/70 px-4 py-5 text-center text-xs text-slate-500">
                     Belum dikaitkan ke unit induk (berlaku umum / universal).
                   </div>
                 ) : (
@@ -1055,7 +1055,7 @@ export default function MasterItemsPage() {
                     {compatRows.map((row, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-1 gap-2 rounded-xl border border-orange-100 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
+                        className="grid grid-cols-1 gap-2 rounded-xl border border-blue-100 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
                       >
                         <div className="sm:col-span-6">
                           <AsyncSearchableSelect<ItemRecord>
@@ -1191,9 +1191,9 @@ export default function MasterItemsPage() {
 
           {/* TAB 3: Foto & Dokumen Pendukung */}
           <div className={modalTab === 'media' ? 'grid gap-4 sm:grid-cols-2' : 'hidden'}>
-            <div className="rounded-2xl border border-dashed border-orange-200 bg-[#FFF7ED]/40 p-4">
+            <div className="rounded-2xl border border-dashed border-blue-200 bg-[#EFF6FF]/40 p-4">
               <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                <ImagePlus className="h-4 w-4 text-orange-600" />
+                <ImagePlus className="h-4 w-4 text-blue-600" />
                 Gambar / Foto Barang
               </Label>
               <p className="mt-0.5 text-[11px] text-slate-500">Format JPG, PNG, atau WEBP (maks. 10 MB).</p>
@@ -1205,10 +1205,10 @@ export default function MasterItemsPage() {
                   const files = Array.from(e.target.files ?? []);
                   if (files.length > 0) setPendingPhotos((prev) => [...prev, ...files]);
                 }}
-                className="mt-3 block w-full text-xs text-slate-600 file:mr-2.5 file:rounded-full file:border-0 file:bg-orange-500 file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-orange-600 cursor-pointer"
+                className="mt-3 block w-full text-xs text-slate-600 file:mr-2.5 file:rounded-full file:border-0 file:bg-blue-600 file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-blue-600 cursor-pointer"
               />
               {pendingPhotos.length > 0 ? (
-                <div className="mt-3 space-y-1.5 rounded-xl border border-orange-100 bg-white p-2.5">
+                <div className="mt-3 space-y-1.5 rounded-xl border border-blue-100 bg-white p-2.5">
                   {pendingPhotos.map((f, idx) => (
                     <div key={idx} className="flex items-center justify-between text-[11px] text-slate-700">
                       <span className="truncate font-medium">{f.name}</span>
@@ -1227,7 +1227,7 @@ export default function MasterItemsPage() {
 
             <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-4">
               <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                <FileText className="h-4 w-4 text-orange-600" />
+                <FileText className="h-4 w-4 text-blue-600" />
                 Dokumen / Datasheet (PDF/Excel)
               </Label>
               <p className="mt-0.5 text-[11px] text-slate-500">Format PDF, XLSX, XLS, atau CSV.</p>

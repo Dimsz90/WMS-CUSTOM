@@ -135,7 +135,7 @@ export function DataTable<TData>({
     <div className="space-y-4">
       {/* Warm Peach Filter Panel (matches Mologiz Pembelian / Penjualan reference) */}
       {filters ? (
-        <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-orange-100/90 bg-[#FFF7ED]/75 p-3.5 shadow-[0_1px_6px_rgba(234,88,12,0.03)]">
+        <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-blue-100/90 bg-[#EFF6FF]/75 p-3.5 shadow-[0_1px_6px_rgba(234,88,12,0.03)]">
           {filters}
         </div>
       ) : null}
@@ -179,7 +179,7 @@ export function DataTable<TData>({
       <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
         <div className="relative">
           {isFetching && !isLoading ? (
-            <div className="absolute right-3 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-orange-600/95 px-2.5 py-1 text-xs font-medium text-white shadow-sm">
+            <div className="absolute right-3 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-blue-600/95 px-2.5 py-1 text-xs font-medium text-white shadow-sm">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Memperbarui...
             </div>
@@ -204,9 +204,9 @@ export function DataTable<TData>({
                             >
                               {flexRender(header.column.columnDef.header, header.getContext())}
                               {sorted === 'asc' ? (
-                                <ArrowUp className="h-3.5 w-3.5 text-orange-600" />
+                                <ArrowUp className="h-3.5 w-3.5 text-blue-600" />
                               ) : sorted === 'desc' ? (
-                                <ArrowDown className="h-3.5 w-3.5 text-orange-600" />
+                                <ArrowDown className="h-3.5 w-3.5 text-blue-600" />
                               ) : (
                                 <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
                               )}
@@ -324,7 +324,7 @@ export function DataTable<TData>({
                   typeof lastHeader === 'string' && /aksi|action|opsi/i.test(lastHeader);
 
                 return (
-                  <div key={row.id} className="space-y-2.5 bg-white p-4 transition-colors active:bg-orange-50/40">
+                  <div key={row.id} className="space-y-2.5 bg-white p-4 transition-colors active:bg-blue-50/40">
                     {primaryCell ? (
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1 text-[13px] font-semibold text-slate-900">
@@ -376,7 +376,7 @@ export function DataTable<TData>({
                 type="button"
                 onClick={() => onPageChange(1)}
                 disabled={currentPage <= 1 || isLoading}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-orange-50 hover:text-orange-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
                 aria-label="Halaman pertama"
               >
                 <ChevronsLeft className="h-3.5 w-3.5" />
@@ -385,7 +385,7 @@ export function DataTable<TData>({
                 type="button"
                 onClick={() => onPageChange(Math.max(1, currentPage - 1))}
                 disabled={currentPage <= 1 || isLoading}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-orange-50 hover:text-orange-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
                 aria-label="Sebelumnya"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -402,8 +402,8 @@ export function DataTable<TData>({
                     className={cn(
                       'flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-semibold transition-all cursor-pointer',
                       isActive
-                        ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/30'
-                        : 'text-slate-600 hover:bg-orange-50 hover:text-orange-600',
+                        ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-sm shadow-blue-600/30'
+                        : 'text-slate-600 hover:bg-blue-50 hover:text-blue-600',
                     )}
                   >
                     {num}
@@ -415,7 +415,7 @@ export function DataTable<TData>({
                 type="button"
                 onClick={() => onPageChange(Math.min(totalPages || 1, currentPage + 1))}
                 disabled={currentPage >= totalPages || totalPages === 0 || isLoading}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-orange-50 hover:text-orange-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
                 aria-label="Berikutnya"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -424,7 +424,7 @@ export function DataTable<TData>({
                 type="button"
                 onClick={() => onPageChange(Math.max(1, totalPages))}
                 disabled={currentPage >= totalPages || totalPages === 0 || isLoading}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-orange-50 hover:text-orange-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
                 aria-label="Halaman terakhir"
               >
                 <ChevronsRight className="h-3.5 w-3.5" />

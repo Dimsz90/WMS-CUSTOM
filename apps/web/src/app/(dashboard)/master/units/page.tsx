@@ -362,7 +362,7 @@ export default function UnitCbuRegistryPage() {
         >
           {/* Identitas Unit */}
           <div className="space-y-3 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
               Identitas Unit Kendaraan
             </p>
             {!editingUnit ? (
@@ -446,8 +446,8 @@ export default function UnitCbuRegistryPage() {
           </div>
 
           {/* KM/HM & Kondisi Awal */}
-          <div className="space-y-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/50 p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
+          <div className="space-y-3 rounded-2xl border border-blue-100 bg-[#EFF6FF]/50 p-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
               Kilometer / Jam Operasi &amp; Kondisi Awal
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -528,7 +528,7 @@ export default function UnitCbuRegistryPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-orange-100 bg-[#FFF7ED]/60 p-4 text-xs sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-blue-100 bg-[#EFF6FF]/60 p-4 text-xs sm:grid-cols-4">
               <div>
                 <p className="text-[11px] text-slate-500">Nomor Plat &amp; Model</p>
                 <p className="font-mono font-bold text-slate-900">{detailQuery.data.plateNumber || '-'}</p>
@@ -541,7 +541,7 @@ export default function UnitCbuRegistryPage() {
               <div>
                 <p className="text-[11px] text-slate-500">Kilometer / Jam (HM)</p>
                 <p className="flex items-center gap-1 font-mono font-bold text-slate-900">
-                  <Gauge className="h-3.5 w-3.5 text-orange-500" />
+                  <Gauge className="h-3.5 w-3.5 text-blue-600" />
                   {detailQuery.data.odometerKm !== null ? `${formatNumberID(detailQuery.data.odometerKm)} km` : '-'} /{' '}
                   {detailQuery.data.hourMeter !== null ? `${formatNumberID(detailQuery.data.hourMeter)} jam` : '-'}
                 </p>
@@ -563,7 +563,7 @@ export default function UnitCbuRegistryPage() {
                 </Badge>
               </div>
               {detailQuery.data.conditionNotes ? (
-                <div className="col-span-2 border-t border-orange-200/60 pt-2 sm:col-span-4">
+                <div className="col-span-2 border-t border-blue-200/60 pt-2 sm:col-span-4">
                   <p className="text-[11px] text-slate-500">Catatan Kondisi Awal:</p>
                   <p className="mt-0.5 text-slate-700">{detailQuery.data.conditionNotes}</p>
                 </div>

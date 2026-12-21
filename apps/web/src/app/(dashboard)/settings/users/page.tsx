@@ -219,7 +219,7 @@ export default function UsersSettingsPage() {
         <div className="space-y-0.5">
           <Badge variant="outline">{row.original.role?.name}</Badge>
           {row.original.customer ? (
-            <p className="flex items-center gap-1 text-[11px] font-medium text-orange-700">
+            <p className="flex items-center gap-1 text-[11px] font-medium text-blue-700">
               <Building2 className="h-3 w-3 shrink-0" />
               {row.original.customer.name}
             </p>
@@ -302,7 +302,7 @@ export default function UsersSettingsPage() {
       {isSuperAdmin ? (
         <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
               {sysSettingsQuery.data?.barrackShowPrice ? (
                 <Eye className="h-4 w-4" />
               ) : (

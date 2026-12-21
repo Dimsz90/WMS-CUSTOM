@@ -226,11 +226,11 @@ function TopSkuCard({
     [rows],
   );
 
-  const barColor = accent === 'blue' ? 'bg-blue-500/80' : 'bg-orange-500/85';
+  const barColor = accent === 'blue' ? 'bg-blue-500/80' : 'bg-blue-600/85';
   const rankTopBg =
     accent === 'blue'
       ? 'bg-blue-600 text-white'
-      : 'bg-gradient-to-br from-orange-500 to-orange-600 text-white';
+      : 'bg-gradient-to-br from-blue-600 to-indigo-700 text-white';
 
   return (
     <div className="flex h-full flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
@@ -258,7 +258,7 @@ function TopSkuCard({
                 <Link
                   key={row.itemId}
                   href={`/master/items/detail?id=${row.itemId}`}
-                  className="group block rounded-xl border border-slate-100 bg-slate-50/50 p-3 transition-colors hover:border-orange-200 hover:bg-orange-50/30"
+                  className="group block rounded-xl border border-slate-100 bg-slate-50/50 p-3 transition-colors hover:border-blue-200 hover:bg-blue-50/30"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -270,7 +270,7 @@ function TopSkuCard({
                         {row.rank}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-slate-900 group-hover:text-orange-600">
+                        <p className="truncate text-xs font-bold text-slate-900 group-hover:text-blue-600">
                           {row.name}
                         </p>
                         <p className="font-mono text-[11px] text-slate-500">{row.sku}</p>
@@ -530,13 +530,13 @@ export default function DashboardHomePage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Link
             href="/workshop"
-            className="rounded-2xl border border-slate-200/80 bg-white p-5 transition-colors hover:border-orange-200"
+            className="rounded-2xl border border-slate-200/80 bg-white p-5 transition-colors hover:border-blue-200"
           >
             <p className="text-xs font-semibold text-slate-500">Work Order Aktif (Lokasi Saya)</p>
             <p className="mt-2 font-mono text-3xl font-extrabold text-slate-900">
               {loading ? '...' : formatNumberID(data?.operationalHealth.workshopOpen ?? 0)}
             </p>
-            <p className="mt-1 text-xs font-medium text-orange-600">
+            <p className="mt-1 text-xs font-medium text-blue-600">
               Klik untuk melihat progres &amp; detail →
             </p>
           </Link>
@@ -552,8 +552,8 @@ export default function DashboardHomePage() {
           </Link>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-orange-200/70 bg-white">
-          <div className="border-b border-orange-100/80 bg-[#FFF7ED]/65 px-5 py-3.5">
+        <div className="overflow-hidden rounded-2xl border border-blue-200/70 bg-white">
+          <div className="border-b border-blue-100/80 bg-[#EFF6FF]/65 px-5 py-3.5">
             <h2 className="text-sm font-bold text-slate-900">
               Alur Kerja Work Order (WO) &amp; Pemasangan Sparepart
             </h2>
@@ -593,7 +593,7 @@ export default function DashboardHomePage() {
                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 font-mono text-xs font-bold text-white">
                     {item.step}
                   </span>
-                  <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700">
+                  <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
                     {item.owner}
                   </span>
                 </div>
@@ -648,12 +648,12 @@ export default function DashboardHomePage() {
             </h1>
 
             <div className="relative inline-flex items-center">
-              <Warehouse className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-orange-600" />
+              <Warehouse className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-blue-600" />
               <select
                 value={warehouseId}
                 onChange={(e) => setWarehouseId(e.target.value)}
                 aria-label="Filter Gudang"
-                className="h-8 appearance-none rounded-lg border border-orange-200/80 bg-orange-50/80 pl-8 pr-7 text-xs font-semibold text-slate-800 transition-colors hover:bg-orange-100/70 focus:border-orange-400 focus:outline-none cursor-pointer"
+                className="h-8 appearance-none rounded-lg border border-blue-200/80 bg-blue-50/80 pl-8 pr-7 text-xs font-semibold text-slate-800 transition-colors hover:bg-blue-100/70 focus:border-blue-500 focus:outline-none cursor-pointer"
               >
                 <option value="">Semua Gudang ({data?.warehouses.length ?? 0})</option>
                 {(data?.warehouses ?? []).map((wh) => (
@@ -662,7 +662,7 @@ export default function DashboardHomePage() {
                   </option>
                 ))}
               </select>
-              <span className="pointer-events-none absolute right-2.5 text-[10px] text-orange-600">
+              <span className="pointer-events-none absolute right-2.5 text-[10px] text-blue-600">
                 ▾
               </span>
             </div>
@@ -703,9 +703,9 @@ export default function DashboardHomePage() {
             <button
               type="button"
               onClick={toggleWoGuide}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50/50 hover:text-blue-700 cursor-pointer"
             >
-              <BookOpen className="h-3.5 w-3.5 text-orange-500" />
+              <BookOpen className="h-3.5 w-3.5 text-blue-600" />
               Alur WO
               {showWoGuide ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
             </button>
@@ -715,9 +715,9 @@ export default function DashboardHomePage() {
             <button
               type="button"
               onClick={startEditingLayout}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-orange-200 hover:bg-orange-50/50 hover:text-orange-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50/50 hover:text-blue-700 cursor-pointer"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-orange-500" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-blue-600" />
               Atur Dasbor
               {layout.hidden.length > 0 ? (
                 <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
@@ -730,7 +730,7 @@ export default function DashboardHomePage() {
           {canWorkshop ? (
             <Link
               href="/workshop"
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm shadow-orange-500/25 transition-all hover:from-orange-600 hover:to-orange-700"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-blue-600 to-blue-700 px-4 py-1.5 text-xs font-bold text-white shadow-sm shadow-blue-600/25 transition-all hover:from-blue-700 hover:to-blue-800"
             >
               <Wrench className="h-3.5 w-3.5" />
               Work Order
@@ -742,9 +742,9 @@ export default function DashboardHomePage() {
 
       {/* Inline Custom Date Range Picker */}
       {period === 'custom' ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-orange-200/70 bg-orange-50/40 px-4 py-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-orange-800">
-            <Calendar className="h-4 w-4 text-orange-500" />
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-blue-200/70 bg-blue-50/40 px-4 py-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-blue-800">
+            <Calendar className="h-4 w-4 text-blue-600" />
             Rentang Tanggal Manual:
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -752,14 +752,14 @@ export default function DashboardHomePage() {
               type="date"
               value={customStart}
               onChange={(e) => setCustomStart(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-orange-400 focus:outline-none"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none"
             />
             <span className="text-slate-400">s/d</span>
             <input
               type="date"
               value={customEnd}
               onChange={(e) => setCustomEnd(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-orange-400 focus:outline-none"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none"
             />
           </div>
         </div>
@@ -767,10 +767,10 @@ export default function DashboardHomePage() {
 
       {/* Collapsible 4-Step Work Order Workflow Guide */}
       {canWorkshop && showWoGuide ? (
-        <div className="overflow-hidden rounded-2xl border border-orange-200/70 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
-          <div className="flex flex-col gap-3 border-b border-orange-100/80 bg-[#FFF7ED]/65 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="overflow-hidden rounded-2xl border border-blue-200/70 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+          <div className="flex flex-col gap-3 border-b border-blue-100/80 bg-[#EFF6FF]/65 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
                 <Wrench className="h-4 w-4" />
               </div>
               <div>
@@ -794,7 +794,7 @@ export default function DashboardHomePage() {
                 type="button"
                 onClick={toggleWoGuide}
                 title="Sembunyikan panduan"
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-orange-100/70 hover:text-slate-700 cursor-pointer"
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-blue-100/70 hover:text-slate-700 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -808,7 +808,7 @@ export default function DashboardHomePage() {
                 title: 'Pengajuan WO',
                 status: 'Dibuka',
                 owner: 'PIC Lokasi / Admin',
-                ownerClass: 'bg-orange-50 text-orange-700 border-orange-200/80',
+                ownerClass: 'bg-blue-50 text-blue-700 border-blue-200/80',
                 desc: 'Pilih Nomor Plat unit, tulis keluhan dan/atau usulan sparepart untuk dianalisa mekanik.',
               },
               {
@@ -862,10 +862,10 @@ export default function DashboardHomePage() {
 
       {/* Customize Layout Action Banner */}
       {isEditingLayout ? (
-        <div className="space-y-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-[#FFF7ED] to-amber-50/80 p-4 shadow-sm">
+        <div className="space-y-3 rounded-2xl border border-blue-200 bg-gradient-to-r from-[#EFF6FF] to-sky-50/80 p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white shadow-xs">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
                 <SlidersHorizontal className="h-4 w-4" />
               </div>
               <div>
@@ -913,7 +913,7 @@ export default function DashboardHomePage() {
           </div>
 
           {draftLayout.hidden.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 border-t border-orange-200/70 pt-3">
+            <div className="flex flex-wrap items-center gap-2 border-t border-blue-200/70 pt-3">
               <span className="text-[11px] font-semibold text-slate-600">
                 Widget Tersembunyi (Klik untuk menampilkan):
               </span>
@@ -927,7 +927,7 @@ export default function DashboardHomePage() {
                       hidden: prev.hidden.filter((x) => x !== hid),
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-white px-3 py-1 text-[11px] font-semibold text-orange-700 transition-colors hover:bg-orange-500 hover:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3 py-1 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white cursor-pointer"
                 >
                   <Eye className="h-3 w-3" />
                   Tampilkan {WIDGET_LABELS[hid]}
@@ -943,7 +943,7 @@ export default function DashboardHomePage() {
         {canWorkshop ? (
           <Link
             href="/workshop"
-            className="group flex items-start justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-all hover:border-orange-300 hover:shadow-sm"
+            className="group flex items-start justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-all hover:border-blue-300 hover:shadow-sm"
           >
             <div>
               <p className="text-xs font-semibold text-slate-500">Work Order Bengkel</p>
@@ -963,7 +963,7 @@ export default function DashboardHomePage() {
                   : 'Tidak ada antrean part tertunda'}
               </p>
             </div>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 transition-colors group-hover:bg-orange-500 group-hover:text-white">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition-colors group-hover:bg-blue-600 group-hover:text-white">
               <Wrench className="h-5 w-5" />
             </span>
           </Link>
@@ -1104,7 +1104,7 @@ export default function DashboardHomePage() {
                       </div>
                       <Link
                         href="/inventory"
-                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-orange-50 hover:text-orange-700"
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                       >
                         Kartu Stok
                         <ChevronRight className="h-3.5 w-3.5" />
@@ -1115,10 +1115,10 @@ export default function DashboardHomePage() {
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <Link
                         href="/inventory"
-                        className="rounded-xl border border-orange-200/80 bg-[#FFF7ED]/70 p-3.5 transition-colors hover:border-orange-300"
+                        className="rounded-xl border border-blue-200/80 bg-[#EFF6FF]/70 p-3.5 transition-colors hover:border-blue-300"
                       >
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-800">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-orange-600" />
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-blue-600" />
                           Siap Pakai
                         </div>
                         <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
@@ -1258,14 +1258,14 @@ export default function DashboardHomePage() {
 
                     <Link
                       href="/outbound"
-                      className="rounded-xl border border-orange-100 bg-orange-50/40 p-3.5 transition-colors hover:border-orange-200"
+                      className="rounded-xl border border-blue-100 bg-blue-50/40 p-3.5 transition-colors hover:border-blue-200"
                     >
                       <div className="flex items-center justify-between">
                         <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                          <Truck className="h-3.5 w-3.5 text-orange-600" />
+                          <Truck className="h-3.5 w-3.5 text-blue-600" />
                           Barang Keluar (SO)
                         </span>
-                        <span className="font-mono text-sm font-extrabold text-orange-700">
+                        <span className="font-mono text-sm font-extrabold text-blue-700">
                           {loading ? '...' : formatNumberID(data?.salesActivity.total ?? 0)} dok
                         </span>
                       </div>
@@ -1345,7 +1345,7 @@ export default function DashboardHomePage() {
                       </div>
                       <Link
                         href="/reports"
-                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-orange-50 hover:text-orange-700"
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                       >
                         Laporan FSN
                         <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1469,12 +1469,12 @@ export default function DashboardHomePage() {
                           return (
                             <div
                               key={alert.id}
-                              className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-orange-50/30"
+                              className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-blue-50/30"
                             >
                               <div className="min-w-0">
                                 <Link
                                   href={`/master/items/detail?id=${alert.id}`}
-                                  className="block truncate text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
+                                  className="block truncate text-xs font-bold text-slate-900 hover:text-blue-600 hover:underline"
                                 >
                                   {alert.name}
                                 </Link>
@@ -1518,11 +1518,11 @@ export default function DashboardHomePage() {
                     {canWorkshop ? (
                       <Link
                         href="/workshop"
-                        className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-orange-300"
+                        className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-blue-300"
                       >
                         <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
                           <span>WO Aktif</span>
-                          <Wrench className="h-3.5 w-3.5 text-orange-500" />
+                          <Wrench className="h-3.5 w-3.5 text-blue-600" />
                         </div>
                         <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
                           {loading ? '...' : formatNumberID(woOpenCount)}
@@ -1575,7 +1575,7 @@ export default function DashboardHomePage() {
                         </div>
                         <Link
                           href="/inventory"
-                          className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-orange-50 hover:text-orange-700"
+                          className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
                           Semua
                           <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1602,7 +1602,7 @@ export default function DashboardHomePage() {
                                 <div className="min-w-0">
                                   <Link
                                     href={`/master/items/detail?id=${row.item.id}`}
-                                    className="block truncate text-xs font-bold text-slate-900 hover:text-orange-600 hover:underline"
+                                    className="block truncate text-xs font-bold text-slate-900 hover:text-blue-600 hover:underline"
                                   >
                                     {row.item.name}
                                   </Link>

@@ -199,7 +199,7 @@ export function ReferenceLink({
       type="button"
       onClick={(e) => void handleClick(e)}
       className={cn(
-        'inline-flex items-center gap-1 font-mono font-semibold text-orange-600 transition-colors hover:text-orange-700 hover:underline cursor-pointer text-left',
+        'inline-flex items-center gap-1 font-mono font-semibold text-blue-600 transition-colors hover:text-blue-700 hover:underline cursor-pointer text-left',
         className,
       )}
       title={`Buka referensi ${displayLabel}`}
