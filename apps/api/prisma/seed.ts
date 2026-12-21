@@ -23,6 +23,13 @@ import {
 import bcrypt from 'bcryptjs';
 import { prisma, runWithAuditUser } from '../src/lib/prisma';
 import { inventoryService } from '../src/services/inventory.service';
+import {
+  generateSamplePdf,
+  generateSamplePng,
+  generateSignatureDataUrl,
+  writeSeedFileToDisk,
+  type SampleImageKind,
+} from './seed-assets';
 
 interface RoleSeed {
   code: string;
@@ -367,6 +374,12 @@ const USERS: UserSeed[] = [
     email: 'mekanik@wms-mti.local',
     fullName: 'Hendra Wijaya',
     roleCode: 'MECHANIC',
+  },
+  {
+    username: 'pic.lokasi',
+    email: 'pic.lokasi@wms-mti.local',
+    fullName: 'Rizky Pratama (PIC Lokasi)',
+    roleCode: 'BARRACK_PIC',
   },
 ];
 
@@ -2448,7 +2461,854 @@ async function main() {
     });
   }
 
-  console.log('Full operational WMS MTI database seed completed successfully.');
+  // ==========================================================================
+  // 16. COMPLETE OPERATIONAL ASSETS: PHYSICAL FILES + DB BLOBS, ITEM PHOTOS,
+  //     ITEM DOCS, PRICES, UNIT PROFILES, FULL 4-STAGE WO WORKFLOW & MOVEMENTS
+  // ==========================================================================
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS document_blobs (
+      document_id CHAR(36) NOT NULL PRIMARY KEY,
+      data LONGBLOB NOT NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS system_settings (
+      setting_key VARCHAR(80) NOT NULL PRIMARY KEY,
+      setting_value TEXT NOT NULL,
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS user_customer_scopes (
+      user_id CHAR(36) NOT NULL PRIMARY KEY,
+      customer_id CHAR(36) NOT NULL,
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+      INDEX idx_ucs_customer (customer_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS item_prices (
+      item_id CHAR(36) NOT NULL PRIMARY KEY,
+      default_price DECIMAL(18, 2) NOT NULL DEFAULT 0,
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS item_unit_profiles (
+      unit_id CHAR(36) NOT NULL PRIMARY KEY,
+      plate_number VARCHAR(32) NULL,
+      site_location VARCHAR(160) NULL,
+      operator_pic VARCHAR(120) NULL,
+      odometer_km DECIMAL(14, 2) NULL,
+      hour_meter DECIMAL(14, 2) NULL,
+      initial_condition VARCHAR(30) NULL,
+      condition_notes TEXT NULL,
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+      INDEX idx_unit_profile_site (site_location),
+      INDEX idx_unit_profile_plate (plate_number)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS wo_part_requests (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      wo_id CHAR(36) NOT NULL,
+      item_id CHAR(36) NOT NULL,
+      qty_requested DECIMAL(18, 4) NOT NULL,
+      notes VARCHAR(255) NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+      requested_by CHAR(36) NOT NULL,
+      issued_by CHAR(36) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      issued_at DATETIME(3) NULL,
+      INDEX idx_wo_pr_wo (wo_id),
+      INDEX idx_wo_pr_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS wo_evidences (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      wo_id CHAR(36) NOT NULL,
+      document_id CHAR(36) NOT NULL,
+      stage VARCHAR(20) NOT NULL,
+      caption VARCHAR(255) NULL,
+      uploaded_by CHAR(36) NOT NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      INDEX idx_wo_ev_wo (wo_id),
+      INDEX idx_wo_ev_stage (wo_id, stage)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS wo_suggested_parts (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      wo_id CHAR(36) NOT NULL,
+      item_id CHAR(36) NOT NULL,
+      qty_requested DECIMAL(18, 4) NOT NULL,
+      notes VARCHAR(255) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      INDEX idx_wo_sp_wo (wo_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS wo_signatures (
+      wo_id CHAR(36) NOT NULL PRIMARY KEY,
+      mechanic_signer_name VARCHAR(160) NULL,
+      mechanic_signature LONGTEXT NULL,
+      mechanic_signed_at DATETIME(3) NULL,
+      barrack_signer_name VARCHAR(160) NULL,
+      barrack_signature LONGTEXT NULL,
+      barrack_signed_at DATETIME(3) NULL,
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS inbound_movements (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      movement_number VARCHAR(60) NOT NULL UNIQUE,
+      movement_kind VARCHAR(30) NOT NULL,
+      source_type VARCHAR(30) NOT NULL,
+      source_ref VARCHAR(120) NULL,
+      vendor_id CHAR(36) NULL,
+      customer_id CHAR(36) NULL,
+      wo_id CHAR(36) NULL,
+      received_date DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      notes TEXT NULL,
+      created_by CHAR(36) NOT NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      INDEX idx_im_kind (movement_kind),
+      INDEX idx_im_created (created_at),
+      INDEX idx_im_wo (wo_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS inbound_movement_items (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      movement_id CHAR(36) NOT NULL,
+      item_id CHAR(36) NOT NULL,
+      bin_id CHAR(36) NOT NULL,
+      batch_no VARCHAR(80) NOT NULL DEFAULT '',
+      vin_no VARCHAR(80) NOT NULL DEFAULT '',
+      qty DECIMAL(18, 4) NOT NULL,
+      item_condition VARCHAR(30) NOT NULL DEFAULT 'GOOD',
+      notes VARCHAR(255) NULL,
+      INDEX idx_imi_movement (movement_id),
+      INDEX idx_imi_item (item_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS outbound_movements (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      movement_number VARCHAR(60) NOT NULL UNIQUE,
+      movement_kind VARCHAR(30) NOT NULL,
+      destination_type VARCHAR(30) NOT NULL,
+      destination_ref VARCHAR(120) NULL,
+      vendor_id CHAR(36) NULL,
+      customer_id CHAR(36) NULL,
+      shipped_date DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      notes TEXT NULL,
+      created_by CHAR(36) NOT NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      INDEX idx_om_kind (movement_kind),
+      INDEX idx_om_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS outbound_movement_items (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      movement_id CHAR(36) NOT NULL,
+      item_id CHAR(36) NOT NULL,
+      bin_id CHAR(36) NOT NULL,
+      batch_no VARCHAR(80) NOT NULL DEFAULT '',
+      qty DECIMAL(18, 4) NOT NULL,
+      reason VARCHAR(60) NULL,
+      notes VARCHAR(255) NULL,
+      INDEX idx_omi_movement (movement_id),
+      INDEX idx_omi_item (item_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  // Ensure plate_number column exists on older item_unit_profiles
+  const plateColCheck = await prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
+    SELECT COUNT(*) AS cnt
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'item_unit_profiles'
+      AND COLUMN_NAME = 'plate_number'
+  `;
+  if (Number(plateColCheck[0]?.cnt ?? 0) === 0) {
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE item_unit_profiles
+      ADD COLUMN plate_number VARCHAR(32) NULL AFTER unit_id,
+      ADD INDEX idx_unit_profile_plate (plate_number)
+    `);
+  }
+
+  // Helper: create or repair DocumentAttachment + real disk file + document_blobs
+  const ensureDocumentAsset = async (params: {
+    referenceType: DocumentReferenceType;
+    referenceId: string;
+    docCategory: DocumentCategory;
+    originalName: string;
+    mimeType: 'image/png' | 'application/pdf';
+    buffer: Buffer;
+    uploadedBy: string;
+  }): Promise<string> => {
+    const ext: '.png' | '.pdf' = params.mimeType === 'image/png' ? '.png' : '.pdf';
+    const existing = await prisma.documentAttachment.findFirst({
+      where: {
+        referenceType: params.referenceType,
+        referenceId: params.referenceId,
+        docCategory: params.docCategory,
+        originalName: params.originalName,
+      },
+    });
+
+    const relativePath = writeSeedFileToDisk(
+      ext,
+      params.buffer,
+      existing?.filePath?.replace(/^storage[\\/]uploads[\\/]/i, ''),
+    );
+
+    let docId: string;
+    if (existing) {
+      await prisma.documentAttachment.update({
+        where: { id: existing.id },
+        data: {
+          fileSize: params.buffer.length,
+          filePath: relativePath,
+          mimeType: params.mimeType,
+        },
+      });
+      docId = existing.id;
+    } else {
+      const created = await prisma.documentAttachment.create({
+        data: {
+          referenceType: params.referenceType,
+          referenceId: params.referenceId,
+          docCategory: params.docCategory,
+          originalName: params.originalName,
+          mimeType: params.mimeType,
+          fileSize: params.buffer.length,
+          filePath: relativePath,
+          uploadedBy: params.uploadedBy,
+        },
+      });
+      docId = created.id;
+    }
+
+    await prisma.$executeRaw`
+      INSERT INTO document_blobs (document_id, data, created_at)
+      VALUES (${docId}, ${params.buffer}, NOW(3))
+      ON DUPLICATE KEY UPDATE data = ${params.buffer}
+    `;
+    return docId;
+  };
+
+  // 16a. Bind PIC Lokasi account (`pic.lokasi`) to custDlr1 & default price visibility
+  const picLokasiUserId = userMap.get('pic.lokasi');
+  if (picLokasiUserId) {
+    await prisma.$executeRaw`
+      INSERT INTO user_customer_scopes (user_id, customer_id, updated_at)
+      VALUES (${picLokasiUserId}, ${custDlr1.id}, NOW(3))
+      ON DUPLICATE KEY UPDATE customer_id = ${custDlr1.id}, updated_at = NOW(3)
+    `;
+  }
+  await prisma.$executeRaw`
+    INSERT IGNORE INTO system_settings (setting_key, setting_value, updated_at)
+    VALUES ('barrack_show_price', 'false', NOW(3))
+  `;
+
+  // 16b. Seed Default IDR Prices for Non-CBU Items
+  const defaultPricesBySku: Record<string, number> = {
+    'SP-FLT-001': 85000,
+    'SP-BRK-002': 245000,
+    'SP-BAT-003': 1850000,
+    'SP-MUR-001': 18500,
+    'SP-FAN-001': 165000,
+    'SP-DEAD-001': 320000,
+    'CON-OIL-001': 115000,
+    'SRV-SVC-001': 350000,
+    'SRV-DIAG-002': 250000,
+  };
+  for (const [sku, price] of Object.entries(defaultPricesBySku)) {
+    const itemId = itemMap.get(sku);
+    if (!itemId) continue;
+    await prisma.$executeRaw`
+      INSERT INTO item_prices (item_id, default_price, updated_at)
+      VALUES (${itemId}, ${price}, NOW(3))
+      ON DUPLICATE KEY UPDATE default_price = ${price}, updated_at = NOW(3)
+    `;
+  }
+
+  // 16c. Seed Unit CBU Profiles (Nomor Plat, KM, HM, Kondisi Awal) & Customer Placement
+  const allUnits = await prisma.itemUnit.findMany({ orderBy: { createdAt: 'asc' } });
+  const platePresets = [
+    { plate: 'B 1042 MTI', km: 18450, hm: 620, cond: 'BAIK', notes: 'Unit operasional utama, servis berkala rutin', custId: custDlr1.id },
+    { plate: 'H 8821 KDS', km: 24300, hm: 840, cond: 'PERLU_PERBAIKAN_RINGAN', notes: 'Fan belt mulai retak halus, perlu penggantian di WO berikutnya', custId: custDlr1.id },
+    { plate: 'B 9105 KMA', km: 11200, hm: 410, cond: 'BAIK', notes: 'Kondisi rem, ban, dan kelistrikan normal 100%', custId: custDlr2.id },
+    { plate: 'L 7742 SBY', km: 32900, hm: 1120, cond: 'BAIK', notes: 'Baru selesai servis 30.000 km di workshop', custId: custDlr2.id },
+    { plate: 'D 4518 BDG', km: 7600, hm: 250, cond: 'BAIK', notes: 'Unit baru penempatan lokasi operasional', custId: custDlr1.id },
+    { plate: 'F 2290 BGR', km: 15800, hm: 530, cond: 'BAIK', notes: 'Kondisi prima siap tugas lapangan', custId: custDlr2.id },
+  ];
+  for (let i = 0; i < allUnits.length; i++) {
+    const unit = allUnits[i];
+    const preset = platePresets[i % platePresets.length];
+    const plateNum = i < platePresets.length ? preset.plate : `B ${2100 + i} MTI`;
+    if (!unit.customerId) {
+      await prisma.itemUnit.update({
+        where: { id: unit.id },
+        data: { customerId: preset.custId },
+      });
+    }
+    await prisma.$executeRaw`
+      INSERT INTO item_unit_profiles (
+        unit_id, plate_number, odometer_km, hour_meter, initial_condition, condition_notes, updated_at
+      )
+      VALUES (
+        ${unit.id}, ${plateNum}, ${preset.km}, ${preset.hm}, ${preset.cond}, ${preset.notes}, NOW(3)
+      )
+      ON DUPLICATE KEY UPDATE
+        plate_number = COALESCE(plate_number, VALUES(plate_number)),
+        odometer_km = COALESCE(odometer_km, VALUES(odometer_km)),
+        hour_meter = COALESCE(hour_meter, VALUES(hour_meter)),
+        initial_condition = COALESCE(initial_condition, VALUES(initial_condition)),
+        condition_notes = COALESCE(condition_notes, VALUES(condition_notes)),
+        updated_at = NOW(3)
+    `;
+  }
+
+  // 16d. Backfill ALL existing DocumentAttachments that lack real disk files / blobs (fixes 404 on Clearance BL/SPPB)
+  const existingDocs = await prisma.documentAttachment.findMany();
+  for (const doc of existingDocs) {
+    const isPng = doc.mimeType.startsWith('image/');
+    const buf = isPng
+      ? generateSamplePng('GRN_INSPECTION')
+      : generateSamplePdf(
+          `WMS MTI — ${doc.docCategory} Document`,
+          `File: ${doc.originalName} | Ref: ${doc.referenceType}`,
+          [
+            `Document ID     : ${doc.id}`,
+            `Reference Type  : ${doc.referenceType}`,
+            `Reference ID    : ${doc.referenceId}`,
+            `Category        : ${doc.docCategory}`,
+            'Status          : Verified & Archived in WMS MTI Kudus Central Warehouse',
+          ],
+        );
+    const cleanedPath = doc.filePath.replace(/^storage[\\/]uploads[\\/]/i, '');
+    const normalizedPath = writeSeedFileToDisk(
+      isPng ? '.png' : '.pdf',
+      buf,
+      cleanedPath.startsWith('documents/') ? cleanedPath : undefined,
+    );
+    await prisma.documentAttachment.update({
+      where: { id: doc.id },
+      data: { filePath: normalizedPath, fileSize: buf.length },
+    });
+    await prisma.$executeRaw`
+      INSERT INTO document_blobs (document_id, data, created_at)
+      VALUES (${doc.id}, ${buf}, NOW(3))
+      ON DUPLICATE KEY UPDATE data = ${buf}
+    `;
+  }
+
+  // 16e. Seed Real Item Photos (PHOTO .png) + Spec Sheets (SPEC_SHEET .pdf) + Manuals (MANUAL .pdf)
+  const itemAssetCatalog: Array<{
+    sku: string;
+    imgKind: SampleImageKind;
+    specLines: string[];
+    includeManual?: boolean;
+  }> = [
+    {
+      sku: 'CBU-ISZ-A',
+      imgKind: 'VEHICLE',
+      includeManual: true,
+      specLines: [
+        'Model           : Isuzu Elf NMR 71 HD (Tipe A)',
+        'Engine          : 4HG1-T 4,570 cc Diesel Turbo Intercooler',
+        'GVW / Payload   : 8,250 kg / Heavy Duty Operational Chassis',
+        'Service Interval: Setiap 10.000 km / 350 Hour Meter',
+        'Key Parts       : SP-MUR-001, SP-FAN-001, SP-FLT-001, SP-BRK-002',
+      ],
+    },
+    {
+      sku: 'CBU-EV1-STD',
+      imgKind: 'VEHICLE',
+      includeManual: true,
+      specLines: [
+        'Model           : MTI Electric Utility Vehicle EV-1 Standard',
+        'Battery Pack    : 72V 150Ah LiFePO4 (Fast Charging 3 Jam)',
+        'Max Range       : 180 km per pengisian penuh',
+        'Service Interval: Inspeksi baterai & rem setiap 5.000 km',
+      ],
+    },
+    {
+      sku: 'SP-MUR-001',
+      imgKind: 'PART_BOLT',
+      specLines: [
+        'SKU             : SP-MUR-001 (Mur Roda M14 Heavy Duty)',
+        'Material        : Forged Alloy Steel Grade 10.9 Zinc-Plated',
+        'Torque Spec     : 145 - 160 Nm (Cross Pattern Tightening)',
+        'Kompatibilitas  : Isuzu Tipe A (24 PCS per unit)',
+      ],
+    },
+    {
+      sku: 'SP-FAN-001',
+      imgKind: 'PART_BELT',
+      specLines: [
+        'SKU             : SP-FAN-001 (Fan Belt Heavy Duty Isuzu)',
+        'Material        : EPDM Heat-Resistant Ribbed Belt',
+        'Deflection Spec : 10 - 12 mm pada tekanan 10 kgf',
+        'Replacement     : Setiap 40.000 km atau saat terlihat retak',
+      ],
+    },
+    {
+      sku: 'SP-FLT-001',
+      imgKind: 'PART_FILTER',
+      specLines: [
+        'SKU             : SP-FLT-001 (Filter Oli Mesin Heavy Duty)',
+        'Filtration      : 20 Micron Synthetic Media + Anti-Drainback Valve',
+        'Replacement     : Setiap penggantian oli (10.000 km)',
+      ],
+    },
+    {
+      sku: 'SP-BRK-002',
+      imgKind: 'PART_BRAKE',
+      includeManual: true,
+      specLines: [
+        'SKU             : SP-BRK-002 (Kampas Rem Depan Set)',
+        'Compound        : Low-Metallic Ceramic Heavy Duty (Non-Asbestos)',
+        'Min Thickness   : Ganti segera jika ketebalan < 3.0 mm',
+      ],
+    },
+    {
+      sku: 'SP-BAT-003',
+      imgKind: 'PART_BATTERY',
+      specLines: [
+        'SKU             : SP-BAT-003 (Aki / Battery Heavy Duty 12V 100Ah)',
+        'Voltage / CCA   : 12V / 780 CCA Maintenance Free',
+        'Storage Note    : Simpan di rak kering, cek tegangan tiap 60 hari',
+      ],
+    },
+    {
+      sku: 'CON-OIL-001',
+      imgKind: 'PART_OIL',
+      specLines: [
+        'SKU             : CON-OIL-001 (Oli Mesin Diesel SAE 15W-40)',
+        'API Standard    : API CI-4 / ACEA E7 Heavy Duty',
+        'Packaging       : Galon / Liter (FIFO / FEFO Managed)',
+      ],
+    },
+    {
+      sku: 'SP-DEAD-001',
+      imgKind: 'PART_BOLT',
+      specLines: [
+        'SKU             : SP-DEAD-001 (Bracket Spion Khusus Model Lama)',
+        'Status FSN      : Non-Moving / Slow Turnover Audit Sample',
+        'Lokasi Rak      : MAIN-A2 Gudang Pusat',
+      ],
+    },
+  ];
+
+  const allItemsInDb = await prisma.item.findMany({ select: { id: true, sku: true, name: true, itemType: true } });
+  const catalogBySku = new Map(itemAssetCatalog.map((c) => [c.sku, c]));
+
+  for (const item of allItemsInDb) {
+    const specEntry = catalogBySku.get(item.sku);
+    const imgKind: SampleImageKind =
+      specEntry?.imgKind ??
+      (item.itemType === ItemType.CBU_UNIT || item.itemType === ItemType.CKD_SKD
+        ? 'VEHICLE'
+        : item.itemType === ItemType.CONSUMABLE
+          ? 'PART_OIL'
+          : 'PART_BOLT');
+
+    // Every item gets a real Photo (.png) so Master Item & Item Detail never have missing images!
+    await ensureDocumentAsset({
+      referenceType: DocumentReferenceType.ITEM,
+      referenceId: item.id,
+      docCategory: DocumentCategory.PHOTO,
+      originalName: `${item.sku}-photo.png`,
+      mimeType: 'image/png',
+      buffer: generateSamplePng(imgKind),
+      uploadedBy: whManagerId,
+    });
+
+    // Showcase items also get Spec Sheet PDF (+ Manual PDF for CBU / key parts)
+    if (specEntry) {
+      await ensureDocumentAsset({
+        referenceType: DocumentReferenceType.ITEM,
+        referenceId: item.id,
+        docCategory: DocumentCategory.SPEC_SHEET,
+        originalName: `SPEC-${item.sku}.pdf`,
+        mimeType: 'application/pdf',
+        buffer: generateSamplePdf(
+          `Lembar Spesifikasi Teknis — ${item.sku}`,
+          item.name,
+          specEntry.specLines,
+        ),
+        uploadedBy: whManagerId,
+      });
+
+      if (specEntry.includeManual) {
+        await ensureDocumentAsset({
+          referenceType: DocumentReferenceType.ITEM,
+          referenceId: item.id,
+          docCategory: DocumentCategory.MANUAL,
+          originalName: `MANUAL-${item.sku}.pdf`,
+          mimeType: 'application/pdf',
+          buffer: generateSamplePdf(
+            `Buku Panduan Perawatan & Pemasangan — ${item.sku}`,
+            item.name,
+            [
+              '1. Pastikan unit parkir di permukaan rata dan rem parkir aktif.',
+              '2. Gunakan alat pelindung diri (APD) & kunci torsi terkalibrasi.',
+              '3. Ambil foto BEFORE via kamera aplikasi sebelum pembongkaran.',
+              '4. Pasang sparepart resmi dari Gudang Pusat sesuai torsi pabrikan.',
+              '5. Lakukan uji fungsi, ambil foto AFTER, dan tanda tangani BAST.',
+            ],
+          ),
+          uploadedBy: whManagerId,
+        });
+      }
+    }
+  }
+
+  // 16f. Complete 4-Stage Work Orders (OPEN, WAITING_PARTS, IN_PROGRESS, COMPLETED)
+  //      with Suggested Parts, Part Requests, Issued WoItems, BEFORE/AFTER Camera Photos, & Dual BAST Signatures!
+  const secondUnit = allUnits[1] ?? isuzuUnit1 ?? null;
+  let woOpenDemo = await prisma.workOrder.findUnique({ where: { woNumber: 'WO-LIVE-004' } });
+  if (!woOpenDemo) {
+    woOpenDemo = await prisma.workOrder.create({
+      data: {
+        woNumber: 'WO-LIVE-004',
+        itemUnitId: secondUnit?.id ?? null,
+        customerId: custDlr1.id,
+        mechanicId,
+        complaintNotes:
+          'Pengajuan servis rutin 10.000 km dari PIC Lokasi: minta pengecekan filter oli, oli mesin, dan kampas rem depan.',
+        status: WorkOrderStatus.OPEN,
+      },
+    });
+  }
+
+  const woInProgress = await prisma.workOrder.findUnique({ where: { woNumber: 'WO-LIVE-001' } });
+  const woWaiting = await prisma.workOrder.findUnique({ where: { woNumber: 'WO-LIVE-002' } });
+  const woCompleted = await prisma.workOrder.findUnique({ where: { woNumber: 'WO-LIVE-003' } });
+
+  const fltId = itemMap.get('SP-FLT-001');
+  const oilId = itemMap.get('CON-OIL-001');
+  const murId = itemMap.get('SP-MUR-001');
+  const fanId = itemMap.get('SP-FAN-001');
+  const brkId = itemMap.get('SP-BRK-002');
+  const svcId = itemMap.get('SRV-SVC-001');
+
+  // Helper: seed suggested part if missing
+  const ensureWoSuggested = async (woId: string, itemId: string | undefined, qty: number, notes: string) => {
+    if (!itemId) return;
+    const rows = await prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
+      SELECT COUNT(*) AS cnt FROM wo_suggested_parts WHERE wo_id = ${woId} AND item_id = ${itemId}
+    `;
+    if (Number(rows[0]?.cnt ?? 0) === 0) {
+      await prisma.$executeRaw`
+        INSERT INTO wo_suggested_parts (id, wo_id, item_id, qty_requested, notes, created_at)
+        VALUES (${crypto.randomUUID()}, ${woId}, ${itemId}, ${qty}, ${notes}, NOW(3))
+      `;
+    }
+  };
+
+  // Helper: seed part request if missing
+  const ensureWoPartReq = async (
+    woId: string,
+    itemId: string | undefined,
+    qty: number,
+    status: 'PENDING' | 'ISSUED',
+    notes: string,
+  ) => {
+    if (!itemId) return;
+    const rows = await prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
+      SELECT COUNT(*) AS cnt FROM wo_part_requests WHERE wo_id = ${woId} AND item_id = ${itemId}
+    `;
+    if (Number(rows[0]?.cnt ?? 0) === 0) {
+      await prisma.$executeRaw`
+        INSERT INTO wo_part_requests (id, wo_id, item_id, qty_requested, notes, status, requested_by, issued_by, created_at, issued_at)
+        VALUES (
+          ${crypto.randomUUID()},
+          ${woId},
+          ${itemId},
+          ${qty},
+          ${notes},
+          ${status},
+          ${mechanicId},
+          ${status === 'ISSUED' ? whStaffId : null},
+          NOW(3),
+          ${status === 'ISSUED' ? new Date() : null}
+        )
+      `;
+    }
+  };
+
+  // Helper: seed WO evidence (real BEFORE/AFTER PNG + wo_evidences row)
+  const ensureWoEvidence = async (
+    woId: string,
+    woNumber: string,
+    stage: 'BEFORE' | 'AFTER',
+    caption: string,
+  ) => {
+    const existing = await prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
+      SELECT COUNT(*) AS cnt FROM wo_evidences WHERE wo_id = ${woId} AND stage = ${stage}
+    `;
+    if (Number(existing[0]?.cnt ?? 0) > 0) return;
+
+    const docId = await ensureDocumentAsset({
+      referenceType: DocumentReferenceType.WORK_ORDER,
+      referenceId: woId,
+      docCategory: DocumentCategory.PHOTO,
+      originalName: `${woNumber}-${stage.toLowerCase()}-camera.png`,
+      mimeType: 'image/png',
+      buffer: generateSamplePng(stage === 'BEFORE' ? 'WO_BEFORE' : 'WO_AFTER'),
+      uploadedBy: mechanicId,
+    });
+
+    await prisma.$executeRaw`
+      INSERT INTO wo_evidences (id, wo_id, document_id, stage, caption, uploaded_by, created_at)
+      VALUES (${crypto.randomUUID()}, ${woId}, ${docId}, ${stage}, ${caption}, ${mechanicId}, NOW(3))
+    `;
+  };
+
+  // Helper: seed WoItem if missing
+  const ensureWoItem = async (
+    woId: string,
+    itemId: string | undefined,
+    binId: string | null,
+    qtyUsed: number,
+    unitPrice: number,
+  ) => {
+    if (!itemId) return;
+    const exists = await prisma.woItem.findFirst({ where: { woId, itemId } });
+    if (!exists) {
+      await prisma.woItem.create({
+        data: {
+          woId,
+          itemId,
+          binId,
+          batchNo: '',
+          qtyUsed: new Prisma.Decimal(qtyUsed),
+          unitPrice: new Prisma.Decimal(unitPrice),
+        },
+      });
+    }
+  };
+
+  // Stage 1 (OPEN): WO-LIVE-004 has suggested parts from PIC Lokasi
+  await ensureWoSuggested(woOpenDemo.id, fltId, 2, 'Usulan ganti filter oli berkala');
+  await ensureWoSuggested(woOpenDemo.id, oilId, 4, 'Usulan oli mesin 15W-40');
+
+  // Stage 2 (WAITING_PARTS): WO-LIVE-002 has PENDING part requests + BEFORE photo
+  if (woWaiting) {
+    await ensureWoSuggested(woWaiting.id, fanId, 1, 'Fan belt retak halus saat inspeksi');
+    await ensureWoPartReq(woWaiting.id, fanId, 1, 'PENDING', 'Minta 1 pcs Fan Belt Isuzu dari Gudang');
+    await ensureWoPartReq(woWaiting.id, murId, 6, 'PENDING', 'Tambahan 6 pcs mur roda cadangan');
+    await ensureWoEvidence(
+      woWaiting.id,
+      woWaiting.woNumber,
+      'BEFORE',
+      `[BEFORE] ${woWaiting.woNumber} · Kondisi fan belt awal sebelum penggantian`,
+    );
+  }
+
+  // Stage 3 (IN_PROGRESS): WO-LIVE-001 has ISSUED parts, WoItems, & BEFORE+AFTER photos (ready for Dual TTD!)
+  if (woInProgress) {
+    await ensureWoSuggested(woInProgress.id, murId, 12, 'Penggantian mur roda depan & belakang');
+    await ensureWoPartReq(woInProgress.id, murId, 12, 'ISSUED', 'Sudah diserahkan Staff Gudang');
+    await ensureWoPartReq(woInProgress.id, fltId, 2, 'ISSUED', 'Filter oli diserahkan dari MAIN-A1');
+    await ensureWoItem(woInProgress.id, murId, mainA1, 12, 18500);
+    await ensureWoItem(woInProgress.id, fltId, mainA1, 2, 85000);
+    await ensureWoEvidence(
+      woInProgress.id,
+      woInProgress.woNumber,
+      'BEFORE',
+      `[BEFORE] ${woInProgress.woNumber} · Kondisi roda & filter oli sebelum servis 20.000 km`,
+    );
+    await ensureWoEvidence(
+      woInProgress.id,
+      woInProgress.woNumber,
+      'AFTER',
+      `[AFTER] ${woInProgress.woNumber} · Mur roda & filter oli baru terpasang sesuai torsi`,
+    );
+  }
+
+  // Stage 4 (COMPLETED): WO-LIVE-003 has EVERYTHING (Suggested, Issued, WoItems + Service, BEFORE+AFTER, Dual BAST Signatures!)
+  if (woCompleted) {
+    if (!woCompleted.itemUnitId && allUnits[2]) {
+      await prisma.workOrder.update({
+        where: { id: woCompleted.id },
+        data: { itemUnitId: allUnits[2].id },
+      });
+    }
+    await ensureWoSuggested(woCompleted.id, brkId, 1, 'Rem depan bunyi saat pengereman');
+    await ensureWoSuggested(woCompleted.id, oilId, 4, 'Ganti oli mesin berkala');
+    await ensureWoPartReq(woCompleted.id, brkId, 1, 'ISSUED', 'Kampas rem depan diserahkan');
+    await ensureWoPartReq(woCompleted.id, oilId, 4, 'ISSUED', 'Oli mesin 4 liter diserahkan');
+    await ensureWoItem(woCompleted.id, brkId, mainA1, 1, 245000);
+    await ensureWoItem(woCompleted.id, oilId, mainA2, 4, 115000);
+    await ensureWoItem(woCompleted.id, svcId, null, 2, 350000);
+    await ensureWoEvidence(
+      woCompleted.id,
+      woCompleted.woNumber,
+      'BEFORE',
+      `[BEFORE] ${woCompleted.woNumber} · Kampas rem lama menipis (< 3mm) & oli lama`,
+    );
+    await ensureWoEvidence(
+      woCompleted.id,
+      woCompleted.woNumber,
+      'AFTER',
+      `[AFTER] ${woCompleted.woNumber} · Kampas rem baru terpasang, uji rem & oli normal`,
+    );
+
+    const mechSig = generateSignatureDataUrl('mechanic');
+    const picSig = generateSignatureDataUrl('pic');
+    await prisma.$executeRaw`
+      INSERT INTO wo_signatures (
+        wo_id,
+        mechanic_signer_name,
+        mechanic_signature,
+        mechanic_signed_at,
+        barrack_signer_name,
+        barrack_signature,
+        barrack_signed_at,
+        updated_at
+      )
+      VALUES (
+        ${woCompleted.id},
+        'Hendra Wijaya',
+        ${mechSig},
+        NOW(3),
+        'Rizky Pratama (PIC Lokasi)',
+        ${picSig},
+        NOW(3),
+        NOW(3)
+      )
+      ON DUPLICATE KEY UPDATE
+        mechanic_signature = VALUES(mechanic_signature),
+        barrack_signature = VALUES(barrack_signature),
+        updated_at = NOW(3)
+    `;
+  }
+
+  // 16g. Seed GRN Inspection Photo & Supplier Invoice PDF Attachment
+  const anyGrn = await prisma.goodsReceipt.findFirst({ orderBy: { createdAt: 'asc' } });
+  if (anyGrn) {
+    await ensureDocumentAsset({
+      referenceType: DocumentReferenceType.GRN_INSPECTION,
+      referenceId: anyGrn.id,
+      docCategory: DocumentCategory.PHOTO,
+      originalName: `${anyGrn.grnNumber}-inspeksi-kedatangan.png`,
+      mimeType: 'image/png',
+      buffer: generateSamplePng('GRN_INSPECTION'),
+      uploadedBy: whStaffId,
+    });
+  }
+
+  const anyInvoice = await prisma.supplierInvoice.findFirst({
+    include: { purchase: { include: { supplier: true } } },
+    orderBy: { createdAt: 'asc' },
+  });
+  if (anyInvoice) {
+    await ensureDocumentAsset({
+      referenceType: DocumentReferenceType.INVOICE,
+      referenceId: anyInvoice.id,
+      docCategory: DocumentCategory.CI,
+      originalName: `${anyInvoice.invoiceNumber}.pdf`,
+      mimeType: 'application/pdf',
+      buffer: generateSamplePdf(
+        `Commercial Invoice — ${anyInvoice.invoiceNumber}`,
+        `Supplier: ${anyInvoice.purchase.supplier.name}`,
+        [
+          `No. Invoice     : ${anyInvoice.invoiceNumber}`,
+          `Ref. PO         : ${anyInvoice.purchase.poNumber}`,
+          `Total Tagihan   : Rp ${Number(anyInvoice.invoiceAmount).toLocaleString('id-ID')}`,
+          `Match Status    : ${anyInvoice.matchStatus}`,
+          `Payment Status  : ${anyInvoice.paymentStatus}`,
+        ],
+      ),
+      uploadedBy: userMap.get('finance') ?? whManagerId,
+    });
+  }
+
+  // 16h. Seed Inbound Return (RTN-LIVE-001) & Outbound Movements (OUT-LIVE-001, RTO-LIVE-001)
+  if (woCompleted && murId) {
+    const rtnExists = await prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
+      SELECT COUNT(*) AS cnt FROM inbound_movements WHERE movement_number = 'RTN-LIVE-001'
+    `;
+    if (Number(rtnExists[0]?.cnt ?? 0) === 0) {
+      const rtnId = crypto.randomUUID();
+      await prisma.$executeRaw`
+        INSERT INTO inbound_movements (
+          id, movement_number, movement_kind, source_type, source_ref, customer_id, wo_id, received_date, notes, created_by, created_at
+        )
+        VALUES (
+          ${rtnId}, 'RTN-LIVE-001', 'RETURN', 'WORK_ORDER', ${woCompleted.woNumber}, ${custDlr1.id}, ${woCompleted.id},
+          ${daysAgo(2)}, 'Pengembalian sisa mur roda belum terpakai dari WO selesai', ${whStaffId}, ${daysAgo(2)}
+        )
+      `;
+      await prisma.$executeRaw`
+        INSERT INTO inbound_movement_items (
+          id, movement_id, item_id, bin_id, batch_no, vin_no, qty, item_condition, notes
+        )
+        VALUES (
+          ${crypto.randomUUID()}, ${rtnId}, ${murId}, ${mainA1}, '', '', 4, 'GOOD', 'Kondisi segel utuh, kembali ke rak MAIN-A1'
+        )
+      `;
+    }
+  }
+
+  if (oilId && fltId) {
+    const outExists = await prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
+      SELECT COUNT(*) AS cnt FROM outbound_movements WHERE movement_number = 'OUT-LIVE-001'
+    `;
+    if (Number(outExists[0]?.cnt ?? 0) === 0) {
+      const outId = crypto.randomUUID();
+      await prisma.$executeRaw`
+        INSERT INTO outbound_movements (
+          id, movement_number, movement_kind, destination_type, destination_ref, customer_id, shipped_date, notes, created_by, created_at
+        )
+        VALUES (
+          ${outId}, 'OUT-LIVE-001', 'DIRECT_OUTBOUND', 'BARRACK', 'SJ-DIST-2026-001', ${custDlr1.id},
+          ${daysAgo(3)}, 'Distribusi stok cadangan (buffer) oli & filter ke Lokasi operasional', ${whStaffId}, ${daysAgo(3)}
+        )
+      `;
+      await prisma.$executeRaw`
+        INSERT INTO outbound_movement_items (id, movement_id, item_id, bin_id, batch_no, qty, reason, notes)
+        VALUES
+          (${crypto.randomUUID()}, ${outId}, ${oilId}, ${mainA2}, '', 10, NULL, 'Stok cadangan bulanan'),
+          (${crypto.randomUUID()}, ${outId}, ${fltId}, ${mainA1}, '', 8, NULL, 'Stok cadangan filter oli')
+      `;
+    }
+  }
+
+  if (brkId) {
+    const rtoExists = await prisma.$queryRaw<Array<{ cnt: bigint | number }>>`
+      SELECT COUNT(*) AS cnt FROM outbound_movements WHERE movement_number = 'RTO-LIVE-001'
+    `;
+    if (Number(rtoExists[0]?.cnt ?? 0) === 0) {
+      const rtoId = crypto.randomUUID();
+      await prisma.$executeRaw`
+        INSERT INTO outbound_movements (
+          id, movement_number, movement_kind, destination_type, destination_ref, vendor_id, shipped_date, notes, created_by, created_at
+        )
+        VALUES (
+          ${rtoId}, 'RTO-LIVE-001', 'RETURN', 'VENDOR', 'RTV-2026-001', ${vendorLoc1.id},
+          ${daysAgo(1)}, 'Retur kampas rem cacat kemasan kembali ke supplier untuk penggantian', ${whStaffId}, ${daysAgo(1)}
+        )
+      `;
+      await prisma.$executeRaw`
+        INSERT INTO outbound_movement_items (id, movement_id, item_id, bin_id, batch_no, qty, reason, notes)
+        VALUES (${crypto.randomUUID()}, ${rtoId}, ${brkId}, ${mainA1}, '', 2, 'RUSAK_CACAT', 'Klaim garansi supplier')
+      `;
+    }
+  }
+
+  console.log('Full operational WMS MTI database seed (with physical PNG/PDF files, blobs, WO evidences & dual BAST signatures) completed successfully.');
 }
 
 main()
