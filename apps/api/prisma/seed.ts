@@ -803,7 +803,23 @@ async function resetDatabaseIfRequested(): Promise<void> {
     'roles',
   ];
 
-  const optionalTables = ['item_compatibilities', 'document_blobs', 'user_dashboard_layouts'];
+  const optionalTables = [
+    'item_compatibilities',
+    'document_blobs',
+    'user_dashboard_layouts',
+    'system_settings',
+    'user_customer_scopes',
+    'item_prices',
+    'item_unit_profiles',
+    'wo_part_requests',
+    'wo_suggested_parts',
+    'wo_evidences',
+    'wo_signatures',
+    'inbound_movement_items',
+    'inbound_movements',
+    'outbound_movement_items',
+    'outbound_movements',
+  ];
 
   await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0');
   try {
