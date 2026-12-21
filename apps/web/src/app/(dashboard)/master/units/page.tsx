@@ -81,6 +81,21 @@ const CONDITION_META: Record<
   DAMAGED: { label: 'Rusak', variant: 'destructive' },
 };
 
+function getConditionMeta(cond: string | null | undefined): {
+  label: string;
+  variant: 'success' | 'secondary' | 'warning' | 'destructive';
+} {
+  if (!cond) return CONDITION_META.GOOD;
+  if (cond in CONDITION_META) {
+    return CONDITION_META[cond as UnitConditionValue];
+  }
+  const upper = cond.toUpperCase();
+  if (upper.includes('BAIK')) return CONDITION_META.GOOD;
+  if (upper.includes('PERBAIKAN') || upper.includes('REPAIR')) return CONDITION_META.NEEDS_REPAIR;
+  if (upper.includes('RUSAK') || upper.includes('DAMAGE')) return CONDITION_META.DAMAGED;
+  return { label: cond, variant: 'secondary' };
+}
+
 export default function UnitCbuRegistryPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
@@ -244,7 +259,7 @@ export default function UnitCbuRegistryPage() {
       cell: ({ row }) => {
         const cond = row.original.initialCondition;
         if (!cond) return <span className="text-xs text-slate-400">-</span>;
-        const meta = CONDITION_META[cond];
+        const meta = getConditionMeta(cond);
         return (
           <div>
             <Badge variant={meta.variant}>{meta.label}</Badge>
@@ -549,8 +564,8 @@ export default function UnitCbuRegistryPage() {
               <div>
                 <p className="text-[11px] text-slate-500">Kondisi Awal</p>
                 {detailQuery.data.initialCondition ? (
-                  <Badge variant={CONDITION_META[detailQuery.data.initialCondition].variant}>
-                    {CONDITION_META[detailQuery.data.initialCondition].label}
+                  <Badge variant={getConditionMeta(detailQuery.data.initialCondition).variant}>
+                    {getConditionMeta(detailQuery.data.initialCondition).label}
                   </Badge>
                 ) : (
                   <span>-</span>

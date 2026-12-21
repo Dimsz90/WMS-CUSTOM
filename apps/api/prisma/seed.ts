@@ -2759,12 +2759,12 @@ async function main() {
   // 16c. Seed Unit CBU Profiles (Nomor Plat, KM, HM, Kondisi Awal) & Customer Placement
   const allUnits = await prisma.itemUnit.findMany({ orderBy: { createdAt: 'asc' } });
   const platePresets = [
-    { plate: 'B 1042 MTI', km: 18450, hm: 620, cond: 'BAIK', notes: 'Unit operasional utama, servis berkala rutin', custId: custDlr1.id },
-    { plate: 'H 8821 KDS', km: 24300, hm: 840, cond: 'PERLU_PERBAIKAN_RINGAN', notes: 'Fan belt mulai retak halus, perlu penggantian di WO berikutnya', custId: custDlr1.id },
-    { plate: 'B 9105 KMA', km: 11200, hm: 410, cond: 'BAIK', notes: 'Kondisi rem, ban, dan kelistrikan normal 100%', custId: custDlr2.id },
-    { plate: 'L 7742 SBY', km: 32900, hm: 1120, cond: 'BAIK', notes: 'Baru selesai servis 30.000 km di workshop', custId: custDlr2.id },
-    { plate: 'D 4518 BDG', km: 7600, hm: 250, cond: 'BAIK', notes: 'Unit baru penempatan lokasi operasional', custId: custDlr1.id },
-    { plate: 'F 2290 BGR', km: 15800, hm: 530, cond: 'BAIK', notes: 'Kondisi prima siap tugas lapangan', custId: custDlr2.id },
+    { plate: 'B 1042 MTI', km: 18450, hm: 620, cond: 'GOOD', notes: 'Unit operasional utama, servis berkala rutin', custId: custDlr1.id },
+    { plate: 'H 8821 KDS', km: 24300, hm: 840, cond: 'NEEDS_REPAIR', notes: 'Fan belt mulai retak halus, perlu penggantian di WO berikutnya', custId: custDlr1.id },
+    { plate: 'B 9105 KMA', km: 11200, hm: 410, cond: 'GOOD', notes: 'Kondisi rem, ban, dan kelistrikan normal 100%', custId: custDlr2.id },
+    { plate: 'L 7742 SBY', km: 32900, hm: 1120, cond: 'GOOD', notes: 'Baru selesai servis 30.000 km di workshop', custId: custDlr2.id },
+    { plate: 'D 4518 BDG', km: 7600, hm: 250, cond: 'GOOD', notes: 'Unit baru penempatan lokasi operasional', custId: custDlr1.id },
+    { plate: 'F 2290 BGR', km: 15800, hm: 530, cond: 'GOOD', notes: 'Kondisi prima siap tugas lapangan', custId: custDlr2.id },
   ];
   for (let i = 0; i < allUnits.length; i++) {
     const unit = allUnits[i];
