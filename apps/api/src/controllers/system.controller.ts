@@ -1,6 +1,10 @@
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
-import { getBarrackShowPrice, setBarrackShowPrice } from '../lib/barrack-settings';
+import {
+  getBarrackShowPrice,
+  getItemPricesBatch,
+  setBarrackShowPrice,
+} from '../lib/barrack-settings';
 import {
   DeliveryOrderStatus,
   InspectionStatus,
@@ -183,8 +187,16 @@ export async function getOperationalReports(req: Request, res: Response, next: N
     const periodDays = [30, 60, 90, 180].includes(rawDays) ? rawDays : 90;
     const sinceDate = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000);
 
-    const [itemsWithStock, rejectedGrns, stocktakesWithVariance, discrepancyInvoices, outLedgers, lastOutRows] =
-      await Promise.all([
+    const [
+      itemsWithStock,
+      rejectedGrns,
+      stocktakesWithVariance,
+      discrepancyInvoices,
+      outLedgers,
+      lastOutRows,
+      periodWorkOrders,
+      periodSalesOrders,
+    ] = await Promise.all([
         prisma.item.findMany({
           where: { isActive: true, itemType: { not: ItemType.SERVICE_LTS } },
           select: {
@@ -247,6 +259,31 @@ export async function getOperationalReports(req: Request, res: Response, next: N
           by: ['itemId'],
           where: { movementType: 'OUT' },
           _max: { createdAt: true },
+        }),
+        prisma.workOrder.findMany({
+          where: { createdAt: { gte: sinceDate } },
+          include: {
+            customer: { select: { id: true, code: true, name: true } },
+            items: {
+              include: {
+                item: { select: { id: true, sku: true, name: true } },
+              },
+            },
+          },
+        }),
+        prisma.salesOrder.findMany({
+          where: {
+            createdAt: { gte: sinceDate },
+            status: { not: SalesOrderStatus.CANCELLED },
+          },
+          include: {
+            customer: { select: { id: true, code: true, name: true } },
+            items: {
+              include: {
+                item: { select: { id: true, sku: true, name: true } },
+              },
+            },
+          },
         }),
       ]);
 
@@ -410,6 +447,132 @@ export async function getOperationalReports(req: Request, res: Response, next: N
         return a.available - b.available;
       });
 
+    // Inventory Valuation (using default item prices) & Category Breakdown
+    const allItemIds = itemsWithStock.map((it) => it.id);
+    const priceMap = await getItemPricesBatch(allItemIds);
+
+    let totalValueIdr = 0;
+    let totalUnitsOnHand = 0;
+    const categoryAgg = new Map<
+      string,
+      { categoryName: string; skuCount: number; qtyOnHand: number; valueIdr: number }
+    >();
+
+    for (const item of itemsWithStock) {
+      const qty = item.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
+      const unitPrice = item.itemType === ItemType.CBU_UNIT ? 0 : (priceMap.get(item.id) ?? 0);
+      const val = qty * unitPrice;
+      totalUnitsOnHand += qty;
+      totalValueIdr += val;
+
+      const catName = item.category.name;
+      const prev = categoryAgg.get(catName) ?? {
+        categoryName: catName,
+        skuCount: 0,
+        qtyOnHand: 0,
+        valueIdr: 0,
+      };
+      prev.skuCount += 1;
+      prev.qtyOnHand += qty;
+      prev.valueIdr += val;
+      categoryAgg.set(catName, prev);
+    }
+
+    const inventoryValuation = {
+      totalValueIdr: Math.round(totalValueIdr),
+      totalUnitsOnHand: Math.round(totalUnitsOnHand),
+      totalSkus: itemsWithStock.length,
+      byCategory: Array.from(categoryAgg.values())
+        .map((c) => ({
+          ...c,
+          qtyOnHand: Math.round(c.qtyOnHand),
+          valueIdr: Math.round(c.valueIdr),
+        }))
+        .sort((a, b) => b.valueIdr - a.valueIdr || b.qtyOnHand - a.qtyOnHand)
+        .slice(0, 6),
+    };
+
+    // Per-Location / Site Consumption & Estimated Cost (WO + SO in periodDays)
+    const locMap = new Map<
+      string,
+      {
+        customerId: string;
+        customerCode: string;
+        customerName: string;
+        woCount: number;
+        woCompletedCount: number;
+        soCount: number;
+        totalQtyUsed: number;
+        totalEstimatedCostIdr: number;
+        skuQty: Map<string, { sku: string; name: string; qty: number }>;
+      }
+    >();
+
+    const ensureLoc = (c: { id: string; code: string; name: string }) => {
+      let entry = locMap.get(c.id);
+      if (!entry) {
+        entry = {
+          customerId: c.id,
+          customerCode: c.code,
+          customerName: c.name,
+          woCount: 0,
+          woCompletedCount: 0,
+          soCount: 0,
+          totalQtyUsed: 0,
+          totalEstimatedCostIdr: 0,
+          skuQty: new Map(),
+        };
+        locMap.set(c.id, entry);
+      }
+      return entry;
+    };
+
+    for (const wo of periodWorkOrders) {
+      const loc = ensureLoc(wo.customer);
+      loc.woCount += 1;
+      if (wo.status === WorkOrderStatus.COMPLETED) loc.woCompletedCount += 1;
+      for (const it of wo.items) {
+        const qty = Number(it.qtyUsed);
+        const unitPrice = Number(it.unitPrice) || (priceMap.get(it.itemId) ?? 0);
+        loc.totalQtyUsed += qty;
+        loc.totalEstimatedCostIdr += qty * unitPrice;
+        const prevSku = loc.skuQty.get(it.item.sku) ?? { sku: it.item.sku, name: it.item.name, qty: 0 };
+        prevSku.qty += qty;
+        loc.skuQty.set(it.item.sku, prevSku);
+      }
+    }
+
+    for (const so of periodSalesOrders) {
+      const loc = ensureLoc(so.customer);
+      loc.soCount += 1;
+      for (const it of so.items) {
+        const qty = Number(it.qtyOrdered);
+        const unitPrice = priceMap.get(it.itemId) ?? 0;
+        loc.totalQtyUsed += qty;
+        loc.totalEstimatedCostIdr += qty * unitPrice;
+        const prevSku = loc.skuQty.get(it.item.sku) ?? { sku: it.item.sku, name: it.item.name, qty: 0 };
+        prevSku.qty += qty;
+        loc.skuQty.set(it.item.sku, prevSku);
+      }
+    }
+
+    const locationConsumption = Array.from(locMap.values())
+      .map((loc) => ({
+        customerId: loc.customerId,
+        customerCode: loc.customerCode,
+        customerName: loc.customerName,
+        woCount: loc.woCount,
+        woCompletedCount: loc.woCompletedCount,
+        soCount: loc.soCount,
+        totalQtyUsed: Math.round(loc.totalQtyUsed),
+        totalEstimatedCostIdr: Math.round(loc.totalEstimatedCostIdr),
+        topItems: Array.from(loc.skuQty.values())
+          .sort((a, b) => b.qty - a.qty)
+          .slice(0, 3)
+          .map((t) => ({ ...t, qty: Math.round(t.qty) })),
+      }))
+      .sort((a, b) => b.totalEstimatedCostIdr - a.totalEstimatedCostIdr || b.totalQtyUsed - a.totalQtyUsed);
+
     sendSuccess(res, {
       lowStockItems,
       rejectedGrns,
@@ -418,6 +581,8 @@ export async function getOperationalReports(req: Request, res: Response, next: N
       stockVelocity,
       velocitySummary,
       stockDepletionAlerts,
+      inventoryValuation,
+      locationConsumption,
     });
   } catch (error) {
     next(error);
