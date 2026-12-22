@@ -354,8 +354,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     const collapsed = !isMobileDrawer && sidebarCollapsed;
 
     return (
-      <div className="flex h-full flex-col bg-[#242B6E] text-white">
-        {/* Top White Brand Header (seamless with top navbar, matching reference style) */}
+      <div className="flex h-full flex-col bg-gradient-to-b from-blue-600 to-blue-700 text-white">
+        {/* Top White Brand Header (seamless with top navbar, matching Corporate Blue theme) */}
         <div
           className={cn(
             'flex h-16 shrink-0 items-center border-b border-slate-100 bg-white px-4',
@@ -367,7 +367,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed((prev) => !prev)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-[#242B6E] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 cursor-pointer"
                 aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
               >
                 <Menu className="h-4 w-4" />
@@ -376,10 +376,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
             {!collapsed ? (
               <Link href="/" className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#242B6E] text-[10px] font-black text-[#242B6E]">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-blue-600 text-[10px] font-black text-blue-600">
                   M
                 </span>
-                <span className="text-[16px] font-black tracking-[0.06em] text-[#242B6E]">
+                <span className="text-[16px] font-black tracking-[0.06em] text-slate-900">
                   WMS<span className="text-blue-600">·</span>MTI
                 </span>
               </Link>
@@ -398,7 +398,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           ) : null}
         </div>
 
-        {/* Warehouse Context Card (translucent navy glass) */}
+        {/* Warehouse Context Card (translucent blue glass) */}
         {!collapsed ? (
           <div className="px-3.5 pb-2 pt-3.5">
             <Link
@@ -407,20 +407,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   ? '/master/warehouses'
                   : '/inventory'
               }
-              className="group flex items-center justify-between rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 transition-colors hover:bg-white/15"
+              className="group flex items-center justify-between rounded-xl border border-white/20 bg-white/12 px-3.5 py-2.5 transition-colors hover:bg-white/20"
             >
               <div className="min-w-0 leading-tight">
-                <p className="text-[10px] font-medium text-indigo-200/90">Gudang</p>
+                <p className="text-[10px] font-medium text-blue-100/90">Gudang</p>
                 <p className="mt-0.5 truncate text-[11px] font-bold uppercase tracking-wide text-white">
                   {warehouseSummaryLabel}
                 </p>
               </div>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-indigo-200 transition-transform group-hover:translate-y-0.5" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-blue-100 transition-transform group-hover:translate-y-0.5" />
             </Link>
           </div>
         ) : null}
 
-        {/* Deep Navy Navigation with Signature Flush-Right White Active Pill */}
+        {/* Corporate Blue Navigation with Signature Flush-Right White Active Pill */}
         <nav className={cn('flex-1 space-y-1 overflow-y-auto py-3', collapsed ? 'px-2.5' : 'pl-3 pr-0')}>
           {visibleSections.map((section) => {
             const Icon = section.icon;
@@ -439,18 +439,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     collapsed
                       ? 'justify-center rounded-xl px-2 py-2'
                       : isActive
-                        ? 'gap-3 rounded-l-full rounded-r-none bg-white py-2.5 pl-4 pr-4 font-bold text-[#242B6E] shadow-xs'
-                        : 'mr-3 gap-3 rounded-xl px-3.5 py-2 font-medium text-indigo-100/90 hover:bg-white/10 hover:text-white',
+                        ? 'gap-3 rounded-l-full rounded-r-none bg-white py-2.5 pl-4 pr-4 font-bold text-blue-700 shadow-xs'
+                        : 'mr-3 gap-3 rounded-xl px-3.5 py-2 font-medium text-blue-50/95 hover:bg-white/15 hover:text-white',
                     collapsed &&
                       (isActive
-                        ? 'bg-white font-bold text-[#242B6E] shadow-xs'
-                        : 'text-indigo-100/90 hover:bg-white/10 hover:text-white'),
+                        ? 'bg-white font-bold text-blue-700 shadow-xs'
+                        : 'text-blue-50/95 hover:bg-white/15 hover:text-white'),
                   )}
                 >
                   <Icon
                     className={cn(
                       'h-4 w-4 shrink-0',
-                      isActive ? 'text-[#242B6E]' : 'text-indigo-200',
+                      isActive ? 'text-blue-600' : 'text-blue-100',
                     )}
                   />
                   {!collapsed ? <span className="truncate">{section.label}</span> : null}
@@ -482,15 +482,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       ? 'w-full justify-center rounded-xl px-2 py-2'
                       : 'w-[calc(100%-0.75rem)] justify-between rounded-xl px-3.5 py-2',
                     hasActiveChild
-                      ? 'bg-white/12 font-semibold text-white'
-                      : 'font-medium text-indigo-100/90 hover:bg-white/10 hover:text-white',
+                      ? 'bg-white/15 font-semibold text-white'
+                      : 'font-medium text-blue-50/95 hover:bg-white/15 hover:text-white',
                   )}
                 >
                   <span className={cn('flex min-w-0 items-center', collapsed ? '' : 'gap-3')}>
                     <Icon
                       className={cn(
                         'h-4 w-4 shrink-0',
-                        hasActiveChild ? 'text-white' : 'text-indigo-200',
+                        hasActiveChild ? 'text-white' : 'text-blue-100',
                       )}
                     />
                     {!collapsed ? <span className="truncate">{section.label}</span> : null}
@@ -498,7 +498,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   {!collapsed ? (
                     <ChevronDown
                       className={cn(
-                        'h-3.5 w-3.5 shrink-0 text-indigo-200 transition-transform duration-200',
+                        'h-3.5 w-3.5 shrink-0 text-blue-100 transition-transform duration-200',
                         isExpanded && 'rotate-180 text-white',
                       )}
                     />
@@ -518,14 +518,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           className={cn(
                             'flex items-center gap-2.5 text-[12.5px] transition-all',
                             isActive
-                              ? 'rounded-l-full rounded-r-none bg-white py-2 pl-3.5 pr-4 font-bold text-[#242B6E] shadow-xs'
-                              : 'mr-3 rounded-xl px-3 py-1.5 font-medium text-indigo-100/80 hover:bg-white/10 hover:text-white',
+                              ? 'rounded-l-full rounded-r-none bg-white py-2 pl-3.5 pr-4 font-bold text-blue-700 shadow-xs'
+                              : 'mr-3 rounded-xl px-3 py-1.5 font-medium text-blue-50/85 hover:bg-white/15 hover:text-white',
                           )}
                         >
                           <ChildIcon
                             className={cn(
                               'h-3.5 w-3.5 shrink-0',
-                              isActive ? 'text-[#242B6E]' : 'text-indigo-200/80',
+                              isActive ? 'text-blue-600' : 'text-blue-100/85',
                             )}
                           />
                           <span className="truncate">{child.label}</span>
@@ -539,19 +539,19 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        {/* Deep Navy Footer */}
-        <div className="shrink-0 border-t border-white/10 bg-[#1E245E]/60 p-3">
+        {/* Corporate Blue Footer */}
+        <div className="shrink-0 border-t border-white/15 bg-blue-800/35 p-3">
           {!collapsed ? (
-            <div className="rounded-xl bg-white/8 p-2.5">
+            <div className="rounded-xl bg-white/12 p-2.5">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-extrabold uppercase text-[#242B6E]">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-extrabold uppercase text-blue-700">
                   {userInitials}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold text-white">
                     {user?.fullName || '-'}
                   </p>
-                  <p className="truncate text-[10px] font-medium text-indigo-200/90">
+                  <p className="truncate text-[10px] font-medium text-blue-100/90">
                     {user?.role?.name || user?.role?.code || 'User'}
                   </p>
                 </div>
@@ -560,7 +560,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={logout}
-                  className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 py-1.5 text-xs font-semibold text-white hover:bg-rose-500/80 hover:border-rose-400 cursor-pointer"
+                  className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/12 py-1.5 text-xs font-semibold text-white hover:bg-rose-500/85 hover:border-rose-400 cursor-pointer"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Keluar
@@ -571,7 +571,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <div className="flex justify-center">
               <div
                 title={user?.fullName || 'User'}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[11px] font-extrabold uppercase text-[#242B6E]"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[11px] font-extrabold uppercase text-blue-700"
               >
                 {userInitials}
               </div>
