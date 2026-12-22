@@ -17,7 +17,10 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { InspectionStatusValue } from '@wms/shared';
-import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
+import {
+  BarcodeLabelDialog,
+  BatchGrnLabelDialog,
+} from '@/components/shared/barcode-label-dialog';
 import { DocumentAttachmentsPanel } from '@/components/shared/document-attachments';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -95,6 +98,7 @@ function ReceivingDetailContent() {
     subtitle?: string;
     defaultFormat?: 'qr' | 'barcode';
   } | null>(null);
+  const [batchLabelGrn, setBatchLabelGrn] = React.useState<GrnRecord | null>(null);
 
   const [inspectGrn, setInspectGrn] = React.useState<GrnRecord | null>(null);
   const [inspectDecisions, setInspectDecisions] = React.useState<
@@ -409,6 +413,14 @@ function ReceivingDetailContent() {
                     <Button
                       variant="outline"
                       size="sm"
+                      onClick={() => setBatchLabelGrn(grn)}
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                      Cetak Semua Label
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() =>
                         printGoodsReceiptDocument({
                           grnNumber: grn.grnNumber,
@@ -666,6 +678,21 @@ function ReceivingDetailContent() {
         title={labelData?.title ?? ''}
         subtitle={labelData?.subtitle}
         defaultFormat={labelData?.defaultFormat ?? 'qr'}
+      />
+
+      <BatchGrnLabelDialog
+        open={Boolean(batchLabelGrn)}
+        onOpenChange={(open) => {
+          if (!open) setBatchLabelGrn(null);
+        }}
+        grnNumber={batchLabelGrn?.grnNumber ?? ''}
+        rows={(batchLabelGrn?.items ?? []).map((it) => ({
+          id: it.id,
+          code: it.vinNo || it.item.sku,
+          title: it.item.name,
+          subtitle: `${batchLabelGrn?.grnNumber ?? ''} · Bin ${it.targetBin.code}${it.batchNo ? ` · Batch ${it.batchNo}` : ''}`,
+          qtyReceived: Number(it.qtyAccepted) || Number(it.qtyTally) || 1,
+        }))}
       />
     </div>
   );

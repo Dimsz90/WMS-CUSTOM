@@ -2,9 +2,11 @@
 
 import * as React from 'react';
 import QRCode from 'qrcode';
-import { Printer, QrCode, ScanBarcode } from 'lucide-react';
+import { Layers, Loader2, Printer, QrCode, ScanBarcode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
 // Standard Code-128B encoding patterns (11 modules per symbol, stop symbol has 13)
@@ -21,6 +23,30 @@ const CODE128_PATTERNS: string[] = [
   '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
   '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
 ];
+
+export type LabelFormat = 'qr' | 'barcode';
+export type LabelPaperSize = 'thermal_50x30' | 'thermal_100x50' | 'a4_grid';
+
+export interface BatchLabelItem {
+  code: string;
+  title: string;
+  subtitle?: string;
+  copies: number;
+}
+
+const PAPER_SIZE_META: Record<LabelPaperSize, { label: string; hint: string }> = {
+  thermal_50x30: { label: 'Thermal 50×30 mm', hint: 'Stiker kecil kotak sparepart' },
+  thermal_100x50: { label: 'Thermal 100×50 mm', hint: 'Stiker dus / rak bin / unit' },
+  a4_grid: { label: 'A4 Grid (3 Kolom)', hint: 'Printer kantor + kertas stiker A4' },
+};
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 function encodeCode128B(text: string): { bars: Array<{ x: number; w: number }>; totalWidth: number } {
   const sanitized = text.replace(/[^\x20-\x7E]/g, '') || 'WMS';
@@ -50,13 +76,189 @@ function encodeCode128B(text: string): { bars: Array<{ x: number; w: number }>; 
   return { bars, totalWidth: cursor + 24 };
 }
 
+function buildCode128SvgMarkup(code: string): string {
+  const { bars, totalWidth } = encodeCode128B(code);
+  const rects = bars
+    .map((b) => `<rect x="${b.x}" y="4" width="${b.w}" height="64" fill="#09090b" />`)
+    .join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} 72" preserveAspectRatio="none"><rect x="0" y="0" width="${totalWidth}" height="72" fill="#ffffff" />${rects}</svg>`;
+}
+
+/**
+ * Print 1 or many labels across Thermal 50x30mm, Thermal 100x50mm, or A4 3-column grid.
+ */
+export async function printBatchLabels(
+  items: BatchLabelItem[],
+  options: {
+    format: LabelFormat;
+    paperSize: LabelPaperSize;
+    showSequence?: boolean;
+  },
+): Promise<void> {
+  const validItems = items.filter((it) => it.code.trim() && it.copies > 0);
+  if (validItems.length === 0) return;
+
+  // Pre-generate QR data URLs per unique code
+  const qrMap = new Map<string, string>();
+  if (options.format === 'qr') {
+    const uniqueCodes = Array.from(new Set(validItems.map((it) => it.code)));
+    await Promise.all(
+      uniqueCodes.map(async (code) => {
+        try {
+          const url = await QRCode.toDataURL(code, { width: 240, margin: 1 });
+          qrMap.set(code, url);
+        } catch {
+          qrMap.set(code, '');
+        }
+      }),
+    );
+  }
+
+  const stickerHtmlList: string[] = [];
+  for (const item of validItems) {
+    const count = Math.min(200, Math.max(1, Math.floor(item.copies)));
+    const qrSrc = qrMap.get(item.code) ?? '';
+    const barcodeSvg = options.format === 'barcode' ? buildCode128SvgMarkup(item.code) : '';
+
+    for (let i = 1; i <= count; i++) {
+      const seqBadge =
+        options.showSequence && count > 1
+          ? `<span class="seq">${i}/${count}</span>`
+          : '';
+
+      if (options.paperSize === 'thermal_50x30' && options.format === 'qr') {
+        // Horizontal compact layout tailored for 50x30mm roll stickers
+        stickerHtmlList.push(`
+          <div class="sticker sticker-50x30-qr">
+            <img class="qr-sm" src="${qrSrc}" alt="QR ${escapeHtml(item.code)}" />
+            <div class="meta-sm">
+              <div class="code-sm">${escapeHtml(item.code)} ${seqBadge}</div>
+              <div class="title-sm">${escapeHtml(item.title)}</div>
+              ${item.subtitle ? `<div class="sub-sm">${escapeHtml(item.subtitle)}</div>` : ''}
+            </div>
+          </div>
+        `);
+      } else {
+        const visualHtml =
+          options.format === 'qr'
+            ? `<img class="qr-img" src="${qrSrc}" alt="QR ${escapeHtml(item.code)}" />`
+            : `<div class="bc-wrap">${barcodeSvg}</div>`;
+
+        stickerHtmlList.push(`
+          <div class="sticker">
+            <div class="top-row">
+              <span class="title">${escapeHtml(item.title)}</span>
+              ${seqBadge}
+            </div>
+            ${item.subtitle ? `<div class="sub">${escapeHtml(item.subtitle)}</div>` : ''}
+            ${visualHtml}
+            <div class="code">${escapeHtml(item.code)}</div>
+          </div>
+        `);
+      }
+    }
+  }
+
+  const cssByPaper: Record<LabelPaperSize, string> = {
+    thermal_50x30: `
+      @page { size: 50mm 30mm; margin: 0; }
+      body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+      .sheet { display: block; }
+      .sticker {
+        width: 50mm; height: 30mm; box-sizing: border-box;
+        padding: 2mm 2.5mm; overflow: hidden;
+        page-break-after: always; break-after: page;
+        display: flex; flex-direction: column; justify-content: center; text-align: center;
+      }
+      .sticker:last-child { page-break-after: auto; break-after: auto; }
+      .sticker-50x30-qr {
+        flex-direction: row; align-items: center; text-align: left; gap: 2mm;
+      }
+      .qr-sm { width: 22mm; height: 22mm; flex-shrink: 0; }
+      .meta-sm { min-width: 0; flex: 1; overflow: hidden; }
+      .code-sm { font-size: 8.5pt; font-weight: 800; color: #09090b; line-height: 1.15; word-break: break-all; }
+      .title-sm { font-size: 7pt; font-weight: 700; color: #18181b; margin-top: 1mm; line-height: 1.2; max-height: 7.5mm; overflow: hidden; }
+      .sub-sm { font-size: 6pt; color: #52525b; margin-top: 0.8mm; line-height: 1.15; max-height: 5mm; overflow: hidden; }
+      .top-row { display: flex; justify-content: space-between; align-items: center; gap: 2px; }
+      .title { font-size: 7pt; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+      .sub { font-size: 6pt; color: #52525b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 1mm; }
+      .bc-wrap svg { width: 100%; height: 11mm; display: block; }
+      .code { font-size: 8pt; font-weight: 800; letter-spacing: 0.05em; margin-top: 0.8mm; }
+      .seq { font-size: 6.5pt; font-weight: 700; border: 0.5px solid #09090b; padding: 0 2px; border-radius: 2px; }
+    `,
+    thermal_100x50: `
+      @page { size: 100mm 50mm; margin: 0; }
+      body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+      .sheet { display: block; }
+      .sticker {
+        width: 100mm; height: 50mm; box-sizing: border-box;
+        padding: 3.5mm 5mm; overflow: hidden;
+        page-break-after: always; break-after: page;
+        display: flex; flex-direction: column; justify-content: center; text-align: center;
+      }
+      .sticker:last-child { page-break-after: auto; break-after: auto; }
+      .top-row { display: flex; justify-content: center; align-items: center; gap: 6px; }
+      .title { font-size: 11pt; font-weight: 800; color: #09090b; line-height: 1.2; }
+      .sub { font-size: 8.5pt; color: #3f3f46; margin: 1mm 0 2mm; }
+      .qr-img { width: 26mm; height: 26mm; margin: 0 auto; display: block; }
+      .bc-wrap svg { width: 100%; height: 18mm; display: block; margin: 1mm 0; }
+      .code { font-size: 11pt; font-weight: 800; letter-spacing: 0.07em; margin-top: 1.5mm; }
+      .seq { font-size: 8pt; font-weight: 700; border: 1px solid #09090b; padding: 1px 4px; border-radius: 3px; }
+    `,
+    a4_grid: `
+      @page { size: A4; margin: 8mm; }
+      body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #09090b; }
+      .sheet {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4mm;
+      }
+      .sticker {
+        border: 1px dashed #94a3b8;
+        border-radius: 4px;
+        padding: 3.5mm 3mm;
+        text-align: center;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        display: flex; flex-direction: column; justify-content: center;
+      }
+      .top-row { display: flex; justify-content: center; align-items: center; gap: 4px; }
+      .title { font-size: 9pt; font-weight: 700; line-height: 1.2; }
+      .sub { font-size: 7.5pt; color: #475569; margin: 1mm 0 2mm; }
+      .qr-img { width: 28mm; height: 28mm; margin: 1mm auto; display: block; }
+      .bc-wrap svg { width: 100%; height: 15mm; display: block; margin: 1mm 0; }
+      .code { font-size: 9.5pt; font-weight: 800; letter-spacing: 0.05em; margin-top: 1.5mm; }
+      .seq { font-size: 7.5pt; font-weight: 700; border: 1px solid #334155; padding: 0 3px; border-radius: 2px; }
+    `,
+  };
+
+  const printWin = window.open('', '_blank', 'width=760,height=640');
+  if (!printWin) return;
+  printWin.document.write(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>Cetak Label (${stickerHtmlList.length} stiker) — WMS MTI</title>
+        <style>${cssByPaper[options.paperSize]}</style>
+      </head>
+      <body>
+        <div class="sheet">${stickerHtmlList.join('')}</div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); window.close(); }, 180); };</script>
+      </body>
+    </html>
+  `);
+  printWin.document.close();
+}
+
 export interface BarcodeLabelDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   code: string;
   title: string;
   subtitle?: string;
-  defaultFormat?: 'barcode' | 'qr';
+  defaultFormat?: LabelFormat;
+  defaultCopies?: number;
 }
 
 export function BarcodeLabelDialog({
@@ -65,17 +267,25 @@ export function BarcodeLabelDialog({
   code,
   title,
   subtitle,
-  defaultFormat = 'barcode',
+  defaultFormat = 'qr',
+  defaultCopies = 1,
 }: BarcodeLabelDialogProps) {
-  const svgRef = React.useRef<SVGSVGElement>(null);
-  const [format, setFormat] = React.useState<'barcode' | 'qr'>(defaultFormat);
+  const [format, setFormat] = React.useState<LabelFormat>(defaultFormat);
+  const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
+  const [copies, setCopies] = React.useState<number>(defaultCopies);
+  const [customSubtitle, setCustomSubtitle] = React.useState<string>(subtitle ?? '');
+  const [showSequence, setShowSequence] = React.useState<boolean>(false);
   const [qrDataUrl, setQrDataUrl] = React.useState<string>('');
+  const [printing, setPrinting] = React.useState<boolean>(false);
 
   React.useEffect(() => {
     if (open) {
       setFormat(defaultFormat);
+      setCopies(Math.max(1, defaultCopies));
+      setCustomSubtitle(subtitle ?? '');
+      setShowSequence(defaultCopies > 1);
     }
-  }, [open, defaultFormat]);
+  }, [open, defaultFormat, defaultCopies, subtitle]);
 
   React.useEffect(() => {
     if (!open || !code) return;
@@ -94,94 +304,180 @@ export function BarcodeLabelDialog({
 
   const { bars, totalWidth } = React.useMemo(() => encodeCode128B(code), [code]);
 
-  const handlePrint = () => {
-    const visualHtml =
-      format === 'qr'
-        ? `<img src="${qrDataUrl}" alt="QR ${code}" style="width:150px;height:150px;margin:6px auto;display:block;" />`
-        : (svgRef.current?.outerHTML ?? '');
-
-    const printWin = window.open('', '_blank', 'width=480,height=380');
-    if (!printWin) return;
-    printWin.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Label ${format === 'qr' ? 'QR Code' : 'Barcode'} - ${code}</title>
-          <style>
-            @page { size: auto; margin: 6mm; }
-            body { font-family: Arial, sans-serif; margin: 0; padding: 12px; display: flex; justify-content: center; }
-            .label { border: 1px solid #18181b; padding: 12px 16px; width: 320px; text-align: center; }
-            .title { font-size: 13px; font-weight: 700; margin: 0 0 2px; color: #09090b; }
-            .sub { font-size: 11px; color: #3f3f46; margin: 0 0 8px; }
-            .code { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; margin-top: 6px; }
-            svg { width: 100%; height: 64px; }
-          </style>
-        </head>
-        <body>
-          <div class="label">
-            <p class="title">${title}</p>
-            ${subtitle ? `<p class="sub">${subtitle}</p>` : ''}
-            ${visualHtml}
-            <div class="code">${code}</div>
-          </div>
-          <script>window.onload = function() { window.print(); window.close(); };</script>
-        </body>
-      </html>
-    `);
-    printWin.document.close();
+  const handlePrint = async () => {
+    setPrinting(true);
+    try {
+      await printBatchLabels(
+        [
+          {
+            code,
+            title,
+            subtitle: customSubtitle.trim() || undefined,
+            copies: Math.min(200, Math.max(1, Math.floor(copies || 1))),
+          },
+        ],
+        { format, paperSize, showSequence },
+      );
+    } finally {
+      setPrinting(false);
+    }
   };
 
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Generate & Cetak Label (QR Code / Code-128)"
-      description="Pilih format QR Code atau Barcode Code-128, lalu cetak melalui printer browser."
+      title="Cetak Label Barcode / QR"
+      description="Pilih format, ukuran stiker printer thermal/A4, dan jumlah kopi label yang ingin dicetak."
+      maxWidthClassName="max-w-lg"
     >
       <div className="space-y-4">
-        <div className="inline-flex rounded-md border border-zinc-300 bg-zinc-100 p-0.5">
-          <button
-            type="button"
-            onClick={() => setFormat('qr')}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-              format === 'qr' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-600 hover:text-zinc-950',
-            )}
-          >
-            <QrCode className="h-3.5 w-3.5" />
-            QR Code
-          </button>
-          <button
-            type="button"
-            onClick={() => setFormat('barcode')}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-              format === 'barcode' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-600 hover:text-zinc-950',
-            )}
-          >
-            <ScanBarcode className="h-3.5 w-3.5" />
-            Code-128 Barcode
-          </button>
+        {/* Format & Paper Size Controls */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label className="text-[11px] text-slate-500">Format Label</Label>
+            <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+              <button
+                type="button"
+                onClick={() => setFormat('qr')}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  format === 'qr'
+                    ? 'bg-white text-blue-700 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                QR Code
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormat('barcode')}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  format === 'barcode'
+                    ? 'bg-white text-blue-700 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                <ScanBarcode className="h-3.5 w-3.5" />
+                Code-128
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-[11px] text-slate-500">Jumlah Cetak (Stiker)</Label>
+            <div className="mt-1 flex items-center gap-1.5">
+              <Input
+                type="number"
+                noFormat
+                min={1}
+                max={200}
+                value={copies}
+                onChange={(e) => {
+                  const v = Math.min(200, Math.max(1, Number(e.target.value) || 1));
+                  setCopies(v);
+                }}
+                className="h-9 w-20 text-center font-mono text-xs font-bold"
+              />
+              <div className="flex flex-1 gap-1">
+                {[1, 5, 10, 20].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setCopies(n)}
+                    className={cn(
+                      'flex-1 rounded-lg border py-1.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer',
+                      copies === n
+                        ? 'border-blue-600 bg-blue-50 text-blue-700'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="rounded-md border border-zinc-300 bg-white p-5 text-center">
-          <p className="text-sm font-bold text-zinc-950">{title}</p>
-          {subtitle ? <p className="mt-0.5 text-xs text-zinc-600">{subtitle}</p> : null}
+        {/* Paper Size Presets */}
+        <div>
+          <Label className="text-[11px] text-slate-500">Ukuran Kertas / Printer</Label>
+          <div className="mt-1 grid grid-cols-3 gap-2">
+            {(Object.keys(PAPER_SIZE_META) as LabelPaperSize[]).map((key) => {
+              const meta = PAPER_SIZE_META[key];
+              const active = paperSize === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPaperSize(key)}
+                  className={cn(
+                    'rounded-xl border p-2 text-left transition-colors cursor-pointer',
+                    active
+                      ? 'border-blue-600 bg-blue-50/70'
+                      : 'border-slate-200 bg-white hover:bg-slate-50',
+                  )}
+                >
+                  <p className={cn('text-xs font-bold', active ? 'text-blue-700' : 'text-slate-800')}>
+                    {meta.label}
+                  </p>
+                  <p className="mt-0.5 text-[10px] leading-tight text-slate-500">{meta.hint}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editable Subtitle + Sequence Toggle */}
+        <div className="grid gap-2.5 sm:grid-cols-12 sm:items-end">
+          <div className="sm:col-span-7">
+            <Label className="text-[11px] text-slate-500">Info Tambahan di Label (Opsional)</Label>
+            <Input
+              value={customSubtitle}
+              onChange={(e) => setCustomSubtitle(e.target.value)}
+              placeholder="Contoh: Bin MAIN-A1 · Batch PO-002"
+              className="mt-1 h-8 text-xs"
+            />
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-700 sm:col-span-5">
+            <input
+              type="checkbox"
+              checked={showSequence}
+              onChange={(e) => setShowSequence(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300"
+            />
+            <span>Nomor urut (1/{copies})</span>
+          </label>
+        </div>
+
+        {/* Live Label Preview */}
+        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-4 text-center">
+          <p className="text-xs font-bold text-slate-900">
+            {title}
+            {showSequence && copies > 1 ? (
+              <span className="ml-1.5 rounded border border-slate-400 px-1 py-0.5 font-mono text-[10px]">
+                1/{copies}
+              </span>
+            ) : null}
+          </p>
+          {customSubtitle ? <p className="mt-0.5 text-[11px] text-slate-500">{customSubtitle}</p> : null}
           <div className="my-3 flex justify-center">
             {format === 'qr' ? (
               qrDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={qrDataUrl} alt={`QR ${code}`} className="h-40 w-40 rounded border border-zinc-200 p-1" />
+                <img src={qrDataUrl} alt={`QR ${code}`} className="h-32 w-32 rounded-lg border border-slate-200 bg-white p-1" />
               ) : (
-                <div className="flex h-40 w-40 items-center justify-center rounded border border-zinc-200 text-xs text-zinc-500">
+                <div className="flex h-32 w-32 items-center justify-center rounded-lg border border-slate-200 bg-white text-xs text-slate-400">
                   Generating QR...
                 </div>
               )
             ) : (
               <svg
-                ref={svgRef}
                 viewBox={`0 0 ${totalWidth} 72`}
-                className="h-16 w-full max-w-xs"
+                className="h-14 w-full max-w-xs rounded bg-white px-2 py-1"
                 role="img"
                 aria-label={`Barcode ${code}`}
               >
@@ -192,17 +488,229 @@ export function BarcodeLabelDialog({
               </svg>
             )}
           </div>
-          <p className="font-mono text-sm font-bold tracking-wider text-zinc-950">{code}</p>
+          <p className="font-mono text-xs font-bold tracking-wider text-slate-900">{code}</p>
         </div>
 
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Tutup
           </Button>
-          <Button onClick={handlePrint}>
-            <Printer className="h-4 w-4" />
-            Cetak {format === 'qr' ? 'QR Code' : 'Barcode'}
+          <Button onClick={() => void handlePrint()} disabled={printing}>
+            {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+            Cetak {copies > 1 ? `${copies} Stiker` : 'Label'} ({format === 'qr' ? 'QR' : 'Barcode'})
           </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+export interface BatchGrnLabelRow {
+  id: string;
+  code: string;
+  title: string;
+  subtitle: string;
+  qtyReceived: number;
+}
+
+export function BatchGrnLabelDialog({
+  open,
+  onOpenChange,
+  grnNumber,
+  rows,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  grnNumber: string;
+  rows: BatchGrnLabelRow[];
+}) {
+  const [format, setFormat] = React.useState<LabelFormat>('qr');
+  const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
+  const [showSequence, setShowSequence] = React.useState<boolean>(true);
+  const [copiesMap, setCopiesMap] = React.useState<Record<string, number>>({});
+  const [printing, setPrinting] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const initial: Record<string, number> = {};
+    for (const r of rows) {
+      // Default to 1 sticker per line (safe for bulk fasteners/boxes); user can click "Sesuai Qty"
+      initial[r.id] = 1;
+    }
+    setCopiesMap(initial);
+  }, [open, rows]);
+
+  const setAllToOne = () => {
+    const next: Record<string, number> = {};
+    for (const r of rows) next[r.id] = 1;
+    setCopiesMap(next);
+  };
+
+  const setAllToQty = () => {
+    const next: Record<string, number> = {};
+    for (const r of rows) {
+      next[r.id] = Math.min(200, Math.max(1, Math.round(r.qtyReceived || 1)));
+    }
+    setCopiesMap(next);
+  };
+
+  const totalStickers = rows.reduce((sum, r) => sum + Math.max(0, copiesMap[r.id] ?? 0), 0);
+
+  const handleBatchPrint = async () => {
+    if (totalStickers <= 0) return;
+    setPrinting(true);
+    try {
+      await printBatchLabels(
+        rows.map((r) => ({
+          code: r.code,
+          title: r.title,
+          subtitle: r.subtitle,
+          copies: Math.max(0, copiesMap[r.id] ?? 0),
+        })),
+        { format, paperSize, showSequence },
+      );
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Cetak Label Massal · ${grnNumber}`}
+      description="Atur jumlah stiker per item (isi 0 jika barang sudah punya barcode pabrik), pilih ukuran printer, lalu cetak sekaligus."
+      maxWidthClassName="max-w-2xl"
+    >
+      <div className="space-y-4">
+        {/* Format & Paper Presets */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label className="text-[11px] text-slate-500">Format Label</Label>
+            <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+              <button
+                type="button"
+                onClick={() => setFormat('qr')}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  format === 'qr' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600',
+                )}
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                QR Code (Disarankan)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormat('barcode')}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  format === 'barcode' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600',
+                )}
+              >
+                <ScanBarcode className="h-3.5 w-3.5" />
+                Code-128
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-[11px] text-slate-500">Ukuran Printer</Label>
+            <div className="mt-1 grid grid-cols-3 gap-1">
+              {(Object.keys(PAPER_SIZE_META) as LabelPaperSize[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPaperSize(key)}
+                  className={cn(
+                    'rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer',
+                    paperSize === key
+                      ? 'border-blue-600 bg-blue-50 text-blue-700'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                  )}
+                >
+                  {key === 'thermal_50x30' ? '50×30mm' : key === 'thermal_100x50' ? '100×50mm' : 'A4 Grid'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Fill Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-slate-600">Isi Cepat Qty Stiker:</span>
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={setAllToOne}>
+              1 per Baris (Dus / Bin)
+            </Button>
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={setAllToQty}>
+              Sesuai Qty Diterima
+            </Button>
+          </div>
+          <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={showSequence}
+              onChange={(e) => setShowSequence(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300"
+            />
+            Nomor urut (1/N)
+          </label>
+        </div>
+
+        {/* Item List with Editable Sticker Count */}
+        <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+              <tr>
+                <th className="px-3 py-2">Item &amp; Info Stiker</th>
+                <th className="px-3 py-2 text-right">Qty Masuk</th>
+                <th className="w-28 px-3 py-2 text-right">Jml Stiker</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="px-3 py-2">
+                    <p className="font-mono font-bold text-slate-900">{r.code}</p>
+                    <p className="text-[11px] text-slate-700">{r.title}</p>
+                    <p className="text-[10px] text-slate-400">{r.subtitle}</p>
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono text-slate-600">{r.qtyReceived}</td>
+                  <td className="px-3 py-2 text-right">
+                    <Input
+                      type="number"
+                      noFormat
+                      min={0}
+                      max={200}
+                      value={copiesMap[r.id] ?? 0}
+                      onChange={(e) =>
+                        setCopiesMap((prev) => ({
+                          ...prev,
+                          [r.id]: Math.min(200, Math.max(0, Number(e.target.value) || 0)),
+                        }))
+                      }
+                      className="ml-auto h-8 w-20 text-center font-mono text-xs font-bold"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <p className="text-xs text-slate-500">
+            Total akan dicetak: <strong className="font-mono text-slate-900">{totalStickers} stiker</strong>
+          </p>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Batal
+            </Button>
+            <Button onClick={() => void handleBatchPrint()} disabled={totalStickers === 0 || printing}>
+              {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+              Cetak {totalStickers} Stiker
+            </Button>
+          </div>
         </div>
       </div>
     </Dialog>
