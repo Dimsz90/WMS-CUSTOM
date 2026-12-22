@@ -354,7 +354,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     const collapsed = !isMobileDrawer && sidebarCollapsed;
 
     return (
-      <div className="flex h-full flex-col bg-gradient-to-b from-blue-600 to-blue-700 text-white">
+      <div className="flex h-full flex-col bg-gradient-to-b from-blue-700 via-blue-800 to-blue-900 text-white">
         {/* Top White Brand Header (seamless with top navbar, matching Corporate Blue theme) */}
         <div
           className={cn(
@@ -376,11 +376,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
             {!collapsed ? (
               <Link href="/" className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-blue-600 text-[10px] font-black text-blue-600">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-blue-700 text-[10px] font-black text-blue-700">
                   M
                 </span>
                 <span className="text-[16px] font-black tracking-[0.06em] text-slate-900">
-                  WMS<span className="text-blue-600">·</span>MTI
+                  WMS<span className="text-blue-700">·</span>MTI
                 </span>
               </Link>
             ) : null}
@@ -439,18 +439,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     collapsed
                       ? 'justify-center rounded-xl px-2 py-2'
                       : isActive
-                        ? 'gap-3 rounded-l-full rounded-r-none bg-white py-2.5 pl-4 pr-4 font-bold text-blue-700 shadow-xs'
-                        : 'mr-3 gap-3 rounded-xl px-3.5 py-2 font-medium text-blue-50/95 hover:bg-white/15 hover:text-white',
+                        ? 'gap-3 rounded-l-full rounded-r-none bg-white py-2.5 pl-4 pr-4 font-bold text-blue-800 shadow-xs'
+                        : 'mr-3 gap-3 rounded-xl px-3.5 py-2 font-medium text-blue-100/90 hover:bg-white/12 hover:text-white',
                     collapsed &&
                       (isActive
-                        ? 'bg-white font-bold text-blue-700 shadow-xs'
-                        : 'text-blue-50/95 hover:bg-white/15 hover:text-white'),
+                        ? 'bg-white font-bold text-blue-800 shadow-xs'
+                        : 'text-blue-100/90 hover:bg-white/12 hover:text-white'),
                   )}
                 >
                   <Icon
                     className={cn(
                       'h-4 w-4 shrink-0',
-                      isActive ? 'text-blue-600' : 'text-blue-100',
+                      isActive ? 'text-blue-700' : 'text-blue-200',
                     )}
                   />
                   {!collapsed ? <span className="truncate">{section.label}</span> : null}
@@ -518,14 +518,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           className={cn(
                             'flex items-center gap-2.5 text-[12.5px] transition-all',
                             isActive
-                              ? 'rounded-l-full rounded-r-none bg-white py-2 pl-3.5 pr-4 font-bold text-blue-700 shadow-xs'
-                              : 'mr-3 rounded-xl px-3 py-1.5 font-medium text-blue-50/85 hover:bg-white/15 hover:text-white',
+                              ? 'rounded-l-full rounded-r-none bg-white py-2 pl-3.5 pr-4 font-bold text-blue-800 shadow-xs'
+                              : 'mr-3 rounded-xl px-3 py-1.5 font-medium text-blue-100/80 hover:bg-white/12 hover:text-white',
                           )}
                         >
                           <ChildIcon
                             className={cn(
                               'h-3.5 w-3.5 shrink-0',
-                              isActive ? 'text-blue-600' : 'text-blue-100/85',
+                              isActive ? 'text-blue-700' : 'text-blue-200/80',
                             )}
                           />
                           <span className="truncate">{child.label}</span>
@@ -539,12 +539,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        {/* Corporate Blue Footer */}
-        <div className="shrink-0 border-t border-white/15 bg-blue-800/35 p-3">
+        {/* Deep Corporate Blue Footer */}
+        <div className="shrink-0 border-t border-white/10 bg-blue-950/35 p-3">
           {!collapsed ? (
-            <div className="rounded-xl bg-white/12 p-2.5">
+            <div className="rounded-xl bg-white/10 p-2.5">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-extrabold uppercase text-blue-700">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-extrabold uppercase text-blue-800">
                   {userInitials}
                 </div>
                 <div className="min-w-0 flex-1">
