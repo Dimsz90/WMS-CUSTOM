@@ -289,8 +289,8 @@ export function DashboardShortcutsCard({
         <Dialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
-          title="Atur Pintasan Dasbor"
-          description="Pilih dan urutkan menu pintasan cepat yang ingin ditampilkan pada dasbor akun Anda."
+          title="Atur Pintasan Dashboard"
+          description="Pilih dan urutkan menu pintasan cepat yang ingin ditampilkan pada dashboard akun Anda."
           maxWidthClassName="max-w-lg"
         >
           <div className="space-y-4">

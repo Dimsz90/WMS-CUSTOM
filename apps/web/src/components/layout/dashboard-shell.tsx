@@ -67,7 +67,7 @@ interface NavSection {
 const NAV_SECTIONS: NavSection[] = [
   {
     id: 'dashboard',
-    label: 'Dasbor',
+    label: 'Dashboard',
     icon: LayoutDashboard,
     href: '/',
   },
@@ -292,7 +292,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const visibleSections = React.useMemo(() => {
     if (isBarrackPic) {
       return [
-        { id: 'dashboard', label: 'Dasbor', icon: LayoutDashboard, href: '/' },
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/' },
         { id: 'barrack-units', label: 'Unit CBU Lokasi', icon: Car, href: '/master/units' },
         { id: 'barrack-wo', label: 'Work Order', icon: Wrench, href: '/workshop' },
       ];
@@ -601,7 +601,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 {activeNavLabel.label}
               </p>
               <p className="truncate text-[10px] font-medium text-blue-600">
-                {activeNavLabel.group}
+                {activeNavLabel.group === activeNavLabel.label ? 'WMS MTI' : activeNavLabel.group}
               </p>
             </div>
           </div>
@@ -609,20 +609,30 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {/* Desktop Breadcrumb */}
           <div className="hidden items-center gap-3 lg:flex">
             <div className="flex items-center gap-2 text-sm">
-              <Link
-                href="/"
-                className="font-semibold text-blue-600 hover:text-blue-600"
-              >
-                Dasbor
-              </Link>
-              <span className="text-slate-300">&rsaquo;</span>
-              <span className="font-medium text-slate-400">
-                {activeNavLabel.group}
-              </span>
-              <span className="text-slate-300">&rsaquo;</span>
-              <span className="font-bold tracking-tight text-slate-900">
-                {activeNavLabel.label}
-              </span>
+              {pathname === '/' ? (
+                <span className="font-bold tracking-tight text-slate-900">Dashboard</span>
+              ) : (
+                <>
+                  <Link
+                    href="/"
+                    className="font-semibold text-blue-600 transition-colors hover:text-blue-700"
+                  >
+                    Dashboard
+                  </Link>
+                  {activeNavLabel.group !== activeNavLabel.label ? (
+                    <>
+                      <span className="text-slate-300">&rsaquo;</span>
+                      <span className="font-medium text-slate-400">
+                        {activeNavLabel.group}
+                      </span>
+                    </>
+                  ) : null}
+                  <span className="text-slate-300">&rsaquo;</span>
+                  <span className="font-bold tracking-tight text-slate-900">
+                    {activeNavLabel.label}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -757,7 +767,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             )}
           >
             <LayoutDashboard className="h-5 w-5" />
-            <span>Dasbor</span>
+            <span>Dashboard</span>
           </Link>
 
           <Link

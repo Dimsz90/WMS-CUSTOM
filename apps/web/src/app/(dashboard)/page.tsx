@@ -417,10 +417,10 @@ export default function DashboardHomePage() {
         }
       }
       queryClient.setQueryData(['dashboard-layout', user?.id], normalized);
-      toast.success('Tata letak dasbor berhasil disimpan untuk akun Anda.');
+      toast.success('Tata letak dashboard berhasil disimpan untuk akun Anda.');
     },
     onError: () => {
-      toast.error('Gagal menyimpan tata letak dasbor.');
+      toast.error('Gagal menyimpan tata letak dashboard.');
     },
   });
 
@@ -638,13 +638,13 @@ export default function DashboardHomePage() {
   const totalFsnSku = fastSku + slowSku + nonSku;
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-5 pb-8">
       {/* 1. Clean Top Header */}
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-              Dasbor Operasional
+              Dashboard
             </h1>
 
             <div className="relative inline-flex items-center">
@@ -718,7 +718,7 @@ export default function DashboardHomePage() {
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50/50 hover:text-blue-700 cursor-pointer"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-blue-600" />
-              Atur Dasbor
+              Atur Dashboard
               {layout.hidden.length > 0 ? (
                 <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
                   +{layout.hidden.length}
@@ -870,7 +870,7 @@ export default function DashboardHomePage() {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-900">
-                  Mode Atur Tata Letak Dasbor ({user?.fullName})
+                  Mode Atur Tata Letak Dashboard ({user?.fullName})
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-600">
                   Seret kartu untuk mengubah urutan, atau tampilkan/sembunyikan widget (termasuk Grafik Penjualan &amp; Pembelian).
@@ -1513,57 +1513,44 @@ export default function DashboardHomePage() {
               visible: true,
               render: () => (
                 <div className="flex h-full flex-col gap-4">
-                  {/* Compact 3-Tile Module Counters */}
-                  <div className="grid grid-cols-3 gap-3">
-                    {canWorkshop ? (
-                      <Link
-                        href="/workshop"
-                        className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-blue-300"
-                      >
-                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                          <span>WO Aktif</span>
-                          <Wrench className="h-3.5 w-3.5 text-blue-600" />
-                        </div>
-                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
-                          {loading ? '...' : formatNumberID(woOpenCount)}
-                        </p>
-                      </Link>
-                    ) : null}
+                  {/* Compact 2-Tile Audit & Finance Counters (WO Aktif already in top strip) */}
+                  {(canStocktake || canFinance) ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      {canStocktake ? (
+                        <Link
+                          href="/stocktake"
+                          className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-blue-300"
+                        >
+                          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                            <span>Stocktake Aktif</span>
+                            <ClipboardList className="h-3.5 w-3.5 text-blue-600" />
+                          </div>
+                          <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                            {loading
+                              ? '...'
+                              : formatNumberID(data?.operationalHealth.activeStocktakes ?? 0)}
+                          </p>
+                        </Link>
+                      ) : null}
 
-                    {canStocktake ? (
-                      <Link
-                        href="/stocktake"
-                        className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-blue-300"
-                      >
-                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                          <span>Stocktake</span>
-                          <ClipboardList className="h-3.5 w-3.5 text-blue-600" />
-                        </div>
-                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
-                          {loading
-                            ? '...'
-                            : formatNumberID(data?.operationalHealth.activeStocktakes ?? 0)}
-                        </p>
-                      </Link>
-                    ) : null}
-
-                    {canFinance ? (
-                      <Link
-                        href="/finance/invoices"
-                        className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-rose-300"
-                      >
-                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                          <span>Inv. Selisih</span>
-                          <ReceiptText className="h-3.5 w-3.5 text-rose-500" />
-                        </div>
-                        <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
-                          {loading
-                            ? '...'
-                            : formatNumberID(data?.operationalHealth.invoiceDiscrepancy ?? 0)}
-                        </p>
-                      </Link>
-                    ) : null}
-                  </div>
+                      {canFinance ? (
+                        <Link
+                          href="/finance/invoices"
+                          className="rounded-xl border border-slate-200/80 bg-white p-3.5 transition-colors hover:border-rose-300"
+                        >
+                          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                            <span>Invoice Selisih</span>
+                            <ReceiptText className="h-3.5 w-3.5 text-rose-500" />
+                          </div>
+                          <p className="mt-2 font-mono text-xl font-extrabold text-slate-900">
+                            {loading
+                              ? '...'
+                              : formatNumberID(data?.operationalHealth.invoiceDiscrepancy ?? 0)}
+                          </p>
+                        </Link>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   {/* Recent Stock Ledger */}
                   {canInventory ? (
