@@ -589,6 +589,257 @@ export async function getOperationalReports(req: Request, res: Response, next: N
   }
 }
 
+/**
+ * Formal Report Center endpoint:
+ * Supports date range (startDate..endDate), optional warehouseId, and optional customerId.
+ * Returns:
+ * - stockMovementSummary (Opening -> In -> Out -> Adjust -> Closing per SKU)
+ * - stockValuationRows (Position & IDR valuation per SKU & Bin)
+ * - woLocationReport (Detailed Work Order & Sparepart Cost report per Location/Site)
+ */
+export async function getReportCenter(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const now = new Date();
+    const defaultStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const defaultEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+    const parseDateBoundary = (raw: unknown, endOfDay: boolean, fallback: Date): Date => {
+      if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) return fallback;
+      const [y, m, d] = raw.trim().split('-').map(Number);
+      const dt = endOfDay
+        ? new Date(y, m - 1, d, 23, 59, 59, 999)
+        : new Date(y, m - 1, d, 0, 0, 0, 0);
+      return Number.isNaN(dt.getTime()) ? fallback : dt;
+    };
+
+    let startDate = parseDateBoundary(req.query.startDate, false, defaultStart);
+    let endDate = parseDateBoundary(req.query.endDate, true, defaultEnd);
+    if (startDate > endDate) {
+      const tmp = startDate;
+      startDate = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), 0, 0, 0, 0);
+      endDate = new Date(tmp.getFullYear(), tmp.getMonth(), tmp.getDate(), 23, 59, 59, 999);
+    }
+
+    const warehouseId =
+      typeof req.query.warehouseId === 'string' && req.query.warehouseId.trim() !== ''
+        ? req.query.warehouseId.trim()
+        : undefined;
+    const customerId =
+      typeof req.query.customerId === 'string' && req.query.customerId.trim() !== ''
+        ? req.query.customerId.trim()
+        : undefined;
+
+    const binWarehouseFilter = warehouseId ? { bin: { warehouseId } } : {};
+
+    const [warehouses, customers, items, periodLedgers, afterEndLedgers, workOrders] = await Promise.all([
+      prisma.warehouse.findMany({
+        where: { isActive: true },
+        select: { id: true, code: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.customer.findMany({
+        where: { isActive: true },
+        select: { id: true, code: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.item.findMany({
+        where: { isActive: true, itemType: { not: ItemType.SERVICE_LTS } },
+        select: {
+          id: true,
+          sku: true,
+          name: true,
+          itemType: true,
+          uom: { select: { code: true } },
+          category: { select: { name: true } },
+          stockBalances: {
+            where: binWarehouseFilter,
+            select: {
+              qtyOnHand: true,
+              qtyReserved: true,
+              bin: {
+                select: {
+                  code: true,
+                  warehouse: { select: { code: true } },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { sku: 'asc' },
+      }),
+      prisma.stockLedger.findMany({
+        where: {
+          createdAt: { gte: startDate, lte: endDate },
+          ...binWarehouseFilter,
+        },
+        select: { itemId: true, movementType: true, qtyDelta: true },
+      }),
+      prisma.stockLedger.findMany({
+        where: {
+          createdAt: { gt: endDate },
+          ...binWarehouseFilter,
+        },
+        select: { itemId: true, qtyDelta: true },
+      }),
+      prisma.workOrder.findMany({
+        where: {
+          createdAt: { gte: startDate, lte: endDate },
+          ...(customerId ? { customerId } : {}),
+        },
+        include: {
+          customer: { select: { id: true, code: true, name: true } },
+          mechanic: { select: { fullName: true } },
+          itemUnit: { select: { id: true, vinNo: true } },
+          items: {
+            include: {
+              item: { select: { sku: true, name: true, uom: { select: { code: true } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const itemIds = items.map((i) => i.id);
+    const unitIds = Array.from(
+      new Set(workOrders.map((w) => w.itemUnit?.id).filter((x): x is string => Boolean(x))),
+    );
+
+    const [priceMap, plateRows] = await Promise.all([
+      getItemPricesBatch(itemIds),
+      unitIds.length > 0
+        ? prisma
+            .$queryRaw<Array<{ unit_id: string; plate_number: string | null }>>`
+              SELECT unit_id, plate_number FROM item_unit_profiles WHERE unit_id IN (${Prisma.join(unitIds)})
+            `
+            .catch(() => [] as Array<{ unit_id: string; plate_number: string | null }>)
+        : Promise.resolve([] as Array<{ unit_id: string; plate_number: string | null }>),
+    ]);
+
+    const plateByUnit = new Map(plateRows.map((p) => [p.unit_id, p.plate_number]));
+
+    // Aggregate period ledger deltas and post-endDate deltas per item
+    const periodMap = new Map<string, { inQty: number; outQty: number; adjQty: number; netDelta: number }>();
+    for (const row of periodLedgers) {
+      const delta = Number(row.qtyDelta);
+      const prev = periodMap.get(row.itemId) ?? { inQty: 0, outQty: 0, adjQty: 0, netDelta: 0 };
+      prev.netDelta += delta;
+      if (row.movementType === 'ADJUST_IN' || row.movementType === 'ADJUST_OUT') {
+        prev.adjQty += delta;
+      } else if (delta > 0) {
+        prev.inQty += delta;
+      } else if (delta < 0) {
+        prev.outQty += Math.abs(delta);
+      }
+      periodMap.set(row.itemId, prev);
+    }
+
+    const afterEndMap = new Map<string, number>();
+    for (const row of afterEndLedgers) {
+      afterEndMap.set(row.itemId, (afterEndMap.get(row.itemId) ?? 0) + Number(row.qtyDelta));
+    }
+
+    const stockMovementSummary = items
+      .map((item) => {
+        const currentQty = item.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
+        const afterDelta = afterEndMap.get(item.id) ?? 0;
+        const closingQty = Number((currentQty - afterDelta).toFixed(4));
+        const p = periodMap.get(item.id) ?? { inQty: 0, outQty: 0, adjQty: 0, netDelta: 0 };
+        const openingQty = Number((closingQty - p.netDelta).toFixed(4));
+        return {
+          itemId: item.id,
+          sku: item.sku,
+          name: item.name,
+          categoryName: item.category.name,
+          uomCode: item.uom.code,
+          openingQty,
+          inQty: Number(p.inQty.toFixed(4)),
+          outQty: Number(p.outQty.toFixed(4)),
+          adjQty: Number(p.adjQty.toFixed(4)),
+          closingQty,
+        };
+      })
+      .filter((r) => r.openingQty !== 0 || r.inQty !== 0 || r.outQty !== 0 || r.adjQty !== 0 || r.closingQty !== 0);
+
+    const stockValuationRows = items
+      .map((item) => {
+        const qtyOnHand = item.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
+        const qtyReserved = item.stockBalances.reduce((s, b) => s + Number(b.qtyReserved), 0);
+        const qtyAvailable = Math.max(0, qtyOnHand - qtyReserved);
+        const unitPriceIdr = item.itemType === ItemType.CBU_UNIT ? 0 : (priceMap.get(item.id) ?? 0);
+        const totalValueIdr = Math.round(qtyOnHand * unitPriceIdr);
+        const binAgg = new Map<string, number>();
+        for (const b of item.stockBalances) {
+          const q = Number(b.qtyOnHand);
+          if (q <= 0) continue;
+          const label = `${b.bin.warehouse.code}/${b.bin.code}`;
+          binAgg.set(label, (binAgg.get(label) ?? 0) + q);
+        }
+        const binsSummary = Array.from(binAgg.entries())
+          .map(([label, q]) => `${label} (${Math.round(q)})`)
+          .join(', ');
+
+        return {
+          itemId: item.id,
+          sku: item.sku,
+          name: item.name,
+          categoryName: item.category.name,
+          uomCode: item.uom.code,
+          binsSummary: binsSummary || '-',
+          qtyOnHand: Number(qtyOnHand.toFixed(4)),
+          qtyReserved: Number(qtyReserved.toFixed(4)),
+          qtyAvailable: Number(qtyAvailable.toFixed(4)),
+          unitPriceIdr: Math.round(unitPriceIdr),
+          totalValueIdr,
+        };
+      })
+      .filter((r) => r.qtyOnHand > 0)
+      .sort((a, b) => b.totalValueIdr - a.totalValueIdr || a.sku.localeCompare(b.sku));
+
+    const woLocationReport = workOrders.map((wo) => {
+      const totalQty = wo.items.reduce((s, it) => s + Number(it.qtyUsed), 0);
+      const totalCostIdr = Math.round(
+        wo.items.reduce((s, it) => s + Number(it.qtyUsed) * Number(it.unitPrice ?? 0), 0),
+      );
+      const partsSummary =
+        wo.items.length > 0
+          ? wo.items.map((it) => `${it.item.sku} ×${Number(it.qtyUsed)} ${it.item.uom.code}`).join(', ')
+          : 'Belum ada part diserahkan';
+      return {
+        woId: wo.id,
+        woNumber: wo.woNumber,
+        createdAt: wo.createdAt.toISOString(),
+        status: wo.status,
+        customerCode: wo.customer.code,
+        customerName: wo.customer.name,
+        plateNumber: wo.itemUnit ? (plateByUnit.get(wo.itemUnit.id) ?? null) : null,
+        vinNo: wo.itemUnit?.vinNo ?? null,
+        mechanicName: wo.mechanic?.fullName ?? '-',
+        itemCount: wo.items.length,
+        totalQty: Number(totalQty.toFixed(4)),
+        partsSummary,
+        totalCostIdr,
+      };
+    });
+
+    sendSuccess(res, {
+      filters: {
+        startDate: toDateKey(startDate),
+        endDate: toDateKey(endDate),
+        warehouseId: warehouseId ?? null,
+        customerId: customerId ?? null,
+        warehouses,
+        customers,
+      },
+      stockMovementSummary,
+      stockValuationRows,
+      woLocationReport,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 function parseCsvLines(csvText: string): Array<Record<string, string>> {
   const lines = csvText
     .replace(/\r\n/g, '\n')

@@ -940,3 +940,74 @@ export function printOperationalReportDocument(params: {
 
   printHtmlDocument(html);
 }
+
+export function printFormalTableReport(params: {
+  title: string;
+  reportCode: string;
+  periodLabel: string;
+  filterSummary: string;
+  preparedBy?: string;
+  columns: Array<{ label: string; align?: 'left' | 'right' | 'center' }>;
+  rows: string[][];
+  footerRow?: string[];
+}) {
+  const theadCells = params.columns
+    .map(
+      (c) =>
+        `<th class="${c.align === 'right' ? 'num' : c.align === 'center' ? 'center' : ''}">${escapeHtml(c.label)}</th>`,
+    )
+    .join('');
+
+  const tbodyRows =
+    params.rows.length > 0
+      ? params.rows
+          .map(
+            (r) =>
+              `<tr>${r
+                .map((cell, idx) => {
+                  const align = params.columns[idx]?.align;
+                  const cls = align === 'right' ? 'num mono' : align === 'center' ? 'center' : '';
+                  return `<td class="${cls}">${escapeHtml(cell)}</td>`;
+                })
+                .join('')}</tr>`,
+          )
+          .join('')
+      : `<tr><td colspan="${params.columns.length}" class="center" style="padding:18px;color:#6b7280;">Tidak ada data pada filter &amp; periode terpilih.</td></tr>`;
+
+  const tfootHtml = params.footerRow
+    ? `<tr class="total-row">${params.footerRow
+        .map((cell, idx) => {
+          const align = params.columns[idx]?.align;
+          const cls = align === 'right' ? 'num mono' : align === 'center' ? 'center' : '';
+          return `<td class="${cls}">${escapeHtml(cell)}</td>`;
+        })
+        .join('')}</tr>`
+    : '';
+
+  const bodyHtml = `
+    <table class="data-table">
+      <thead><tr>${theadCells}</tr></thead>
+      <tbody>${tbodyRows}${tfootHtml}</tbody>
+    </table>`;
+
+  const html = buildDocumentShell({
+    docTitle: params.title,
+    docNumber: `${params.reportCode}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+    metaLeft: [
+      ['Periode Laporan', params.periodLabel],
+      ['Filter Aktif', params.filterSummary],
+    ],
+    metaRight: [
+      ['Tanggal Cetak', formatDateTimeID(new Date().toISOString())],
+      ['Jumlah Baris', `${params.rows.length} baris data`],
+    ],
+    bodyHtml,
+    signatures: [
+      { role: 'Disiapkan Oleh', subtitle: params.preparedBy || 'Admin Gudang' },
+      { role: 'Diperiksa Oleh', subtitle: 'Warehouse Manager' },
+      { role: 'Mengetahui', subtitle: 'Manajemen / Pimpinan' },
+    ],
+  });
+
+  printHtmlDocument(html);
+}

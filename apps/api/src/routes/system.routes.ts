@@ -5,6 +5,7 @@ import {
   getDashboardSummary,
   getNotifications,
   getOperationalReports,
+  getReportCenter,
   getSystemSettings,
   importMasterCsv,
   listAuditLogs,
@@ -27,6 +28,7 @@ router.get('/notifications', getNotifications);
 router.get('/system/settings', getSystemSettings);
 router.put('/system/settings', updateSystemSettings);
 router.get('/reports/operational', requirePermission('inventory:read'), getOperationalReports);
+router.get('/reports/center', requirePermission('inventory:read'), getReportCenter);
 router.post('/import/:entity', requirePermission('master.item:create'), importMasterCsv);
 
 export default router;

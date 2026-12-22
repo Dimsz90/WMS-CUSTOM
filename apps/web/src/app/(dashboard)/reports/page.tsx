@@ -5,90 +5,92 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
-  BarChart3,
+  ArrowLeftRight,
   Building2,
+  Calendar,
   ClipboardCheck,
-  Download,
-  Layers,
-  Package,
+  FileSpreadsheet,
+  FileWarning,
   Printer,
+  ReceiptText,
   Search,
-  ShoppingCart,
   TrendingUp,
   Wallet,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { useAuth } from '@/hooks/use-auth';
 import { apiClient } from '@/lib/api-client';
-import { printOperationalReportDocument } from '@/lib/print-document';
+import { printFormalTableReport } from '@/lib/print-document';
 import { cn, formatCurrencyIDR, formatDateTimeID, formatNumberID } from '@/lib/utils';
 
+type ReportKey =
+  | 'movement'
+  | 'valuation'
+  | 'wo_location'
+  | 'low_stock'
+  | 'fsn'
+  | 'grn_reject'
+  | 'stocktake'
+  | 'invoice';
+
 type VelocityClass = 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING' | 'NO_STOCK';
-type ReportTab = 'low_stock' | 'velocity' | 'location' | 'grn_reject' | 'stocktake' | 'invoice';
 
-interface StockVelocityItem {
-  id: string;
-  sku: string;
-  name: string;
-  categoryName: string;
-  itemType: string;
-  uomCode: string;
-  movementClass?: 'AUTO' | 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING';
-  classificationSource?: 'AUTO' | 'MANUAL';
-  actualClassification?: VelocityClass;
-  isMismatch?: boolean;
-  minStock?: number;
-  available?: number;
-  avgWeeklyOut?: number;
-  estimatedWeeksLeft?: number | null;
-  isLowStock?: boolean;
-  isDepletingSoon?: boolean;
-  stockAlertMessage?: string | null;
-  totalOnHand: number;
-  totalOutQty: number;
-  outTxCount: number;
-  turnoverRatio: number;
-  lastOutDate: string | null;
-  classification: VelocityClass;
-  recommendation: string;
-}
-
-interface VelocitySummary {
-  periodDays: number;
-  fastMoving: number;
-  fastMovingQty?: number;
-  slowMoving: number;
-  slowMovingQty?: number;
-  nonMoving: number;
-  nonMovingQty?: number;
-  noStock: number;
-}
-
-interface InventoryValuation {
-  totalValueIdr: number;
-  totalUnitsOnHand: number;
-  totalSkus: number;
-  byCategory: Array<{
+interface ReportCenterResponse {
+  filters: {
+    startDate: string;
+    endDate: string;
+    warehouseId: string | null;
+    customerId: string | null;
+    warehouses: Array<{ id: string; code: string; name: string }>;
+    customers: Array<{ id: string; code: string; name: string }>;
+  };
+  stockMovementSummary: Array<{
+    itemId: string;
+    sku: string;
+    name: string;
     categoryName: string;
-    skuCount: number;
-    qtyOnHand: number;
-    valueIdr: number;
+    uomCode: string;
+    openingQty: number;
+    inQty: number;
+    outQty: number;
+    adjQty: number;
+    closingQty: number;
   }>;
-}
-
-interface LocationConsumptionRow {
-  customerId: string;
-  customerCode: string;
-  customerName: string;
-  woCount: number;
-  woCompletedCount: number;
-  soCount: number;
-  totalQtyUsed: number;
-  totalEstimatedCostIdr: number;
-  topItems: Array<{ sku: string; name: string; qty: number }>;
+  stockValuationRows: Array<{
+    itemId: string;
+    sku: string;
+    name: string;
+    categoryName: string;
+    uomCode: string;
+    binsSummary: string;
+    qtyOnHand: number;
+    qtyReserved: number;
+    qtyAvailable: number;
+    unitPriceIdr: number;
+    totalValueIdr: number;
+  }>;
+  woLocationReport: Array<{
+    woId: string;
+    woNumber: string;
+    createdAt: string;
+    status: string;
+    customerCode: string;
+    customerName: string;
+    plateNumber: string | null;
+    vinNo: string | null;
+    mechanicName: string;
+    itemCount: number;
+    totalQty: number;
+    partsSummary: string;
+    totalCostIdr: number;
+  }>;
 }
 
 interface OperationalReportsData {
@@ -139,54 +141,146 @@ interface OperationalReportsData {
     purchase: { poNumber: string; status?: string; supplier: { name: string } };
     goodsReceipt: { grnNumber: string };
   }>;
-  stockVelocity?: StockVelocityItem[];
-  velocitySummary?: VelocitySummary;
-  inventoryValuation?: InventoryValuation;
-  locationConsumption?: LocationConsumptionRow[];
+  stockVelocity?: Array<{
+    id: string;
+    sku: string;
+    name: string;
+    categoryName: string;
+    uomCode: string;
+    totalOnHand: number;
+    totalOutQty: number;
+    outTxCount: number;
+    estimatedWeeksLeft?: number | null;
+    lastOutDate: string | null;
+    classification: VelocityClass;
+    recommendation: string;
+  }>;
 }
 
-const VELOCITY_META: Record<
-  VelocityClass,
+interface CatalogGroup {
+  group: string;
+  items: Array<{
+    key: ReportKey;
+    title: string;
+    subtitle: string;
+    code: string;
+    icon: LucideIcon;
+  }>;
+}
+
+const REPORT_CATALOG: CatalogGroup[] = [
   {
-    label: string;
-    shortLabel: string;
-    badgeVariant: 'success' | 'warning' | 'destructive' | 'secondary';
-    barClass: string;
-    desc: string;
-  }
-> = {
-  FAST_MOVING: {
-    label: 'Fast Moving',
-    shortLabel: 'Fast Moving',
-    badgeVariant: 'success',
-    barClass: 'bg-emerald-500',
-    desc: 'Sering keluar / perputaran cepat',
+    group: 'Inventori & Stok',
+    items: [
+      {
+        key: 'movement',
+        title: 'Rekap Mutasi Stok',
+        subtitle: 'Saldo Awal · Masuk · Keluar · Akhir',
+        code: 'RPT-MUTASI',
+        icon: ArrowLeftRight,
+      },
+      {
+        key: 'valuation',
+        title: 'Posisi & Valuasi Stok',
+        subtitle: 'Saldo per Gudang/Bin × Harga Satuan',
+        code: 'RPT-VALUASI',
+        icon: Wallet,
+      },
+      {
+        key: 'low_stock',
+        title: 'Stok Kritis & Reorder',
+        subtitle: 'Item mencapai / di bawah min. stok',
+        code: 'RPT-KRITIS',
+        icon: AlertTriangle,
+      },
+      {
+        key: 'fsn',
+        title: 'Analitik Perputaran (FSN)',
+        subtitle: 'Fast, Slow, & Non-Moving (Dead Stock)',
+        code: 'RPT-FSN',
+        icon: TrendingUp,
+      },
+    ],
   },
-  SLOW_MOVING: {
-    label: 'Slow Moving',
-    shortLabel: 'Slow Moving',
-    badgeVariant: 'warning',
-    barClass: 'bg-amber-400',
-    desc: 'Pergerakan rendah pada periode ini',
+  {
+    group: 'Workshop & Lokasi',
+    items: [
+      {
+        key: 'wo_location',
+        title: 'Pemakaian & Biaya WO',
+        subtitle: 'Rincian sparepart per Lokasi / Plat',
+        code: 'RPT-WOLOK',
+        icon: Building2,
+      },
+    ],
   },
-  NON_MOVING: {
-    label: 'Non-Moving (Dead Stock)',
-    shortLabel: 'Non-Moving',
-    badgeVariant: 'destructive',
-    barClass: 'bg-rose-500',
-    desc: 'Ada stok, 0 keluar pada periode ini',
+  {
+    group: 'Audit & Discrepancy',
+    items: [
+      {
+        key: 'grn_reject',
+        title: 'Discrepancy GRN (Reject)',
+        subtitle: 'Temuan inspeksi penerimaan ditolak',
+        code: 'RPT-GRNREJ',
+        icon: FileWarning,
+      },
+      {
+        key: 'stocktake',
+        title: 'Selisih Stocktake',
+        subtitle: 'Selisih qty fisik vs sistem',
+        code: 'RPT-STVAR',
+        icon: ClipboardCheck,
+      },
+      {
+        key: 'invoice',
+        title: 'Selisih Invoice (3-Way)',
+        subtitle: 'Discrepancy tagihan supplier',
+        code: 'RPT-INVDISC',
+        icon: ReceiptText,
+      },
+    ],
   },
-  NO_STOCK: {
-    label: 'Belum Ada Stok',
-    shortLabel: 'No Stock',
-    badgeVariant: 'secondary',
-    barClass: 'bg-slate-300',
-    desc: 'Stok 0 & tidak ada transaksi keluar',
-  },
+];
+
+const ALL_CATALOG_ITEMS = REPORT_CATALOG.flatMap((g) => g.items);
+
+const VELOCITY_LABEL: Record<VelocityClass, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' }> = {
+  FAST_MOVING: { label: 'Fast Moving', variant: 'success' },
+  SLOW_MOVING: { label: 'Slow Moving', variant: 'warning' },
+  NON_MOVING: { label: 'Non-Moving', variant: 'destructive' },
+  NO_STOCK: { label: 'No Stock', variant: 'secondary' },
 };
 
-function downloadCsvFile(filename: string, header: string, lines: string[]) {
-  const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+const WO_STATUS_LABEL: Record<string, { label: string; variant: 'default' | 'secondary' | 'warning' | 'success' }> = {
+  OPEN: { label: 'Dibuka', variant: 'default' },
+  WAITING_PARTS: { label: 'Menunggu Part', variant: 'warning' },
+  IN_PROGRESS: { label: 'Dikerjakan', variant: 'secondary' },
+  COMPLETED: { label: 'Selesai', variant: 'success' },
+};
+
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateID(iso: string): string {
+  if (!iso) return '-';
+  const parts = iso.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3) return iso;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+}
+
+function csvCell(val: string | number | null | undefined): string {
+  return `"${String(val ?? '').replace(/"/g, '""')}"`;
+}
+
+function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
+  const csv = [headers.map(csvCell).join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -195,1142 +289,1338 @@ function downloadCsvFile(filename: string, header: string, lines: string[]) {
   URL.revokeObjectURL(url);
 }
 
-function csvCell(val: string | number | null | undefined): string {
-  const str = String(val ?? '');
-  return `"${str.replace(/"/g, '""')}"`;
-}
+export default function ReportCenterPage() {
+  const { user } = useAuth();
+  const [selectedReport, setSelectedReport] = React.useState<ReportKey>('movement');
 
-export default function ReportsPage() {
-  const [tab, setTab] = React.useState<ReportTab>('low_stock');
-  const [statusMode, setStatusMode] = React.useState<'open' | 'all'>('open');
-  const [periodDays, setPeriodDays] = React.useState<30 | 60 | 90 | 180>(90);
-  const [velocityFilter, setVelocityFilter] = React.useState<'ALL' | VelocityClass>('ALL');
-  const [searchText, setSearchText] = React.useState('');
+  // Formal report parameters
+  const [startDate, setStartDate] = React.useState<string>(() => {
+    const now = new Date();
+    return toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  });
+  const [endDate, setEndDate] = React.useState<string>(() => toIsoDate(new Date()));
+  const [warehouseId, setWarehouseId] = React.useState<string>('');
+  const [customerId, setCustomerId] = React.useState<string>('');
+  const [fsnDays, setFsnDays] = React.useState<30 | 60 | 90 | 180>(90);
+  const [fsnFilter, setFsnFilter] = React.useState<'ALL' | VelocityClass>('ALL');
+  const [auditMode, setAuditMode] = React.useState<'open' | 'all'>('open');
+  const [searchText, setSearchText] = React.useState<string>('');
 
-  const reportQuery = useQuery({
-    queryKey: ['operational-reports', periodDays],
-    queryFn: () => apiClient.get<OperationalReportsData>('/reports/operational', { days: periodDays }),
+  const activeMeta = ALL_CATALOG_ITEMS.find((i) => i.key === selectedReport) ?? ALL_CATALOG_ITEMS[0];
+
+  const centerQuery = useQuery({
+    queryKey: ['report-center', startDate, endDate, warehouseId, customerId],
+    queryFn: () =>
+      apiClient.get<ReportCenterResponse>('/reports/center', {
+        startDate,
+        endDate,
+        ...(warehouseId ? { warehouseId } : {}),
+        ...(customerId ? { customerId } : {}),
+      }),
   });
 
-  const data = reportQuery.data;
-  const loading = reportQuery.isLoading;
+  const operationalQuery = useQuery({
+    queryKey: ['operational-reports', fsnDays],
+    queryFn: () => apiClient.get<OperationalReportsData>('/reports/operational', { days: fsnDays }),
+    enabled: ['low_stock', 'fsn', 'grn_reject', 'stocktake', 'invoice'].includes(selectedReport),
+  });
+
   const q = searchText.trim().toLowerCase();
 
-  const isGrnSolved = (g: OperationalReportsData['rejectedGrns'][number]) =>
-    g.purchase.status === 'COMPLETED';
-  const isStocktakeSolved = (sv: OperationalReportsData['stocktakeVariances'][number]) =>
-    sv.stocktake.status === 'APPROVED';
-  const isInvoiceSolved = (inv: OperationalReportsData['discrepancyInvoices'][number]) =>
-    inv.matchStatus === 'APPROVED_OVERRIDE' || inv.paymentStatus === 'PAID';
-
-  const allLowStock = data?.lowStockItems ?? [];
-  const allVelocity = data?.stockVelocity ?? [];
-  const allLocations = data?.locationConsumption ?? [];
-  const valuation = data?.inventoryValuation;
-  const velocitySummary = data?.velocitySummary ?? {
-    periodDays,
-    fastMoving: 0,
-    slowMoving: 0,
-    nonMoving: 0,
-    noStock: 0,
-  };
-
-  const openGrnsCount = (data?.rejectedGrns ?? []).filter((g) => !isGrnSolved(g)).length;
-  const openStocktakesCount = (data?.stocktakeVariances ?? []).filter((sv) => !isStocktakeSolved(sv)).length;
-  const openInvoicesCount = (data?.discrepancyInvoices ?? []).filter((inv) => !isInvoiceSolved(inv)).length;
-  const totalOpenFindings = openGrnsCount + openStocktakesCount + openInvoicesCount;
-
-  const filteredLowStock = React.useMemo(
+  // Filtered datasets
+  const movementRows = React.useMemo(
     () =>
-      allLowStock.filter(
+      (centerQuery.data?.stockMovementSummary ?? []).filter(
+        (r) => !q || r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.categoryName.toLowerCase().includes(q),
+      ),
+    [centerQuery.data, q],
+  );
+
+  const valuationRows = React.useMemo(
+    () =>
+      (centerQuery.data?.stockValuationRows ?? []).filter(
+        (r) =>
+          !q ||
+          r.sku.toLowerCase().includes(q) ||
+          r.name.toLowerCase().includes(q) ||
+          r.categoryName.toLowerCase().includes(q) ||
+          r.binsSummary.toLowerCase().includes(q),
+      ),
+    [centerQuery.data, q],
+  );
+
+  const woRows = React.useMemo(
+    () =>
+      (centerQuery.data?.woLocationReport ?? []).filter(
+        (r) =>
+          !q ||
+          r.woNumber.toLowerCase().includes(q) ||
+          r.customerName.toLowerCase().includes(q) ||
+          (r.plateNumber ?? '').toLowerCase().includes(q) ||
+          (r.vinNo ?? '').toLowerCase().includes(q) ||
+          r.partsSummary.toLowerCase().includes(q),
+      ),
+    [centerQuery.data, q],
+  );
+
+  const lowStockRows = React.useMemo(
+    () =>
+      (operationalQuery.data?.lowStockItems ?? []).filter(
         (r) => !q || r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q),
       ),
-    [allLowStock, q],
+    [operationalQuery.data, q],
   );
 
-  const filteredVelocity = React.useMemo(
+  const fsnRows = React.useMemo(
     () =>
-      allVelocity.filter((v) => {
-        if (velocityFilter !== 'ALL' && v.classification !== velocityFilter) return false;
+      (operationalQuery.data?.stockVelocity ?? []).filter((r) => {
+        if (fsnFilter !== 'ALL' && r.classification !== fsnFilter) return false;
         if (!q) return true;
-        return (
-          v.sku.toLowerCase().includes(q) ||
-          v.name.toLowerCase().includes(q) ||
-          v.categoryName.toLowerCase().includes(q)
-        );
+        return r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.categoryName.toLowerCase().includes(q);
       }),
-    [allVelocity, velocityFilter, q],
+    [operationalQuery.data, fsnFilter, q],
   );
 
-  const filteredLocations = React.useMemo(
+  const grnRows = React.useMemo(
     () =>
-      allLocations.filter(
-        (loc) =>
-          !q ||
-          loc.customerName.toLowerCase().includes(q) ||
-          loc.customerCode.toLowerCase().includes(q) ||
-          loc.topItems.some((it) => it.sku.toLowerCase().includes(q) || it.name.toLowerCase().includes(q)),
-      ),
-    [allLocations, q],
-  );
-
-  const filteredGrns = React.useMemo(
-    () =>
-      (data?.rejectedGrns ?? []).filter((g) => {
-        if (statusMode === 'open' && isGrnSolved(g)) return false;
+      (operationalQuery.data?.rejectedGrns ?? []).filter((g) => {
+        if (auditMode === 'open' && g.purchase.status === 'COMPLETED') return false;
         if (!q) return true;
         return (
           g.grnNumber.toLowerCase().includes(q) ||
           g.purchase.poNumber.toLowerCase().includes(q) ||
-          g.purchase.supplier.name.toLowerCase().includes(q) ||
-          g.items.some((it) => it.item.sku.toLowerCase().includes(q))
+          g.purchase.supplier.name.toLowerCase().includes(q)
         );
       }),
-    [data, statusMode, q],
+    [operationalQuery.data, auditMode, q],
   );
 
-  const filteredStocktakes = React.useMemo(
+  const stocktakeRows = React.useMemo(
     () =>
-      (data?.stocktakeVariances ?? []).filter((sv) => {
-        if (statusMode === 'open' && isStocktakeSolved(sv)) return false;
+      (operationalQuery.data?.stocktakeVariances ?? []).filter((v) => {
+        if (auditMode === 'open' && v.stocktake.status === 'APPROVED') return false;
         if (!q) return true;
         return (
-          sv.stocktake.stNumber.toLowerCase().includes(q) ||
-          sv.item.sku.toLowerCase().includes(q) ||
-          sv.item.name.toLowerCase().includes(q) ||
-          sv.bin.code.toLowerCase().includes(q)
+          v.stocktake.stNumber.toLowerCase().includes(q) ||
+          v.item.sku.toLowerCase().includes(q) ||
+          v.item.name.toLowerCase().includes(q)
         );
       }),
-    [data, statusMode, q],
+    [operationalQuery.data, auditMode, q],
   );
 
-  const filteredInvoices = React.useMemo(
+  const invoiceRows = React.useMemo(
     () =>
-      (data?.discrepancyInvoices ?? []).filter((inv) => {
-        if (statusMode === 'open' && isInvoiceSolved(inv)) return false;
+      (operationalQuery.data?.discrepancyInvoices ?? []).filter((inv) => {
+        const solved = inv.matchStatus === 'APPROVED_OVERRIDE' || inv.paymentStatus === 'PAID';
+        if (auditMode === 'open' && solved) return false;
         if (!q) return true;
         return (
           inv.invoiceNumber.toLowerCase().includes(q) ||
           inv.purchase.poNumber.toLowerCase().includes(q) ||
-          inv.goodsReceipt.grnNumber.toLowerCase().includes(q) ||
           inv.purchase.supplier.name.toLowerCase().includes(q)
         );
       }),
-    [data, statusMode, q],
+    [operationalQuery.data, auditMode, q],
   );
 
-  const totalFsnSkus =
-    velocitySummary.fastMoving +
-    velocitySummary.slowMoving +
-    velocitySummary.nonMoving +
-    velocitySummary.noStock;
-  const fastPercent = totalFsnSkus > 0 ? Math.round((velocitySummary.fastMoving / totalFsnSkus) * 100) : 0;
-
-  const maxCategoryValue = React.useMemo(() => {
-    const list = valuation?.byCategory ?? [];
-    return list.reduce((m, c) => (c.valueIdr > m ? c.valueIdr : m), 0) || list.reduce((m, c) => (c.qtyOnHand > m ? c.qtyOnHand : m), 1);
-  }, [valuation]);
-
-  const maxLocCost = React.useMemo(
+  // Totals for formal footer rows
+  const movementTotals = React.useMemo(
     () =>
-      allLocations.reduce((m, l) => (l.totalEstimatedCostIdr > m ? l.totalEstimatedCostIdr : m), 0) ||
-      allLocations.reduce((m, l) => (l.totalQtyUsed > m ? l.totalQtyUsed : m), 1),
-    [allLocations],
+      movementRows.reduce(
+        (acc, r) => ({
+          opening: acc.opening + r.openingQty,
+          inQty: acc.inQty + r.inQty,
+          outQty: acc.outQty + r.outQty,
+          adjQty: acc.adjQty + r.adjQty,
+          closing: acc.closing + r.closingQty,
+        }),
+        { opening: 0, inQty: 0, outQty: 0, adjQty: 0, closing: 0 },
+      ),
+    [movementRows],
   );
 
-  const exportCsv = () => {
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    if (tab === 'velocity') {
-      const header = `SKU,Nama Item,Kategori,Klasifikasi,Stok On Hand,Keluar (${periodDays} Hari),Frekuensi,Turnover Ratio,Terakhir Keluar,UOM,Rekomendasi`;
-      const lines = filteredVelocity.map((r) =>
-        [
+  const valuationTotals = React.useMemo(
+    () =>
+      valuationRows.reduce(
+        (acc, r) => ({
+          onHand: acc.onHand + r.qtyOnHand,
+          reserved: acc.reserved + r.qtyReserved,
+          available: acc.available + r.qtyAvailable,
+          value: acc.value + r.totalValueIdr,
+        }),
+        { onHand: 0, reserved: 0, available: 0, value: 0 },
+      ),
+    [valuationRows],
+  );
+
+  const woTotals = React.useMemo(
+    () =>
+      woRows.reduce(
+        (acc, r) => ({
+          qty: acc.qty + r.totalQty,
+          cost: acc.cost + r.totalCostIdr,
+        }),
+        { qty: 0, cost: 0 },
+      ),
+    [woRows],
+  );
+
+  const applyQuickRange = (preset: 'this_month' | 'last_month' | '30d' | '90d') => {
+    const now = new Date();
+    if (preset === 'this_month') {
+      setStartDate(toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)));
+      setEndDate(toIsoDate(now));
+    } else if (preset === 'last_month') {
+      setStartDate(toIsoDate(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
+      setEndDate(toIsoDate(new Date(now.getFullYear(), now.getMonth(), 0)));
+    } else if (preset === '30d') {
+      setStartDate(toIsoDate(new Date(now.getTime() - 29 * 86400000)));
+      setEndDate(toIsoDate(now));
+    } else {
+      setStartDate(toIsoDate(new Date(now.getTime() - 89 * 86400000)));
+      setEndDate(toIsoDate(now));
+    }
+  };
+
+  const selectedWarehouseName =
+    centerQuery.data?.filters.warehouses.find((w) => w.id === warehouseId)?.name ?? 'Semua Gudang';
+  const selectedCustomerName =
+    centerQuery.data?.filters.customers.find((c) => c.id === customerId)?.name ?? 'Semua Lokasi / Site';
+
+  const activePeriodLabel =
+    selectedReport === 'fsn'
+      ? `${fsnDays} Hari Terakhir`
+      : selectedReport === 'movement' || selectedReport === 'wo_location'
+        ? `${formatDateID(startDate)} s/d ${formatDateID(endDate)}`
+        : `Snapshot per ${formatDateID(toIsoDate(new Date()))}`;
+
+  const activeFilterSummary =
+    selectedReport === 'movement' || selectedReport === 'valuation'
+      ? `Gudang: ${selectedWarehouseName}`
+      : selectedReport === 'wo_location'
+        ? `Lokasi: ${selectedCustomerName}`
+        : selectedReport === 'fsn'
+          ? `Klasifikasi: ${fsnFilter === 'ALL' ? 'Semua' : VELOCITY_LABEL[fsnFilter].label}`
+          : `Status: ${auditMode === 'open' ? 'Belum Selesai (Open)' : 'Semua Riwayat'}`;
+
+  const handleExportCsv = () => {
+    const stamp = toIsoDate(new Date());
+    if (selectedReport === 'movement') {
+      downloadCsv(
+        `rekap-mutasi-stok-${startDate}-sd-${endDate}.csv`,
+        ['No', 'SKU', 'Nama Item', 'Kategori', 'Satuan', 'Saldo Awal', 'Masuk (IN)', 'Keluar (OUT)', 'Penyesuaian', 'Saldo Akhir'],
+        movementRows.map((r, i) => [
+          i + 1,
           r.sku,
-          csvCell(r.name),
-          csvCell(r.categoryName),
-          csvCell(VELOCITY_META[r.classification].label),
+          r.name,
+          r.categoryName,
+          r.uomCode,
+          r.openingQty,
+          r.inQty,
+          r.outQty,
+          r.adjQty,
+          r.closingQty,
+        ]),
+      );
+      return;
+    }
+    if (selectedReport === 'valuation') {
+      downloadCsv(
+        `valuasi-stok-${stamp}.csv`,
+        ['No', 'SKU', 'Nama Item', 'Kategori', 'Lokasi Bin', 'Satuan', 'On Hand', 'Reserved', 'Tersedia', 'Harga Satuan (IDR)', 'Total Nilai (IDR)'],
+        valuationRows.map((r, i) => [
+          i + 1,
+          r.sku,
+          r.name,
+          r.categoryName,
+          r.binsSummary,
+          r.uomCode,
+          r.qtyOnHand,
+          r.qtyReserved,
+          r.qtyAvailable,
+          r.unitPriceIdr,
+          r.totalValueIdr,
+        ]),
+      );
+      return;
+    }
+    if (selectedReport === 'wo_location') {
+      downloadCsv(
+        `pemakaian-wo-lokasi-${startDate}-sd-${endDate}.csv`,
+        ['No', 'No. WO', 'Tanggal', 'Status', 'Lokasi / Site', 'Nomor Plat', 'VIN', 'Mekanik', 'Rincian Part', 'Total Qty', 'Total Biaya (IDR)'],
+        woRows.map((r, i) => [
+          i + 1,
+          r.woNumber,
+          formatDateID(r.createdAt),
+          WO_STATUS_LABEL[r.status]?.label ?? r.status,
+          r.customerName,
+          r.plateNumber || '-',
+          r.vinNo || '-',
+          r.mechanicName,
+          r.partsSummary,
+          r.totalQty,
+          r.totalCostIdr,
+        ]),
+      );
+      return;
+    }
+    if (selectedReport === 'low_stock') {
+      downloadCsv(
+        `stok-kritis-${stamp}.csv`,
+        ['No', 'SKU', 'Nama Item', 'Satuan', 'Min. Stok', 'On Hand', 'Tersedia', 'Defisit'],
+        lowStockRows.map((r, i) => [i + 1, r.sku, r.name, r.uomCode, r.minStock, r.totalOnHand, r.available, r.deficit]),
+      );
+      return;
+    }
+    if (selectedReport === 'fsn') {
+      downloadCsv(
+        `analitik-fsn-${fsnDays}hr-${stamp}.csv`,
+        ['No', 'SKU', 'Nama Item', 'Kategori', 'Klasifikasi', 'On Hand', `Keluar (${fsnDays} Hr)`, 'Frekuensi', 'Rekomendasi'],
+        fsnRows.map((r, i) => [
+          i + 1,
+          r.sku,
+          r.name,
+          r.categoryName,
+          VELOCITY_LABEL[r.classification].label,
           r.totalOnHand,
           r.totalOutQty,
           r.outTxCount,
-          r.turnoverRatio,
-          csvCell(r.lastOutDate ? formatDateTimeID(r.lastOutDate) : 'Belum pernah'),
-          r.uomCode,
-          csvCell(r.recommendation),
-        ].join(','),
+          r.recommendation,
+        ]),
       );
-      downloadCsvFile(`laporan-fsn-${periodDays}hari-${dateStamp}.csv`, header, lines);
       return;
     }
-
-    if (tab === 'location') {
-      const header = `Kode Lokasi,Nama Lokasi / Site,Total WO,WO Selesai,Total SO,Total Qty Part (${periodDays} Hr),Estimasi Biaya (IDR),Top Sparepart`;
-      const lines = filteredLocations.map((l) =>
-        [
-          l.customerCode,
-          csvCell(l.customerName),
-          l.woCount,
-          l.woCompletedCount,
-          l.soCount,
-          l.totalQtyUsed,
-          l.totalEstimatedCostIdr,
-          csvCell(l.topItems.map((t) => `${t.sku} (${t.qty})`).join('; ')),
-        ].join(','),
-      );
-      downloadCsvFile(`laporan-konsumsi-lokasi-${periodDays}hari-${dateStamp}.csv`, header, lines);
-      return;
-    }
-
-    if (tab === 'grn_reject') {
-      const header = 'No GRN,No PO,Supplier,Status Inspeksi,Tindak Lanjut,Item Ditolak,Catatan';
-      const lines = filteredGrns.map((g) =>
-        [
+    if (selectedReport === 'grn_reject') {
+      downloadCsv(
+        `discrepancy-grn-${stamp}.csv`,
+        ['No', 'No. GRN', 'No. PO', 'Supplier', 'Status', 'Item Ditolak', 'Catatan'],
+        grnRows.map((g, i) => [
+          i + 1,
           g.grnNumber,
           g.purchase.poNumber,
-          csvCell(g.purchase.supplier.name),
+          g.purchase.supplier.name,
           g.inspectionStatus,
-          isGrnSolved(g) ? 'SELESAI' : 'OPEN',
-          csvCell(g.items.map((it) => `${it.item.sku} (${it.qtyRejected}/${it.qtyTally})`).join('; ')),
-          csvCell(g.notes || '-'),
-        ].join(','),
+          g.items.map((it) => `${it.item.sku} (${it.qtyRejected}/${it.qtyTally})`).join('; '),
+          g.notes || '-',
+        ]),
       );
-      downloadCsvFile(`laporan-discrepancy-grn-${dateStamp}.csv`, header, lines);
       return;
     }
-
-    if (tab === 'stocktake') {
-      const header = 'No Stocktake,Status,SKU,Nama Item,Bin,Qty Sistem,Qty Fisik,Selisih';
-      const lines = filteredStocktakes.map((v) =>
-        [
+    if (selectedReport === 'stocktake') {
+      downloadCsv(
+        `selisih-stocktake-${stamp}.csv`,
+        ['No', 'No. Stocktake', 'Status', 'SKU', 'Nama Item', 'Bin', 'Sistem', 'Fisik', 'Selisih'],
+        stocktakeRows.map((v, i) => [
+          i + 1,
           v.stocktake.stNumber,
           v.stocktake.status,
           v.item.sku,
-          csvCell(v.item.name),
+          v.item.name,
           v.bin.code,
-          v.systemQty,
-          v.physicalQty ?? 0,
-          v.varianceQty ?? 0,
-        ].join(','),
+          Number(v.systemQty),
+          Number(v.physicalQty ?? 0),
+          Number(v.varianceQty ?? 0),
+        ]),
       );
-      downloadCsvFile(`laporan-selisih-stocktake-${dateStamp}.csv`, header, lines);
       return;
     }
-
-    if (tab === 'invoice') {
-      const header = 'No Invoice,No PO,No GRN,Supplier,Nominal (IDR),Match Status,Payment Status,Catatan';
-      const lines = filteredInvoices.map((inv) =>
-        [
-          inv.invoiceNumber,
-          inv.purchase.poNumber,
-          inv.goodsReceipt.grnNumber,
-          csvCell(inv.purchase.supplier.name),
-          inv.invoiceAmount,
-          inv.matchStatus,
-          inv.paymentStatus,
-          csvCell(inv.notes || '-'),
-        ].join(','),
-      );
-      downloadCsvFile(`laporan-selisih-invoice-${dateStamp}.csv`, header, lines);
-      return;
-    }
-
-    const header = 'SKU,Nama Item,Tipe,MinStock,OnHand,Reserved,Tersedia,Defisit,UOM';
-    const lines = filteredLowStock.map((r) =>
-      [
-        r.sku,
-        csvCell(r.name),
-        r.itemType,
-        r.minStock,
-        r.totalOnHand,
-        r.totalReserved,
-        r.available,
-        r.deficit,
-        r.uomCode,
-      ].join(','),
+    downloadCsv(
+      `selisih-invoice-${stamp}.csv`,
+      ['No', 'No. Invoice', 'No. PO', 'No. GRN', 'Supplier', 'Nominal (IDR)', 'Match Status', 'Payment Status'],
+      invoiceRows.map((inv, i) => [
+        i + 1,
+        inv.invoiceNumber,
+        inv.purchase.poNumber,
+        inv.goodsReceipt.grnNumber,
+        inv.purchase.supplier.name,
+        Number(inv.invoiceAmount),
+        inv.matchStatus,
+        inv.paymentStatus,
+      ]),
     );
-    downloadCsvFile(`laporan-stok-kritis-${dateStamp}.csv`, header, lines);
   };
 
+  const handlePrintPdf = () => {
+    const base = {
+      title: activeMeta.title,
+      reportCode: activeMeta.code,
+      periodLabel: activePeriodLabel,
+      filterSummary: activeFilterSummary,
+      preparedBy: user?.fullName,
+    };
+
+    if (selectedReport === 'movement') {
+      printFormalTableReport({
+        ...base,
+        columns: [
+          { label: 'No', align: 'center' },
+          { label: 'SKU' },
+          { label: 'Nama Item' },
+          { label: 'Satuan', align: 'center' },
+          { label: 'Saldo Awal', align: 'right' },
+          { label: 'Masuk', align: 'right' },
+          { label: 'Keluar', align: 'right' },
+          { label: 'Penyesuaian', align: 'right' },
+          { label: 'Saldo Akhir', align: 'right' },
+        ],
+        rows: movementRows.map((r, i) => [
+          String(i + 1),
+          r.sku,
+          r.name,
+          r.uomCode,
+          formatNumberID(r.openingQty),
+          formatNumberID(r.inQty),
+          formatNumberID(r.outQty),
+          formatNumberID(r.adjQty),
+          formatNumberID(r.closingQty),
+        ]),
+        footerRow: [
+          '',
+          '',
+          'GRAND TOTAL',
+          '',
+          formatNumberID(movementTotals.opening),
+          formatNumberID(movementTotals.inQty),
+          formatNumberID(movementTotals.outQty),
+          formatNumberID(movementTotals.adjQty),
+          formatNumberID(movementTotals.closing),
+        ],
+      });
+      return;
+    }
+
+    if (selectedReport === 'valuation') {
+      printFormalTableReport({
+        ...base,
+        columns: [
+          { label: 'No', align: 'center' },
+          { label: 'SKU' },
+          { label: 'Nama Item' },
+          { label: 'Gudang / Bin' },
+          { label: 'On Hand', align: 'right' },
+          { label: 'Harga Satuan', align: 'right' },
+          { label: 'Total Nilai (IDR)', align: 'right' },
+        ],
+        rows: valuationRows.map((r, i) => [
+          String(i + 1),
+          r.sku,
+          r.name,
+          r.binsSummary,
+          `${formatNumberID(r.qtyOnHand)} ${r.uomCode}`,
+          formatCurrencyIDR(r.unitPriceIdr),
+          formatCurrencyIDR(r.totalValueIdr),
+        ]),
+        footerRow: [
+          '',
+          '',
+          'GRAND TOTAL VALUASI STOK',
+          '',
+          formatNumberID(valuationTotals.onHand),
+          '',
+          formatCurrencyIDR(valuationTotals.value),
+        ],
+      });
+      return;
+    }
+
+    if (selectedReport === 'wo_location') {
+      printFormalTableReport({
+        ...base,
+        columns: [
+          { label: 'No', align: 'center' },
+          { label: 'No. WO' },
+          { label: 'Tanggal' },
+          { label: 'Lokasi / Site' },
+          { label: 'Plat / VIN' },
+          { label: 'Sparepart Terpakai' },
+          { label: 'Qty', align: 'right' },
+          { label: 'Biaya (IDR)', align: 'right' },
+        ],
+        rows: woRows.map((r, i) => [
+          String(i + 1),
+          r.woNumber,
+          formatDateID(r.createdAt),
+          r.customerName,
+          r.plateNumber || r.vinNo || '-',
+          r.partsSummary,
+          formatNumberID(r.totalQty),
+          formatCurrencyIDR(r.totalCostIdr),
+        ]),
+        footerRow: [
+          '',
+          '',
+          '',
+          'GRAND TOTAL',
+          '',
+          `${woRows.length} Work Order`,
+          formatNumberID(woTotals.qty),
+          formatCurrencyIDR(woTotals.cost),
+        ],
+      });
+      return;
+    }
+
+    if (selectedReport === 'low_stock') {
+      printFormalTableReport({
+        ...base,
+        columns: [
+          { label: 'No', align: 'center' },
+          { label: 'SKU' },
+          { label: 'Nama Item' },
+          { label: 'Min. Stok', align: 'right' },
+          { label: 'On Hand', align: 'right' },
+          { label: 'Defisit', align: 'right' },
+        ],
+        rows: lowStockRows.map((r, i) => [
+          String(i + 1),
+          r.sku,
+          r.name,
+          `${formatNumberID(r.minStock)} ${r.uomCode}`,
+          `${formatNumberID(r.totalOnHand)} ${r.uomCode}`,
+          `-${formatNumberID(r.deficit)} ${r.uomCode}`,
+        ]),
+      });
+      return;
+    }
+
+    if (selectedReport === 'fsn') {
+      printFormalTableReport({
+        ...base,
+        columns: [
+          { label: 'No', align: 'center' },
+          { label: 'SKU' },
+          { label: 'Nama Item' },
+          { label: 'Klasifikasi' },
+          { label: 'On Hand', align: 'right' },
+          { label: `Keluar (${fsnDays} Hr)`, align: 'right' },
+          { label: 'Rekomendasi' },
+        ],
+        rows: fsnRows.map((r, i) => [
+          String(i + 1),
+          r.sku,
+          r.name,
+          VELOCITY_LABEL[r.classification].label,
+          `${formatNumberID(r.totalOnHand)} ${r.uomCode}`,
+          `${formatNumberID(r.totalOutQty)} ${r.uomCode}`,
+          r.recommendation,
+        ]),
+      });
+      return;
+    }
+
+    if (selectedReport === 'grn_reject') {
+      printFormalTableReport({
+        ...base,
+        columns: [
+          { label: 'No', align: 'center' },
+          { label: 'No. GRN' },
+          { label: 'No. PO' },
+          { label: 'Supplier' },
+          { label: 'Item Ditolak' },
+          { label: 'Catatan' },
+        ],
+        rows: grnRows.map((g, i) => [
+          String(i + 1),
+          g.grnNumber,
+          g.purchase.poNumber,
+          g.purchase.supplier.name,
+          g.items.map((it) => `${it.item.sku} (${it.qtyRejected}/${it.qtyTally})`).join(', '),
+          g.notes || '-',
+        ]),
+      });
+      return;
+    }
+
+    if (selectedReport === 'stocktake') {
+      printFormalTableReport({
+        ...base,
+        columns: [
+          { label: 'No', align: 'center' },
+          { label: 'No. Stocktake' },
+          { label: 'SKU & Nama Item' },
+          { label: 'Bin' },
+          { label: 'Sistem', align: 'right' },
+          { label: 'Fisik', align: 'right' },
+          { label: 'Selisih', align: 'right' },
+        ],
+        rows: stocktakeRows.map((v, i) => [
+          String(i + 1),
+          v.stocktake.stNumber,
+          `${v.item.sku} — ${v.item.name}`,
+          v.bin.code,
+          formatNumberID(v.systemQty),
+          formatNumberID(v.physicalQty ?? 0),
+          formatNumberID(v.varianceQty ?? 0),
+        ]),
+      });
+      return;
+    }
+
+    printFormalTableReport({
+      ...base,
+      columns: [
+        { label: 'No', align: 'center' },
+        { label: 'No. Invoice' },
+        { label: 'PO / GRN' },
+        { label: 'Supplier' },
+        { label: 'Nominal (IDR)', align: 'right' },
+        { label: 'Status' },
+      ],
+      rows: invoiceRows.map((inv, i) => [
+        String(i + 1),
+        inv.invoiceNumber,
+        `${inv.purchase.poNumber} / ${inv.goodsReceipt.grnNumber}`,
+        inv.purchase.supplier.name,
+        formatCurrencyIDR(inv.invoiceAmount),
+        `${inv.matchStatus} · ${inv.paymentStatus}`,
+      ]),
+    });
+  };
+
+  const isLoadingActive = ['movement', 'valuation', 'wo_location'].includes(selectedReport)
+    ? centerQuery.isLoading
+    : operationalQuery.isLoading;
+
+  const activeRowCount =
+    selectedReport === 'movement'
+      ? movementRows.length
+      : selectedReport === 'valuation'
+        ? valuationRows.length
+        : selectedReport === 'wo_location'
+          ? woRows.length
+          : selectedReport === 'low_stock'
+            ? lowStockRows.length
+            : selectedReport === 'fsn'
+              ? fsnRows.length
+              : selectedReport === 'grn_reject'
+                ? grnRows.length
+                : selectedReport === 'stocktake'
+                  ? stocktakeRows.length
+                  : invoiceRows.length;
+
   return (
-    <div className="space-y-5 pb-6">
-      {/* 1. Page Header + Period Control + Export/Print */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-4 pb-6">
+      {/* Header */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-            Laporan &amp; Analitik Operasional
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+            Pusat Laporan (Report Center)
           </h1>
           <p className="text-xs text-slate-500">
-            Ringkasan valuasi stok, kesehatan perputaran FSN, pemakaian sparepart per Lokasi/Site, serta audit temuan gudang.
+            Pilih jenis laporan di sebelah kiri, atur periode &amp; filter, lalu ekspor CSV/Excel atau cetak dokumen PDF resmi ber-kop surat.
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-full border border-slate-200 bg-white p-0.5 text-xs shadow-2xs">
-            <span className="px-2.5 text-[11px] font-medium text-slate-500">Periode:</span>
-            {([30, 60, 90, 180] as const).map((days) => (
-              <button
-                key={days}
-                type="button"
-                onClick={() => setPeriodDays(days)}
-                className={cn(
-                  'rounded-full px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer',
-                  periodDays === days
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100',
-                )}
-              >
-                {days} Hr
-              </button>
-            ))}
-          </div>
-
-          <Button variant="outline" size="sm" onClick={exportCsv}>
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isLoadingActive}>
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            Export Excel / CSV
           </Button>
-          <Button
-            size="sm"
-            disabled={!data}
-            onClick={() => {
-              if (!data) return;
-              printOperationalReportDocument({
-                lowStockItems: filteredLowStock,
-                rejectedGrns: filteredGrns.map((g) => ({
-                  grnNumber: g.grnNumber,
-                  inspectionStatus: isGrnSolved(g)
-                    ? `${g.inspectionStatus} (SELESAI)`
-                    : `${g.inspectionStatus} (OPEN)`,
-                  notes: g.notes,
-                  poNumber: g.purchase.poNumber,
-                  supplierName: g.purchase.supplier.name,
-                  rejectedSummary: g.items
-                    .filter((it) => Number(it.qtyRejected) > 0)
-                    .map(
-                      (it) =>
-                        `${it.item.sku} (${formatNumberID(it.qtyRejected)}/${formatNumberID(it.qtyTally)})`,
-                    )
-                    .join(', '),
-                })),
-                stocktakeVariances: filteredStocktakes.map((v) => ({
-                  stNumber: `${v.stocktake.stNumber} (${isStocktakeSolved(v) ? 'SELESAI' : 'OPEN'})`,
-                  sku: v.item.sku,
-                  name: v.item.name,
-                  binCode: v.bin.code,
-                  systemQty: v.systemQty,
-                  physicalQty: v.physicalQty,
-                  varianceQty: v.varianceQty,
-                })),
-                discrepancyInvoices: filteredInvoices.map((inv) => ({
-                  invoiceNumber: inv.invoiceNumber,
-                  poNumber: inv.purchase.poNumber,
-                  grnNumber: inv.goodsReceipt.grnNumber,
-                  supplierName: inv.purchase.supplier.name,
-                  invoiceAmount: inv.invoiceAmount,
-                  paymentStatus: isInvoiceSolved(inv) ? 'SELESAI' : 'OPEN',
-                  notes: inv.notes || `${inv.matchStatus} / ${inv.paymentStatus}`,
-                })),
-              });
-            }}
-          >
+          <Button size="sm" onClick={handlePrintPdf} disabled={isLoadingActive}>
             <Printer className="h-3.5 w-3.5" />
-            Cetak PDF
+            Cetak PDF Resmi
           </Button>
         </div>
       </div>
 
-      {/* 2. Top 4 Executive KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-slate-500">Estimasi Valuasi Stok</p>
-              <p className="mt-1.5 font-mono text-xl font-extrabold text-slate-900">
-                {loading ? '...' : formatCurrencyIDR(valuation?.totalValueIdr ?? 0)}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {formatNumberID(valuation?.totalUnitsOnHand ?? 0)} unit · {formatNumberID(valuation?.totalSkus ?? 0)} SKU aktif
-              </p>
-            </div>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <Wallet className="h-5 w-5" />
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setTab('low_stock')}
-          className="rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors hover:border-rose-300 cursor-pointer"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-slate-500">Stok Kritis (&le; Min. Stok)</p>
-              <p
-                className={cn(
-                  'mt-1.5 font-mono text-2xl font-extrabold',
-                  allLowStock.length > 0 ? 'text-rose-600' : 'text-emerald-600',
-                )}
-              >
-                {loading ? '...' : formatNumberID(allLowStock.length)}
-                <span className="ml-1 font-sans text-xs font-medium text-slate-500">SKU</span>
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {allLowStock.length > 0 ? 'Perlu pengadaan (PO) segera' : 'Seluruh stok di level aman'}
-              </p>
-            </div>
-            <span
-              className={cn(
-                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
-                allLowStock.length > 0 ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600',
-              )}
-            >
-              <AlertTriangle className="h-5 w-5" />
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTab('velocity')}
-          className="rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors hover:border-blue-300 cursor-pointer"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-slate-500">Perputaran FSN ({periodDays} Hr)</p>
-              <p className="mt-1.5 font-mono text-2xl font-extrabold text-slate-900">
-                {loading ? '...' : `${fastPercent}%`}
-                <span className="ml-1 font-sans text-xs font-medium text-emerald-700">Fast Moving</span>
-              </p>
-              <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                {totalFsnSkus > 0 ? (
-                  <>
-                    <div
-                      className="bg-emerald-500"
-                      style={{ width: `${(velocitySummary.fastMoving / totalFsnSkus) * 100}%` }}
-                    />
-                    <div
-                      className="bg-amber-400"
-                      style={{ width: `${(velocitySummary.slowMoving / totalFsnSkus) * 100}%` }}
-                    />
-                    <div
-                      className="bg-rose-500"
-                      style={{ width: `${(velocitySummary.nonMoving / totalFsnSkus) * 100}%` }}
-                    />
-                  </>
-                ) : null}
-              </div>
-            </div>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <TrendingUp className="h-5 w-5" />
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTab(openGrnsCount > 0 ? 'grn_reject' : openStocktakesCount > 0 ? 'stocktake' : 'invoice')}
-          className="rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors hover:border-amber-300 cursor-pointer"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-slate-500">Temuan Terbuka (QC / Audit)</p>
-              <p
-                className={cn(
-                  'mt-1.5 font-mono text-2xl font-extrabold',
-                  totalOpenFindings > 0 ? 'text-amber-700' : 'text-emerald-600',
-                )}
-              >
-                {loading ? '...' : formatNumberID(totalOpenFindings)}
-                <span className="ml-1 font-sans text-xs font-medium text-slate-500">kasus</span>
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                GRN: {openGrnsCount} · Stocktake: {openStocktakesCount} · Inv: {openInvoicesCount}
-              </p>
-            </div>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <ClipboardCheck className="h-5 w-5" />
-            </span>
-          </div>
-        </button>
-      </div>
-
-      {/* 3. Visual Analytics Row (Category Valuation + Top Location Consumption) */}
+      {/* Two-Pane Enterprise Report Center */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Category Stock Valuation Bars */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_6px_rgba(15,23,42,0.03)] lg:col-span-6">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <Layers className="h-4 w-4 text-blue-600" />
-                Valuasi &amp; Sebaran Stok per Kategori
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Komposisi nilai aset dan jumlah unit on-hand di gudang berdasarkan kategori item
-              </p>
+        {/* LEFT PANE: Report Catalog Navigation */}
+        <aside className="lg:col-span-3">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)] lg:sticky lg:top-20">
+            <div className="space-y-4">
+              {REPORT_CATALOG.map((group) => (
+                <div key={group.group}>
+                  <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {group.group}
+                  </p>
+                  <div className="mt-1.5 space-y-1">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = selectedReport === item.key;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            setSelectedReport(item.key);
+                            setSearchText('');
+                          }}
+                          className={cn(
+                            'flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer',
+                            active
+                              ? 'bg-blue-600 text-white shadow-xs shadow-blue-600/20'
+                              : 'text-slate-700 hover:bg-slate-100/80',
+                          )}
+                        >
+                          <Icon
+                            className={cn(
+                              'mt-0.5 h-4 w-4 shrink-0',
+                              active ? 'text-white' : 'text-slate-400',
+                            )}
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold leading-tight">{item.title}</p>
+                            <p
+                              className={cn(
+                                'mt-0.5 truncate text-[10px]',
+                                active ? 'text-blue-100' : 'text-slate-400',
+                              )}
+                            >
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
+        </aside>
 
-          <div className="mt-4 space-y-3">
-            {loading ? (
-              <p className="py-6 text-center text-xs text-slate-400">Memuat sebaran kategori...</p>
-            ) : (valuation?.byCategory ?? []).length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400">Belum ada data kategori berstok.</p>
-            ) : (
-              (valuation?.byCategory ?? []).map((cat) => {
-                const basis = cat.valueIdr > 0 ? cat.valueIdr : cat.qtyOnHand;
-                const pct = Math.max(6, Math.round((basis / maxCategoryValue) * 100));
-                return (
-                  <div key={cat.categoryName} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate font-semibold text-slate-800">
-                        {cat.categoryName}
-                        <span className="ml-1.5 font-normal text-slate-400">
-                          ({cat.skuCount} SKU · {formatNumberID(cat.qtyOnHand)} unit)
-                        </span>
-                      </span>
-                      <span className="shrink-0 font-mono font-bold text-slate-900">
-                        {cat.valueIdr > 0 ? formatCurrencyIDR(cat.valueIdr) : `${formatNumberID(cat.qtyOnHand)} unit`}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-500 transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
+        {/* RIGHT PANE: Formal Parameters + Document Ledger Sheet */}
+        <section className="space-y-4 lg:col-span-9">
+          {/* Report Parameter Bar */}
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-bold text-blue-700">
+                    {activeMeta.code}
+                  </span>
+                  <h2 className="text-sm font-extrabold text-slate-900">{activeMeta.title}</h2>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">{activeMeta.subtitle}</p>
+              </div>
 
-        {/* Top Location Consumption Bars */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_6px_rgba(15,23,42,0.03)] lg:col-span-6">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <Building2 className="h-4 w-4 text-blue-600" />
-                Top Pemakaian Sparepart per Lokasi / Site ({periodDays} Hr)
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Akumulasi pemakaian dari Work Order &amp; Pengiriman (SO) beserta estimasi biaya
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTab('location')}
-              className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
-            >
-              Lihat Tabel
-            </button>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {loading ? (
-              <p className="py-6 text-center text-xs text-slate-400">Memuat konsumsi lokasi...</p>
-            ) : allLocations.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400">
-                Belum ada pemakaian sparepart / WO pada periode {periodDays} hari terakhir.
-              </p>
-            ) : (
-              allLocations.slice(0, 5).map((loc) => {
-                const basis = loc.totalEstimatedCostIdr > 0 ? loc.totalEstimatedCostIdr : loc.totalQtyUsed;
-                const pct = Math.max(8, Math.round((basis / maxLocCost) * 100));
-                return (
-                  <div key={loc.customerId} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate font-semibold text-slate-800">
-                        {loc.customerName}
-                        <span className="ml-1.5 font-normal text-slate-400">
-                          ({loc.woCount} WO · {formatNumberID(loc.totalQtyUsed)} unit)
-                        </span>
-                      </span>
-                      <span className="shrink-0 font-mono font-bold text-slate-900">
-                        {loc.totalEstimatedCostIdr > 0
-                          ? formatCurrencyIDR(loc.totalEstimatedCostIdr)
-                          : `${formatNumberID(loc.totalQtyUsed)} unit`}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-blue-500 transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* 4. Report Tabs + Universal Search + Status Mode Toolbar */}
-      <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { key: 'low_stock', label: `Stok Kritis (${allLowStock.length})` },
-                { key: 'velocity', label: `Analitik FSN (${allVelocity.length})` },
-                { key: 'location', label: `Pemakaian Lokasi (${allLocations.length})` },
-                { key: 'grn_reject', label: `Discrepancy GRN (${filteredGrns.length})` },
-                { key: 'stocktake', label: `Selisih Stocktake (${filteredStocktakes.length})` },
-                { key: 'invoice', label: `Selisih Invoice (${filteredInvoices.length})` },
-              ] as Array<{ key: ReportTab; label: string }>
-            ).map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTab(t.key)}
-                className={cn(
-                  'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer',
-                  tab === t.key
-                    ? 'bg-blue-600 text-white shadow-xs shadow-blue-600/20'
-                    : 'bg-slate-100/80 text-slate-600 hover:bg-blue-50 hover:text-blue-700',
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <Input
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Cari SKU, item, lokasi, atau nomor..."
-                className="h-8 pl-8 pr-7 text-xs"
-              />
-              {searchText ? (
-                <button
-                  type="button"
-                  onClick={() => setSearchText('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+              {(selectedReport === 'movement' || selectedReport === 'wo_location') ? (
+                <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                  <Calendar className="h-3.5 w-3.5 text-slate-400 mr-0.5" />
+                  {[
+                    { id: 'this_month' as const, label: 'Bulan Ini' },
+                    { id: 'last_month' as const, label: 'Bulan Lalu' },
+                    { id: '30d' as const, label: '30 Hr' },
+                    { id: '90d' as const, label: '90 Hr' },
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => applyQuickRange(p.id)}
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-semibold text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
               ) : null}
             </div>
 
-            {tab === 'grn_reject' || tab === 'stocktake' || tab === 'invoice' ? (
-              <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setStatusMode('open')}
-                  className={cn(
-                    'rounded-full px-3 py-1 font-semibold transition-colors cursor-pointer',
-                    statusMode === 'open'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800',
-                  )}
-                >
-                  Open
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusMode('all')}
-                  className={cn(
-                    'rounded-full px-3 py-1 font-semibold transition-colors cursor-pointer',
-                    statusMode === 'all'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800',
-                  )}
-                >
-                  Semua
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Interactive FSN Filter Cards inside Velocity Tab */}
-        {tab === 'velocity' && (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {(
-              [
-                {
-                  key: 'FAST_MOVING' as const,
-                  count: velocitySummary.fastMoving,
-                  accent: 'text-emerald-700',
-                  activeBorder: 'border-emerald-500 ring-2 ring-emerald-500/15 bg-emerald-50/40',
-                },
-                {
-                  key: 'SLOW_MOVING' as const,
-                  count: velocitySummary.slowMoving,
-                  accent: 'text-amber-700',
-                  activeBorder: 'border-amber-500 ring-2 ring-amber-500/15 bg-amber-50/40',
-                },
-                {
-                  key: 'NON_MOVING' as const,
-                  count: velocitySummary.nonMoving,
-                  accent: 'text-rose-700',
-                  activeBorder: 'border-rose-500 ring-2 ring-rose-500/15 bg-rose-50/40',
-                },
-                {
-                  key: 'NO_STOCK' as const,
-                  count: velocitySummary.noStock,
-                  accent: 'text-slate-700',
-                  activeBorder: 'border-slate-500 ring-2 ring-slate-500/15 bg-slate-50',
-                },
-              ] as const
-            ).map((card) => {
-              const isSelected = velocityFilter === card.key;
-              const meta = VELOCITY_META[card.key];
-              return (
-                <button
-                  key={card.key}
-                  type="button"
-                  onClick={() => setVelocityFilter(isSelected ? 'ALL' : card.key)}
-                  className={cn(
-                    'rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-all hover:border-blue-300 cursor-pointer',
-                    isSelected && card.activeBorder,
-                  )}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                      {meta.shortLabel}
-                    </span>
-                    {isSelected ? (
-                      <span className="text-[10px] font-semibold text-blue-600">Filter Aktif</span>
-                    ) : null}
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {(selectedReport === 'movement' || selectedReport === 'wo_location') ? (
+                <>
+                  <div>
+                    <Label className="text-[11px] text-slate-500">Dari Tanggal</Label>
+                    <Input
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="h-8 text-xs"
+                    />
                   </div>
-                  <p className={cn('mt-1 font-mono text-2xl font-extrabold', card.accent)}>
-                    {formatNumberID(card.count)}
-                    <span className="ml-1 font-sans text-xs font-normal text-slate-500">SKU</span>
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-500">{meta.desc}</p>
-                </button>
-              );
-            })}
+                  <div>
+                    <Label className="text-[11px] text-slate-500">Sampai Tanggal</Label>
+                    <Input
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </>
+              ) : null}
+
+              {(selectedReport === 'movement' || selectedReport === 'valuation') ? (
+                <div>
+                  <Label className="text-[11px] text-slate-500">Gudang</Label>
+                  <Select
+                    value={warehouseId}
+                    onChange={(e) => setWarehouseId(e.target.value)}
+                    className="h-8 text-xs"
+                  >
+                    <option value="">Semua Gudang</option>
+                    {(centerQuery.data?.filters.warehouses ?? []).map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.code} — {w.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
+
+              {selectedReport === 'wo_location' ? (
+                <div>
+                  <Label className="text-[11px] text-slate-500">Lokasi / Site</Label>
+                  <Select
+                    value={customerId}
+                    onChange={(e) => setCustomerId(e.target.value)}
+                    className="h-8 text-xs"
+                  >
+                    <option value="">Semua Lokasi / Site</option>
+                    {(centerQuery.data?.filters.customers ?? []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} — {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
+
+              {selectedReport === 'fsn' ? (
+                <>
+                  <div>
+                    <Label className="text-[11px] text-slate-500">Periode Analitik</Label>
+                    <Select
+                      value={String(fsnDays)}
+                      onChange={(e) => setFsnDays(Number(e.target.value) as 30 | 60 | 90 | 180)}
+                      className="h-8 text-xs"
+                    >
+                      <option value="30">30 Hari Terakhir</option>
+                      <option value="60">60 Hari Terakhir</option>
+                      <option value="90">90 Hari Terakhir</option>
+                      <option value="180">180 Hari Terakhir</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-slate-500">Klasifikasi FSN</Label>
+                    <Select
+                      value={fsnFilter}
+                      onChange={(e) => setFsnFilter(e.target.value as 'ALL' | VelocityClass)}
+                      className="h-8 text-xs"
+                    >
+                      <option value="ALL">Semua Klasifikasi</option>
+                      <option value="FAST_MOVING">Fast Moving</option>
+                      <option value="SLOW_MOVING">Slow Moving</option>
+                      <option value="NON_MOVING">Non-Moving (Dead Stock)</option>
+                      <option value="NO_STOCK">Belum Ada Stok</option>
+                    </Select>
+                  </div>
+                </>
+              ) : null}
+
+              {['grn_reject', 'stocktake', 'invoice'].includes(selectedReport) ? (
+                <div>
+                  <Label className="text-[11px] text-slate-500">Status Tindak Lanjut</Label>
+                  <Select
+                    value={auditMode}
+                    onChange={(e) => setAuditMode(e.target.value as 'open' | 'all')}
+                    className="h-8 text-xs"
+                  >
+                    <option value="open">Belum Selesai (Open)</option>
+                    <option value="all">Semua Riwayat</option>
+                  </Select>
+                </div>
+              ) : null}
+
+              <div className={selectedReport === 'low_stock' ? 'sm:col-span-2 lg:col-span-4' : ''}>
+                <Label className="text-[11px] text-slate-500">Pencarian Cepat</Label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder="Filter SKU, item, lokasi, nomor..."
+                    className="h-8 pl-8 pr-7 text-xs"
+                  />
+                  {searchText ? (
+                    <button
+                      type="button"
+                      onClick={() => setSearchText('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
           </div>
-        )}
 
-        {/* Data Table Container */}
-        <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-          {tab === 'low_stock' ? (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">SKU &amp; Nama Item</th>
-                  <th className="px-4 py-3">Level Stok vs Minimum</th>
-                  <th className="px-4 py-3 text-right">Min. Stok</th>
-                  <th className="px-4 py-3 text-right">On Hand</th>
-                  <th className="px-4 py-3 text-right">Defisit</th>
-                  <th className="px-4 py-3 text-right">Tindakan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredLowStock.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
-                      Seluruh item berada di atas batas stok minimum.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredLowStock.map((r) => {
-                    const ratio = r.minStock > 0 ? Math.min(100, Math.round((r.totalOnHand / r.minStock) * 100)) : 0;
-                    return (
-                      <tr key={r.id} className="transition-colors hover:bg-blue-50/35">
-                        <td className="px-4 py-3">
-                          <Link
-                            href={`/master/items/detail?id=${r.id}`}
-                            className="font-mono font-bold text-blue-600 hover:underline"
-                          >
-                            {r.sku}
-                          </Link>
-                          <p className="text-[11px] text-slate-600">{r.name}</p>
-                        </td>
-                        <td className="px-4 py-3 w-48">
-                          <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500">
-                            <span>{ratio}% dari minimum</span>
-                            <span>{formatNumberID(r.available)} siap</span>
-                          </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className={cn(
-                                'h-full rounded-full',
-                                ratio <= 30 ? 'bg-rose-500' : 'bg-amber-500',
-                              )}
-                              style={{ width: `${Math.max(4, ratio)}%` }}
-                            />
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-slate-700">
-                          {formatNumberID(r.minStock)} {r.uomCode}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-amber-700">
-                          {formatNumberID(r.totalOnHand)} {r.uomCode}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Badge variant="destructive">
-                            <AlertTriangle className="mr-1 h-3 w-3" />-{formatNumberID(r.deficit)} {r.uomCode}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link href="/purchasing">
-                            <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]">
-                              <ShoppingCart className="h-3 w-3" />
-                              Buat PO
-                            </Button>
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          ) : tab === 'velocity' ? (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">SKU &amp; Nama Item</th>
-                  <th className="px-4 py-3">Klasifikasi</th>
-                  <th className="px-4 py-3 text-right">On Hand</th>
-                  <th className="px-4 py-3 text-right">Keluar ({periodDays} Hr)</th>
-                  <th className="px-4 py-3 text-right">Est. Habis</th>
-                  <th className="px-4 py-3 text-right">Frekuensi</th>
-                  <th className="px-4 py-3">Terakhir Keluar</th>
-                  <th className="px-4 py-3">Rekomendasi Operasional</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredVelocity.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
-                      Tidak ada item pada kategori atau kata kunci pencarian ini.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredVelocity.map((row) => {
-                    const meta = VELOCITY_META[row.classification];
-                    return (
-                      <tr key={row.id} className="transition-colors hover:bg-blue-50/35">
-                        <td className="px-4 py-3">
-                          <Link
-                            href={`/master/items/detail?id=${row.id}`}
-                            className="font-mono font-bold text-blue-600 hover:underline"
-                          >
-                            {row.sku}
-                          </Link>
-                          <p className="text-[11px] text-slate-700">{row.name}</p>
-                          <p className="text-[10px] text-slate-400">{row.categoryName}</p>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="flex flex-col items-start gap-1">
-                            <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
-                            <span className="text-[10px] text-slate-500">
-                              {row.classificationSource === 'MANUAL' ? 'Manual (Master Item)' : 'Otomatis (Transaksi)'}
-                            </span>
-                            {row.isMismatch && row.actualClassification ? (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                                Aktual: {VELOCITY_META[row.actualClassification].shortLabel}
-                              </span>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                          {formatNumberID(row.totalOnHand)} {row.uomCode}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-slate-950 whitespace-nowrap">
-                          {formatNumberID(row.totalOutQty)} {row.uomCode}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono whitespace-nowrap">
-                          {row.estimatedWeeksLeft !== null && row.estimatedWeeksLeft !== undefined ? (
-                            <span
-                              className={cn(
-                                'font-semibold',
-                                row.estimatedWeeksLeft <= 2
-                                  ? 'text-rose-600'
-                                  : row.estimatedWeeksLeft <= 4
-                                    ? 'text-amber-700'
-                                    : 'text-slate-700',
-                              )}
-                            >
-                              {row.estimatedWeeksLeft < 1 ? '< 1 mgg' : `±${row.estimatedWeeksLeft} mgg`}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-slate-700 whitespace-nowrap">
-                          {formatNumberID(row.outTxCount)}x
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                          {row.lastOutDate ? formatDateTimeID(row.lastOutDate) : 'Belum pernah'}
-                        </td>
-                        <td className="px-4 py-3 text-[11px] text-slate-700">
-                          {row.stockAlertMessage ? (
-                            <p className="font-semibold text-amber-800">{row.stockAlertMessage}</p>
-                          ) : (
-                            row.recommendation
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          ) : tab === 'location' ? (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">Lokasi / Site</th>
-                  <th className="px-4 py-3 text-right">Work Order</th>
-                  <th className="px-4 py-3 text-right">Sales Order</th>
-                  <th className="px-4 py-3 text-right">Total Qty Part</th>
-                  <th className="px-4 py-3 text-right">Estimasi Biaya ({periodDays} Hr)</th>
-                  <th className="px-4 py-3">Top Sparepart Dipakai</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredLocations.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
-                      Belum ada pemakaian sparepart / Work Order untuk lokasi pada periode {periodDays} hari ini.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredLocations.map((loc) => (
-                    <tr key={loc.customerId} className="transition-colors hover:bg-blue-50/35">
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{loc.customerName}</p>
-                        <p className="font-mono text-[11px] text-slate-500">{loc.customerCode}</p>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono">
-                        <span className="font-bold text-slate-900">{loc.woCount}</span>
-                        <span className="ml-1 text-[10px] text-emerald-700">
-                          ({loc.woCompletedCount} selesai)
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-slate-700">{loc.soCount}</td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">
-                        {formatNumberID(loc.totalQtyUsed)} unit
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-blue-700">
-                        {formatCurrencyIDR(loc.totalEstimatedCostIdr)}
-                      </td>
-                      <td className="px-4 py-3">
-                        {loc.topItems.length === 0 ? (
-                          <span className="text-slate-400">-</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            {loc.topItems.map((it) => (
-                              <span
-                                key={it.sku}
-                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-700"
-                                title={it.name}
-                              >
-                                <Package className="h-3 w-3 text-blue-500" />
-                                {it.sku} ({formatNumberID(it.qty)})
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
+          {/* Formal Document Sheet Preview */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+            {/* Document Letterhead Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="font-bold text-slate-900">Periode: {activePeriodLabel}</span>
+                <span className="text-slate-400">|</span>
+                <span className="text-slate-600">{activeFilterSummary}</span>
+              </div>
+              <span className="font-mono text-[11px] font-semibold text-slate-500">
+                {isLoadingActive ? 'Memuat...' : `${formatNumberID(activeRowCount)} baris`}
+              </span>
+            </div>
+
+            {/* Formal Numbered Table with Footer Grand Totals */}
+            <div className="overflow-x-auto">
+              {selectedReport === 'movement' ? (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">No</th>
+                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5 text-center">Satuan</th>
+                      <th className="px-3 py-2.5 text-right">Saldo Awal</th>
+                      <th className="px-3 py-2.5 text-right text-emerald-700">Masuk (IN)</th>
+                      <th className="px-3 py-2.5 text-right text-rose-700">Keluar (OUT)</th>
+                      <th className="px-3 py-2.5 text-right">Penyesuaian</th>
+                      <th className="px-3 py-2.5 text-right">Saldo Akhir</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          ) : tab === 'grn_reject' ? (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">GRN &amp; PO</th>
-                  <th className="px-4 py-3">Item Ditolak</th>
-                  <th className="px-4 py-3">Status Tindak Lanjut</th>
-                  <th className="px-4 py-3">Alasan / Catatan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredGrns.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-10 text-center text-slate-400">
-                      {statusMode === 'open'
-                        ? 'Semua temuan reject GRN sudah terselesaikan.'
-                        : 'Tidak ada catatan reject GRN.'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredGrns.map((g) => {
-                    const solved = isGrnSolved(g);
-                    return (
-                      <tr key={g.id} className="transition-colors hover:bg-blue-50/35">
-                        <td className="px-4 py-3">
-                          <ReferenceLink
-                            referenceId={g.grnNumber}
-                            referenceType="GOODS_RECEIPT"
-                            targetId={g.id}
-                            className="text-xs font-bold"
-                          />
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                            <ReferenceLink
-                              referenceId={g.purchase.poNumber}
-                              referenceType="PURCHASE"
-                              className="text-[11px]"
-                            />
-                            <span>· {g.purchase.supplier.name}</span>
-                            <span>· {formatDateTimeID(g.createdAt)}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          {g.items.map((it) => (
-                            <p key={it.id} className="font-mono font-semibold text-rose-600">
-                              {it.item.sku}: {formatNumberID(it.qtyRejected)} / {formatNumberID(it.qtyTally)} ditolak
-                            </p>
-                          ))}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant={g.inspectionStatus === 'REJECTED' ? 'destructive' : 'warning'}>
-                              {g.inspectionStatus}
-                            </Badge>
-                            <Badge variant={solved ? 'success' : 'secondary'}>
-                              {solved ? 'Selesai (PO Complete)' : 'Perlu Tindak Lanjut'}
-                            </Badge>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-slate-600">{g.notes || '-'}</td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          ) : tab === 'stocktake' ? (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">No. Stocktake &amp; Status</th>
-                  <th className="px-4 py-3">SKU &amp; Nama Item</th>
-                  <th className="px-4 py-3">Bin</th>
-                  <th className="px-4 py-3 text-right">Qty Sistem</th>
-                  <th className="px-4 py-3 text-right">Qty Fisik</th>
-                  <th className="px-4 py-3 text-right">Selisih</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredStocktakes.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
-                      {statusMode === 'open'
-                        ? 'Tidak ada selisih stocktake yang masih menunggu persetujuan.'
-                        : 'Tidak ada catatan selisih stocktake.'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredStocktakes.map((v) => {
-                    const variance = Number(v.varianceQty ?? 0);
-                    const solved = isStocktakeSolved(v);
-                    return (
-                      <tr key={v.id} className="transition-colors hover:bg-blue-50/35">
-                        <td className="px-4 py-3">
-                          <ReferenceLink
-                            referenceId={v.stocktake.stNumber}
-                            referenceType="STOCKTAKE"
-                            className="text-xs font-bold"
-                          />
-                          <div className="mt-1">
-                            <Badge variant={solved ? 'success' : 'warning'}>{v.stocktake.status}</Badge>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="font-mono font-semibold text-slate-900">{v.item.sku}</p>
-                          <p className="text-[11px] text-slate-500">{v.item.name}</p>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-700">{v.bin.code}</td>
-                        <td className="px-4 py-3 text-right font-mono">{formatNumberID(v.systemQty)}</td>
-                        <td className="px-4 py-3 text-right font-mono">
-                          {v.physicalQty !== null ? formatNumberID(v.physicalQty) : '-'}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Badge variant={variance < 0 ? 'destructive' : 'warning'}>
-                            {variance > 0 ? `+${formatNumberID(variance)}` : formatNumberID(variance)}
-                          </Badge>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {movementRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
+                          Tidak ada mutasi atau saldo stok pada periode &amp; gudang terpilih.
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">Invoice / PO / GRN</th>
-                  <th className="px-4 py-3">Supplier</th>
-                  <th className="px-4 py-3 text-right">Nominal Tagihan</th>
-                  <th className="px-4 py-3">Status Match &amp; Bayar</th>
-                  <th className="px-4 py-3">Catatan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredInvoices.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                      {statusMode === 'open'
-                        ? 'Tidak ada selisih invoice yang belum diselesaikan.'
-                        : 'Tidak ada catatan selisih invoice.'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredInvoices.map((inv) => {
-                    const solved = isInvoiceSolved(inv);
-                    return (
-                      <tr key={inv.id} className="transition-colors hover:bg-blue-50/35">
-                        <td className="px-4 py-3">
-                          <ReferenceLink
-                            referenceId={inv.invoiceNumber}
-                            referenceType="INVOICE"
-                            className="text-xs font-bold"
-                          />
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                            <ReferenceLink
-                              referenceId={inv.purchase.poNumber}
-                              referenceType="PURCHASE"
-                              className="text-[11px]"
-                            />
-                            <span>·</span>
-                            <ReferenceLink
-                              referenceId={inv.goodsReceipt.grnNumber}
-                              referenceType="GOODS_RECEIPT"
-                              className="text-[11px]"
-                            />
-                          </div>
+                    ) : (
+                      movementRows.map((r, idx) => (
+                        <tr key={r.itemId} className="hover:bg-blue-50/30">
+                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                          <td className="px-3 py-2.5">
+                            <Link
+                              href={`/master/items/detail?id=${r.itemId}`}
+                              className="font-mono font-bold text-blue-600 hover:underline"
+                            >
+                              {r.sku}
+                            </Link>
+                            <p className="text-[11px] text-slate-700">{r.name}</p>
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono text-slate-500">{r.uomCode}</td>
+                          <td className="px-3 py-2.5 text-right font-mono text-slate-700">
+                            {formatNumberID(r.openingQty)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-700">
+                            {r.inQty > 0 ? `+${formatNumberID(r.inQty)}` : '0'}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-rose-600">
+                            {r.outQty > 0 ? `-${formatNumberID(r.outQty)}` : '0'}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-slate-600">
+                            {r.adjQty > 0 ? `+${formatNumberID(r.adjQty)}` : formatNumberID(r.adjQty)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900">
+                            {formatNumberID(r.closingQty)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                  {movementRows.length > 0 ? (
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+                      <tr>
+                        <td colSpan={3} className="px-3 py-3 text-right uppercase tracking-wide text-[11px]">
+                          Grand Total Mutasi ({movementRows.length} SKU)
                         </td>
-                        <td className="px-4 py-3 font-medium text-slate-800">{inv.purchase.supplier.name}</td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">
-                          {formatCurrencyIDR(inv.invoiceAmount)}
+                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(movementTotals.opening)}</td>
+                        <td className="px-3 py-3 text-right font-mono text-emerald-700">
+                          +{formatNumberID(movementTotals.inQty)}
                         </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant={inv.matchStatus === 'DISCREPANCY' ? 'destructive' : 'warning'}>
-                              {inv.matchStatus}
-                            </Badge>
-                            <Badge variant={solved ? 'success' : 'secondary'}>{inv.paymentStatus}</Badge>
-                          </div>
+                        <td className="px-3 py-3 text-right font-mono text-rose-600">
+                          -{formatNumberID(movementTotals.outQty)}
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{inv.notes || '-'}</td>
+                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(movementTotals.adjQty)}</td>
+                        <td className="px-3 py-3 text-right font-mono text-blue-700">
+                          {formatNumberID(movementTotals.closing)}
+                        </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          )}
-        </div>
+                    </tfoot>
+                  ) : null}
+                </table>
+              ) : selectedReport === 'valuation' ? (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">No</th>
+                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5">Lokasi Gudang / Bin</th>
+                      <th className="px-3 py-2.5 text-right">On Hand</th>
+                      <th className="px-3 py-2.5 text-right">Reserved</th>
+                      <th className="px-3 py-2.5 text-right">Harga Satuan</th>
+                      <th className="px-3 py-2.5 text-right">Total Nilai (IDR)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {valuationRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                          Tidak ada stok on-hand pada gudang terpilih.
+                        </td>
+                      </tr>
+                    ) : (
+                      valuationRows.map((r, idx) => (
+                        <tr key={r.itemId} className="hover:bg-blue-50/30">
+                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                          <td className="px-3 py-2.5">
+                            <Link
+                              href={`/master/items/detail?id=${r.itemId}`}
+                              className="font-mono font-bold text-blue-600 hover:underline"
+                            >
+                              {r.sku}
+                            </Link>
+                            <p className="text-[11px] text-slate-700">{r.name}</p>
+                            <p className="text-[10px] text-slate-400">{r.categoryName}</p>
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 max-w-[210px]">
+                            {r.binsSummary}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
+                            {formatNumberID(r.qtyOnHand)} {r.uomCode}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-slate-500">
+                            {formatNumberID(r.qtyReserved)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-slate-700 whitespace-nowrap">
+                            {formatCurrencyIDR(r.unitPriceIdr)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                            {formatCurrencyIDR(r.totalValueIdr)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                  {valuationRows.length > 0 ? (
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+                      <tr>
+                        <td colSpan={3} className="px-3 py-3 text-right uppercase tracking-wide text-[11px]">
+                          Grand Total Valuasi Aset ({valuationRows.length} SKU)
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(valuationTotals.onHand)}</td>
+                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(valuationTotals.reserved)}</td>
+                        <td className="px-3 py-3" />
+                        <td className="px-3 py-3 text-right font-mono text-blue-700 whitespace-nowrap">
+                          {formatCurrencyIDR(valuationTotals.value)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  ) : null}
+                </table>
+              ) : selectedReport === 'wo_location' ? (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">No</th>
+                      <th className="px-3 py-2.5">No. WO &amp; Tanggal</th>
+                      <th className="px-3 py-2.5">Lokasi / Site &amp; Unit</th>
+                      <th className="px-3 py-2.5">Sparepart Terpakai</th>
+                      <th className="px-3 py-2.5 text-center">Status</th>
+                      <th className="px-3 py-2.5 text-right">Qty</th>
+                      <th className="px-3 py-2.5 text-right">Total Biaya</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {woRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                          Tidak ada Work Order pada rentang tanggal &amp; lokasi terpilih.
+                        </td>
+                      </tr>
+                    ) : (
+                      woRows.map((r, idx) => {
+                        const st = WO_STATUS_LABEL[r.status] ?? { label: r.status, variant: 'secondary' as const };
+                        return (
+                          <tr key={r.woId} className="hover:bg-blue-50/30">
+                            <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              <ReferenceLink
+                                referenceId={r.woNumber}
+                                referenceType="WORK_ORDER"
+                                targetId={r.woId}
+                                className="text-xs font-bold"
+                              />
+                              <p className="text-[10px] text-slate-500">{formatDateID(r.createdAt)}</p>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <p className="font-semibold text-slate-900">{r.customerName}</p>
+                              <p className="font-mono text-[10px] text-slate-500">
+                                {r.plateNumber ? `[${r.plateNumber}] ` : ''}
+                                {r.vinNo || 'Servis Umum'}
+                              </p>
+                            </td>
+                            <td className="px-3 py-2.5 text-[11px] text-slate-700 max-w-[220px]">
+                              {r.partsSummary}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              <Badge variant={st.variant}>{st.label}</Badge>
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-900">
+                              {formatNumberID(r.totalQty)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                              {formatCurrencyIDR(r.totalCostIdr)}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  {woRows.length > 0 ? (
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+                      <tr>
+                        <td colSpan={5} className="px-3 py-3 text-right uppercase tracking-wide text-[11px]">
+                          Grand Total ({woRows.length} Work Order)
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(woTotals.qty)}</td>
+                        <td className="px-3 py-3 text-right font-mono text-blue-700 whitespace-nowrap">
+                          {formatCurrencyIDR(woTotals.cost)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  ) : null}
+                </table>
+              ) : selectedReport === 'low_stock' ? (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">No</th>
+                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5 text-right">Min. Stok</th>
+                      <th className="px-3 py-2.5 text-right">On Hand</th>
+                      <th className="px-3 py-2.5 text-right">Tersedia</th>
+                      <th className="px-3 py-2.5 text-right">Defisit</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {lowStockRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
+                          Seluruh item berada di atas batas minimum stok.
+                        </td>
+                      </tr>
+                    ) : (
+                      lowStockRows.map((r, idx) => (
+                        <tr key={r.id} className="hover:bg-blue-50/30">
+                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                          <td className="px-3 py-2.5">
+                            <Link
+                              href={`/master/items/detail?id=${r.id}`}
+                              className="font-mono font-bold text-blue-600 hover:underline"
+                            >
+                              {r.sku}
+                            </Link>
+                            <p className="text-[11px] text-slate-700">{r.name}</p>
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono">
+                            {formatNumberID(r.minStock)} {r.uomCode}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-amber-700">
+                            {formatNumberID(r.totalOnHand)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(r.available)}</td>
+                          <td className="px-3 py-2.5 text-right">
+                            <Badge variant="destructive">
+                              -{formatNumberID(r.deficit)} {r.uomCode}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              ) : selectedReport === 'fsn' ? (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">No</th>
+                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5">Klasifikasi</th>
+                      <th className="px-3 py-2.5 text-right">On Hand</th>
+                      <th className="px-3 py-2.5 text-right">Keluar ({fsnDays} Hr)</th>
+                      <th className="px-3 py-2.5 text-right">Frekuensi</th>
+                      <th className="px-3 py-2.5">Rekomendasi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {fsnRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                          Tidak ada item pada klasifikasi FSN terpilih.
+                        </td>
+                      </tr>
+                    ) : (
+                      fsnRows.map((r, idx) => {
+                        const meta = VELOCITY_LABEL[r.classification];
+                        return (
+                          <tr key={r.id} className="hover:bg-blue-50/30">
+                            <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                            <td className="px-3 py-2.5">
+                              <Link
+                                href={`/master/items/detail?id=${r.id}`}
+                                className="font-mono font-bold text-blue-600 hover:underline"
+                              >
+                                {r.sku}
+                              </Link>
+                              <p className="text-[11px] text-slate-700">{r.name}</p>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <Badge variant={meta.variant}>{meta.label}</Badge>
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                              {formatNumberID(r.totalOnHand)} {r.uomCode}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap">
+                              {formatNumberID(r.totalOutQty)} {r.uomCode}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono">{r.outTxCount}x</td>
+                            <td className="px-3 py-2.5 text-[11px] text-slate-600">{r.recommendation}</td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              ) : selectedReport === 'grn_reject' ? (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">No</th>
+                      <th className="px-3 py-2.5">GRN &amp; PO</th>
+                      <th className="px-3 py-2.5">Supplier</th>
+                      <th className="px-3 py-2.5">Item Ditolak</th>
+                      <th className="px-3 py-2.5">Catatan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {grnRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
+                          Tidak ada temuan reject GRN pada filter ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      grnRows.map((g, idx) => (
+                        <tr key={g.id} className="hover:bg-blue-50/30">
+                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                          <td className="px-3 py-2.5">
+                            <ReferenceLink referenceId={g.grnNumber} referenceType="GOODS_RECEIPT" targetId={g.id} className="text-xs font-bold" />
+                            <div className="mt-0.5 text-[11px] text-slate-500">
+                              <ReferenceLink referenceId={g.purchase.poNumber} referenceType="PURCHASE" className="text-[11px]" /> · {formatDateTimeID(g.createdAt)}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-slate-800">{g.purchase.supplier.name}</td>
+                          <td className="px-3 py-2.5 font-mono text-rose-600 font-semibold">
+                            {g.items.map((it) => `${it.item.sku} (${formatNumberID(it.qtyRejected)}/${formatNumberID(it.qtyTally)})`).join(', ')}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-600">{g.notes || '-'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              ) : selectedReport === 'stocktake' ? (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">No</th>
+                      <th className="px-3 py-2.5">No. Stocktake</th>
+                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5">Bin</th>
+                      <th className="px-3 py-2.5 text-right">Sistem</th>
+                      <th className="px-3 py-2.5 text-right">Fisik</th>
+                      <th className="px-3 py-2.5 text-right">Selisih</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {stocktakeRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                          Tidak ada selisih stocktake pada filter ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      stocktakeRows.map((v, idx) => {
+                        const variance = Number(v.varianceQty ?? 0);
+                        return (
+                          <tr key={v.id} className="hover:bg-blue-50/30">
+                            <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                            <td className="px-3 py-2.5">
+                              <ReferenceLink referenceId={v.stocktake.stNumber} referenceType="STOCKTAKE" className="text-xs font-bold" />
+                              <p className="text-[10px] text-slate-500">{v.stocktake.status}</p>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <p className="font-mono font-bold text-slate-900">{v.item.sku}</p>
+                              <p className="text-[11px] text-slate-500">{v.item.name}</p>
+                            </td>
+                            <td className="px-3 py-2.5 font-mono">{v.bin.code}</td>
+                            <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(v.systemQty)}</td>
+                            <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(v.physicalQty ?? 0)}</td>
+                            <td className="px-3 py-2.5 text-right">
+                              <Badge variant={variance < 0 ? 'destructive' : 'warning'}>
+                                {variance > 0 ? `+${formatNumberID(variance)}` : formatNumberID(variance)}
+                              </Badge>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">No</th>
+                      <th className="px-3 py-2.5">No. Invoice / PO / GRN</th>
+                      <th className="px-3 py-2.5">Supplier</th>
+                      <th className="px-3 py-2.5 text-right">Nominal Tagihan</th>
+                      <th className="px-3 py-2.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {invoiceRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
+                          Tidak ada selisih invoice pada filter ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      invoiceRows.map((inv, idx) => (
+                        <tr key={inv.id} className="hover:bg-blue-50/30">
+                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                          <td className="px-3 py-2.5">
+                            <ReferenceLink referenceId={inv.invoiceNumber} referenceType="INVOICE" className="text-xs font-bold" />
+                            <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                              <ReferenceLink referenceId={inv.purchase.poNumber} referenceType="PURCHASE" className="text-[11px]" />
+                              <span>·</span>
+                              <ReferenceLink referenceId={inv.goodsReceipt.grnNumber} referenceType="GOODS_RECEIPT" className="text-[11px]" />
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-slate-800">{inv.purchase.supplier.name}</td>
+                          <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900">
+                            {formatCurrencyIDR(inv.invoiceAmount)}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex flex-wrap gap-1">
+                              <Badge variant={inv.matchStatus === 'DISCREPANCY' ? 'destructive' : 'warning'}>
+                                {inv.matchStatus}
+                              </Badge>
+                              <Badge variant={inv.paymentStatus === 'PAID' ? 'success' : 'secondary'}>
+                                {inv.paymentStatus}
+                              </Badge>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </section>
       </div>
-
-      {/* Footer note */}
-      <p className="flex items-center gap-1.5 text-[11px] text-slate-400">
-        <BarChart3 className="h-3.5 w-3.5" />
-        Valuasi stok dihitung dari saldo fisik on-hand dikalikan harga satuan default di Master Item. Konsumsi Lokasi mencakup seluruh Work Order &amp; Sales Order dalam periode terpilih.
-      </p>
     </div>
   );
 }
