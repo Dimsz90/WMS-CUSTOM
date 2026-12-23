@@ -308,7 +308,7 @@ async function enrichWorkOrders<
     itemIds.length > 0
       ? prisma.item.findMany({
           where: { id: { in: itemIds } },
-          select: { id: true, sku: true, name: true, itemType: true, uom: { select: { code: true } } },
+          select: { id: true, sku: true, barcode: true, name: true, itemType: true, uom: { select: { code: true } } },
         })
       : Promise.resolve([]),
     docIds.length > 0
@@ -350,6 +350,7 @@ async function enrichWorkOrders<
       item: {
         id: it.id,
         sku: it.sku,
+        barcode: it.barcode ?? null,
         name: it.name,
         itemType: it.itemType,
         uomCode: it.uom.code,
@@ -373,6 +374,7 @@ async function enrichWorkOrders<
       item: {
         id: it.id,
         sku: it.sku,
+        barcode: it.barcode ?? null,
         name: it.name,
         itemType: it.itemType,
         uomCode: it.uom.code,

@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertCircle,
   ArrowLeft,
   Camera,
   Check,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ItemTypeValue, WorkOrderStatusValue } from '@wms/shared';
+import { BarcodeScanInput } from '@/components/shared/barcode-scanner';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,6 +50,7 @@ export interface WoPartRequestRecord {
   item: {
     id: string;
     sku: string;
+    barcode?: string | null;
     name: string;
     itemType: ItemTypeValue;
     uomCode: string;
@@ -64,6 +67,7 @@ export interface WoSuggestedPartRecord {
   item: {
     id: string;
     sku: string;
+    barcode?: string | null;
     name: string;
     itemType: ItemTypeValue;
     uomCode: string;
@@ -292,12 +296,17 @@ function WarehouseIssueRow({
   reqItem,
   value,
   onChange,
+  verifiedCount = 0,
+  justScanned = false,
 }: {
   reqItem: WoPartRequestRecord;
   value: IssueRowState;
   onChange: (patch: Partial<IssueRowState>) => void;
+  verifiedCount?: number;
+  justScanned?: boolean;
 }) {
   const isService = reqItem.item.itemType === 'SERVICE_LTS';
+  const isVerified = verifiedCount > 0;
 
   const balancesQuery = useQuery({
     queryKey: ['inventory-balances', 'wo-issue', reqItem.itemId],
@@ -332,9 +341,26 @@ function WarehouseIssueRow({
   }, [available, balancesQuery.isLoading, isService]);
 
   return (
-    <tr className="border-b border-slate-100 last:border-b-0">
+    <tr
+      className={cn(
+        'border-b border-slate-100 last:border-b-0 transition-colors',
+        justScanned && 'bg-emerald-50/70',
+      )}
+    >
       <td className="py-3 pr-3 align-top">
-        <p className="font-mono text-xs font-bold text-slate-900">{reqItem.item.sku}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="font-mono text-xs font-bold text-slate-900">{reqItem.item.sku}</p>
+          {!isService ? (
+            isVerified ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                <Check className="h-2.5 w-2.5" />
+                Terverifikasi{verifiedCount > 1 ? ` (${verifiedCount}×)` : ''}
+              </span>
+            ) : (
+              <span className="text-[10px] font-medium text-slate-400">Belum dipindai</span>
+            )
+          ) : null}
+        </div>
         <p className="text-xs text-slate-600">{reqItem.item.name}</p>
         {reqItem.notes ? <p className="mt-0.5 text-[11px] text-slate-400">Catatan: {reqItem.notes}</p> : null}
       </td>
@@ -428,6 +454,9 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
   >([{ key: 'init', itemId: '', uomCode: '', qtyRequested: 1, notes: '' }]);
 
   const [issueMap, setIssueMap] = React.useState<Record<string, IssueRowState>>({});
+  const [verifiedScans, setVerifiedScans] = React.useState<Record<string, number>>({});
+  const [lastScannedReqId, setLastScannedReqId] = React.useState<string | null>(null);
+  const [scanError, setScanError] = React.useState<string | null>(null);
   const [serviceItemId, setServiceItemId] = React.useState('');
   const [serviceQty, setServiceQty] = React.useState(1);
   const [servicePrice, setServicePrice] = React.useState(0);
@@ -460,6 +489,47 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
     () => (wo.partRequests ?? []).filter((r) => r.status === 'PENDING'),
     [wo.partRequests],
   );
+  const physicalPendingRequests = React.useMemo(
+    () => pendingRequests.filter((pr) => pr.item.itemType !== 'SERVICE_LTS'),
+    [pendingRequests],
+  );
+  const verifiedPhysicalCount = React.useMemo(
+    () => physicalPendingRequests.filter((pr) => (verifiedScans[pr.id] ?? 0) > 0).length,
+    [physicalPendingRequests, verifiedScans],
+  );
+
+  const handlePickingScan = React.useCallback(
+    (rawCode: string) => {
+      const normalized = rawCode.trim().toLowerCase();
+      if (!normalized) return;
+
+      const matched = pendingRequests.find(
+        (pr) =>
+          pr.item.sku.toLowerCase() === normalized ||
+          (pr.item.barcode && pr.item.barcode.toLowerCase() === normalized),
+      );
+
+      if (!matched) {
+        setScanError(
+          `Kode "${rawCode}" tidak terdaftar pada permintaan sparepart WO ini. Periksa kembali barang fisik di rak.`,
+        );
+        toast.error('Barang tidak sesuai daftar WO ini.');
+        return;
+      }
+
+      setScanError(null);
+      setVerifiedScans((prev) => ({
+        ...prev,
+        [matched.id]: (prev[matched.id] ?? 0) + 1,
+      }));
+      setLastScannedReqId(matched.id);
+      toast.success(`Terverifikasi: ${matched.item.sku} — ${matched.item.name}`);
+      window.setTimeout(() => {
+        setLastScannedReqId((curr) => (curr === matched.id ? null : curr));
+      }, 2000);
+    },
+    [pendingRequests],
+  );
   const suggestedParts = wo.suggestedParts ?? [];
   const beforeEvidences = React.useMemo(
     () => (wo.evidences ?? []).filter((e) => e.stage === 'BEFORE'),
@@ -491,6 +561,9 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
     setServiceItemId('');
     setServiceQty(1);
     setServicePrice(0);
+    setVerifiedScans({});
+    setLastScannedReqId(null);
+    setScanError(null);
   }, [wo.id]);
 
   const invalidateAll = (updated: WoDetailRecord) => {
@@ -858,6 +931,55 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     }}
                     className="p-5"
                   >
+                    {physicalPendingRequests.length > 0 ? (
+                      <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-semibold text-slate-900">
+                              Verifikasi Scan Pengambilan Barang (Picking)
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              Pindai barcode/QR barang dari rak untuk memastikan kecocokan dengan permintaan WO ini.
+                            </p>
+                          </div>
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+                              verifiedPhysicalCount === physicalPendingRequests.length
+                                ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                                : 'bg-white text-slate-600 ring-slate-200',
+                            )}
+                          >
+                            {verifiedPhysicalCount === physicalPendingRequests.length ? (
+                              <Check className="h-3 w-3" />
+                            ) : null}
+                            Terverifikasi: {verifiedPhysicalCount} / {physicalPendingRequests.length} item
+                          </span>
+                        </div>
+                        <BarcodeScanInput
+                          compact
+                          placeholder="Pindai barcode/QR SKU barang dari rak (scanner USB atau kamera)..."
+                          onScan={handlePickingScan}
+                        />
+                        {scanError ? (
+                          <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                            <div className="flex items-start gap-2">
+                              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span>{scanError}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setScanError(null)}
+                              className="shrink-0 text-rose-500 hover:text-rose-700 cursor-pointer"
+                              aria-label="Tutup peringatan"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+
                     <div className="overflow-x-auto">
                       <table className="w-full text-left">
                         <thead className="border-b border-slate-200 text-[11px] font-bold text-slate-500">
@@ -874,6 +996,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                             <WarehouseIssueRow
                               key={pr.id}
                               reqItem={pr}
+                              verifiedCount={verifiedScans[pr.id] ?? 0}
+                              justScanned={lastScannedReqId === pr.id}
                               value={
                                 issueMap[pr.id] ?? {
                                   requestId: pr.id,
@@ -905,7 +1029,24 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                         </tbody>
                       </table>
                     </div>
-                    <div className="mt-4 flex justify-end border-t border-slate-100 pt-4">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                      {physicalPendingRequests.length > 0 ? (
+                        <p className="text-xs text-slate-500">
+                          Status verifikasi scan:{' '}
+                          <span
+                            className={cn(
+                              'font-semibold',
+                              verifiedPhysicalCount === physicalPendingRequests.length
+                                ? 'text-emerald-700'
+                                : 'text-slate-800',
+                            )}
+                          >
+                            {verifiedPhysicalCount}/{physicalPendingRequests.length} item
+                          </span>
+                        </p>
+                      ) : (
+                        <span />
+                      )}
                       <Button type="submit" disabled={issuePartsMutation.isPending}>
                         {issuePartsMutation.isPending ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
