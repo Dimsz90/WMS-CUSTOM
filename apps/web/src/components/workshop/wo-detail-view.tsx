@@ -404,11 +404,20 @@ function WarehouseIssueRow({
       <td className="py-3 pr-2 align-top w-24">
         <Input
           type="number"
-          min="0.001"
+          min={isService || isVerified ? '0.001' : '0'}
           step="any"
           value={value.qtyIssued}
+          disabled={!isService && !isVerified}
+          title={
+            !isService && !isVerified
+              ? 'Pindai barcode/QR barang terlebih dahulu untuk mengisi Qty Serah'
+              : undefined
+          }
           onChange={(e) => onChange({ qtyIssued: Number(e.target.value) })}
-          className="h-9 text-xs"
+          className={cn(
+            'h-9 text-xs font-mono',
+            !isService && !isVerified && 'cursor-not-allowed bg-slate-50 text-slate-400',
+          )}
           required
         />
       </td>
@@ -497,6 +506,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
     () => physicalPendingRequests.filter((pr) => (verifiedScans[pr.id] ?? 0) > 0).length,
     [physicalPendingRequests, verifiedScans],
   );
+  const allPhysicalScanned = React.useMemo(
+    () =>
+      physicalPendingRequests.every(
+        (pr) => (verifiedScans[pr.id] ?? 0) > 0 && Number(issueMap[pr.id]?.qtyIssued ?? 0) > 0,
+      ),
+    [physicalPendingRequests, verifiedScans, issueMap],
+  );
 
   const handlePickingScan = React.useCallback(
     (rawCode: string) => {
@@ -518,17 +534,48 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
       }
 
       setScanError(null);
+      const currentQty = Number(issueMap[matched.id]?.qtyIssued ?? 0);
+      const alreadyFull = currentQty >= matched.qtyRequested;
+      const nextQty = alreadyFull ? currentQty : Math.min(matched.qtyRequested, currentQty + 1);
+
       setVerifiedScans((prev) => ({
         ...prev,
         [matched.id]: (prev[matched.id] ?? 0) + 1,
       }));
+      setIssueMap((prev) => {
+        const existing = prev[matched.id] ?? {
+          requestId: matched.id,
+          balanceId: '',
+          binId: '',
+          batchNo: '',
+          qtyIssued: 0,
+          unitPrice: Number(matched.item.defaultPrice ?? 0),
+        };
+        return {
+          ...prev,
+          [matched.id]: {
+            ...existing,
+            qtyIssued: nextQty,
+          },
+        };
+      });
       setLastScannedReqId(matched.id);
-      toast.success(`Terverifikasi: ${matched.item.sku} — ${matched.item.name}`);
+
+      if (alreadyFull) {
+        toast.info(
+          `Qty ${matched.item.sku} sudah memenuhi permintaan (${matched.qtyRequested} ${matched.item.uomCode}).`,
+        );
+      } else {
+        toast.success(
+          `Terverifikasi: ${matched.item.sku} (${formatNumberID(nextQty)}/${formatNumberID(matched.qtyRequested)} ${matched.item.uomCode})`,
+        );
+      }
+
       window.setTimeout(() => {
         setLastScannedReqId((curr) => (curr === matched.id ? null : curr));
       }, 2000);
     },
-    [pendingRequests],
+    [pendingRequests, issueMap],
   );
   const suggestedParts = wo.suggestedParts ?? [];
   const beforeEvidences = React.useMemo(
@@ -543,12 +590,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
   React.useEffect(() => {
     const next: Record<string, IssueRowState> = {};
     for (const pr of pendingRequests) {
+      const isService = pr.item.itemType === 'SERVICE_LTS';
       next[pr.id] = issueMap[pr.id] ?? {
         requestId: pr.id,
         balanceId: '',
         binId: '',
         batchNo: '',
-        qtyIssued: pr.qtyRequested,
+        qtyIssued: isService ? pr.qtyRequested : 0,
         unitPrice: Number(pr.item.defaultPrice ?? 0),
       };
     }
@@ -609,6 +657,14 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
 
   const issuePartsMutation = useMutation({
     mutationFn: () => {
+      const unscanned = physicalPendingRequests.filter(
+        (pr) => (verifiedScans[pr.id] ?? 0) === 0 || Number(issueMap[pr.id]?.qtyIssued ?? 0) <= 0,
+      );
+      if (unscanned.length > 0) {
+        throw new Error(
+          `Pindai barcode/QR semua sparepart fisik terlebih dahulu (${unscanned.map((u) => u.item.sku).join(', ')}).`,
+        );
+      }
       const items = pendingRequests.map((pr) => issueMap[pr.id]).filter(Boolean);
       return apiClient.post<WoDetailRecord>(`/work-orders/${wo.id}/issue-parts`, {
         items: items.map((x) => ({
@@ -1004,8 +1060,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                                   balanceId: '',
                                   binId: '',
                                   batchNo: '',
-                                  qtyIssued: pr.qtyRequested,
-                                  unitPrice: 0,
+                                  qtyIssued: pr.item.itemType === 'SERVICE_LTS' ? pr.qtyRequested : 0,
+                                  unitPrice: Number(pr.item.defaultPrice ?? 0),
                                 }
                               }
                               onChange={(patch) =>
@@ -1017,8 +1073,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                                       balanceId: '',
                                       binId: '',
                                       batchNo: '',
-                                      qtyIssued: pr.qtyRequested,
-                                      unitPrice: 0,
+                                      qtyIssued: pr.item.itemType === 'SERVICE_LTS' ? pr.qtyRequested : 0,
+                                      unitPrice: Number(pr.item.defaultPrice ?? 0),
                                     }),
                                     ...patch,
                                   },
@@ -1032,22 +1088,27 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                       {physicalPendingRequests.length > 0 ? (
                         <p className="text-xs text-slate-500">
-                          Status verifikasi scan:{' '}
-                          <span
-                            className={cn(
-                              'font-semibold',
-                              verifiedPhysicalCount === physicalPendingRequests.length
-                                ? 'text-emerald-700'
-                                : 'text-slate-800',
-                            )}
-                          >
-                            {verifiedPhysicalCount}/{physicalPendingRequests.length} item
-                          </span>
+                          {allPhysicalScanned ? (
+                            <span className="font-medium text-emerald-700">
+                              Semua item fisik terverifikasi scan ({verifiedPhysicalCount}/{physicalPendingRequests.length}) — siap diserahkan.
+                            </span>
+                          ) : (
+                            <span>
+                              Wajib pindai barcode/QR semua item fisik (
+                              <span className="font-semibold text-slate-800">
+                                {verifiedPhysicalCount}/{physicalPendingRequests.length}
+                              </span>
+                              ) sebelum menyerahkan part.
+                            </span>
+                          )}
                         </p>
                       ) : (
                         <span />
                       )}
-                      <Button type="submit" disabled={issuePartsMutation.isPending}>
+                      <Button
+                        type="submit"
+                        disabled={issuePartsMutation.isPending || !allPhysicalScanned}
+                      >
                         {issuePartsMutation.isPending ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
