@@ -111,19 +111,56 @@ export async function getNotifications(req: Request, res: Response, next: NextFu
       }
     }
 
-    if (has('workshop:read')) {
-      const waitingPartsWos = await prisma.workOrder.count({
-        where: { status: WorkOrderStatus.WAITING_PARTS },
-      });
-      if (waitingPartsWos > 0) {
-        notifications.push({
-          id: 'wo-waiting-parts',
-          type: 'APPROVAL',
-          severity: 'warning',
-          title: `${waitingPartsWos} Work Order Menunggu Part Gudang`,
-          description: 'Mekanik menunggu serah terima sparepart dari Staff Gudang.',
-          href: '/workshop',
+    if (has('workshop:read') && user.role.code !== 'BARRACK_PIC') {
+      const roleCode = user.role.code;
+      const isMech = roleCode === 'MECHANIC';
+      const isWh = roleCode === 'WAREHOUSE_STAFF' || roleCode === 'WAREHOUSE_MANAGER' || isSuper;
+
+      if (isMech) {
+        const mechWos = await prisma.workOrder.findMany({
+          where: {
+            status: { in: [WorkOrderStatus.OPEN, WorkOrderStatus.IN_PROGRESS] },
+            OR: [{ mechanicId: user.id }, { mechanicId: null }],
+          },
+          include: { customer: { select: { name: true } } },
+          orderBy: { updatedAt: 'desc' },
+          take: 5,
         });
+        for (const wo of mechWos) {
+          notifications.push({
+            id: `wo-mech-${wo.id}`,
+            type: 'APPROVAL',
+            severity: wo.status === WorkOrderStatus.IN_PROGRESS ? 'warning' : 'info',
+            title:
+              wo.status === WorkOrderStatus.IN_PROGRESS
+                ? `${wo.woNumber} — Sparepart Siap Dipasang`
+                : `${wo.woNumber} — Work Order Baru Memerlukan Analisa`,
+            description: `${wo.customer.name} · Klik untuk membuka detail & menindaklanjuti.`,
+            href: `/workshop/detail?id=${wo.id}`,
+          });
+        }
+      }
+
+      if (isWh) {
+        const waitingWos = await prisma.workOrder.findMany({
+          where: { status: WorkOrderStatus.WAITING_PARTS },
+          include: {
+            customer: { select: { name: true } },
+            mechanic: { select: { fullName: true } },
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: 5,
+        });
+        for (const wo of waitingWos) {
+          notifications.push({
+            id: `wo-wh-${wo.id}`,
+            type: 'APPROVAL',
+            severity: 'warning',
+            title: `${wo.woNumber} — Permintaan Sparepart Gudang`,
+            description: `${wo.customer.name}${wo.mechanic ? ` · Mekanik: ${wo.mechanic.fullName}` : ''} · Menunggu serah terima part.`,
+            href: `/workshop/detail?id=${wo.id}`,
+          });
+        }
       }
     }
 
@@ -176,6 +213,265 @@ export async function getNotifications(req: Request, res: Response, next: NextFu
     }
 
     sendSuccess(res, notifications);
+  } catch (error) {
+    next(error);
+  }
+}
+
+interface MyTaskItem {
+  id: string;
+  module: 'WORKSHOP' | 'RECEIVING' | 'PURCHASING' | 'FINANCE';
+  docNumber: string;
+  title: string;
+  subtitle: string;
+  stageLabel: string;
+  actionLabel: string;
+  urgency: 'high' | 'medium' | 'info';
+  href: string;
+  createdAt: string;
+}
+
+/**
+ * Role- & User-specific Action Queue for Sidebar Badges + Dashboard "Tugas Menunggu Tindakan Anda"
+ */
+export async function getMyTasks(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = req.user!;
+    const roleCode = user.role.code;
+    const isSuper = roleCode === 'SUPER_ADMIN';
+    const has = (perm: string) => isSuper || user.permissions.includes(perm);
+
+    const badges = {
+      workshop: 0,
+      receiving: 0,
+      purchasing: 0,
+      finance: 0,
+    };
+    const tasks: MyTaskItem[] = [];
+
+    if (roleCode === 'BARRACK_PIC') {
+      sendSuccess(res, { totalPending: 0, badges, tasks });
+      return;
+    }
+
+    const isMechanic = roleCode === 'MECHANIC';
+    const isWarehouse = roleCode === 'WAREHOUSE_STAFF' || roleCode === 'WAREHOUSE_MANAGER';
+
+    // 1. Workshop Tasks (role-scoped)
+    if (has('workshop:read')) {
+      const woWhere: Prisma.WorkOrderWhereInput = isMechanic
+        ? {
+            status: { in: [WorkOrderStatus.OPEN, WorkOrderStatus.IN_PROGRESS] },
+            OR: [{ mechanicId: user.id }, { mechanicId: null }],
+          }
+        : isWarehouse
+          ? { status: WorkOrderStatus.WAITING_PARTS }
+          : {
+              status: {
+                in: [WorkOrderStatus.OPEN, WorkOrderStatus.WAITING_PARTS, WorkOrderStatus.IN_PROGRESS],
+              },
+            };
+
+      const [woCount, woList] = await Promise.all([
+        prisma.workOrder.count({ where: woWhere }),
+        prisma.workOrder.findMany({
+          where: woWhere,
+          include: {
+            customer: { select: { name: true } },
+            mechanic: { select: { fullName: true } },
+            itemUnit: { select: { id: true, vinNo: true } },
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: 8,
+        }),
+      ]);
+
+      badges.workshop = woCount;
+
+      if (woList.length > 0) {
+        const woIds = woList.map((w) => w.id);
+        const unitIds = Array.from(
+          new Set(woList.map((w) => w.itemUnit?.id).filter((x): x is string => Boolean(x))),
+        );
+
+        const [pendingReqRows, plateRows] = await Promise.all([
+          prisma
+            .$queryRaw<Array<{ wo_id: string; item_id: string; qty_requested: Prisma.Decimal | number }>>`
+              SELECT wo_id, item_id, qty_requested
+              FROM wo_part_requests
+              WHERE wo_id IN (${Prisma.join(woIds)}) AND status = 'PENDING'
+            `
+            .catch(() => []),
+          unitIds.length > 0
+            ? prisma
+                .$queryRaw<Array<{ unit_id: string; plate_number: string | null }>>`
+                  SELECT unit_id, plate_number
+                  FROM item_unit_profiles
+                  WHERE unit_id IN (${Prisma.join(unitIds)})
+                `
+                .catch(() => [])
+            : Promise.resolve([]),
+        ]);
+
+        const reqItemIds = Array.from(new Set(pendingReqRows.map((r) => r.item_id)));
+        const reqItems =
+          reqItemIds.length > 0
+            ? await prisma.item.findMany({
+                where: { id: { in: reqItemIds } },
+                select: { id: true, sku: true, uom: { select: { code: true } } },
+              })
+            : [];
+        const skuById = new Map(reqItems.map((it) => [it.id, `${it.sku} (${it.uom.code})`]));
+        const plateByUnit = new Map(plateRows.map((p) => [p.unit_id, p.plate_number]));
+
+        const reqSummaryByWo = new Map<string, string[]>();
+        for (const r of pendingReqRows) {
+          const list = reqSummaryByWo.get(r.wo_id) ?? [];
+          list.push(`${skuById.get(r.item_id) ?? 'Part'} ×${Number(r.qty_requested)}`);
+          reqSummaryByWo.set(r.wo_id, list);
+        }
+
+        for (const wo of woList) {
+          const plate = wo.itemUnit ? plateByUnit.get(wo.itemUnit.id) : null;
+          const unitTag = plate ? `Plat ${plate}` : wo.itemUnit?.vinNo ? `VIN ${wo.itemUnit.vinNo}` : 'Servis Umum';
+          const reqParts = reqSummaryByWo.get(wo.id) ?? [];
+
+          let title = 'Work Order Memerlukan Tindak Lanjut';
+          let stageLabel = 'Dibuka';
+          let actionLabel = 'Buka Detail';
+          let urgency: 'high' | 'medium' | 'info' = 'info';
+
+          if (wo.status === WorkOrderStatus.WAITING_PARTS) {
+            title = `Permintaan Sparepart (${reqParts.length > 0 ? `${reqParts.length} item` : 'Menunggu Gudang'})`;
+            stageLabel = 'Menunggu Part';
+            actionLabel = 'Serahkan Part';
+            urgency = 'high';
+          } else if (wo.status === WorkOrderStatus.IN_PROGRESS) {
+            title = 'Pemasangan & Penyelesaian BAST';
+            stageLabel = 'Dikerjakan';
+            actionLabel = 'Lanjut Pasang & BAST';
+            urgency = 'medium';
+          } else {
+            title = 'Work Order Baru — Analisa & Pengajuan Part';
+            stageLabel = 'Dibuka';
+            actionLabel = 'Analisa & Ajukan Part';
+            urgency = 'info';
+          }
+
+          const subtitleParts = [wo.customer.name, unitTag];
+          if (reqParts.length > 0) {
+            subtitleParts.push(reqParts.slice(0, 3).join(', '));
+          } else if (wo.mechanic?.fullName) {
+            subtitleParts.push(`Mekanik: ${wo.mechanic.fullName}`);
+          }
+
+          tasks.push({
+            id: `wo-${wo.id}`,
+            module: 'WORKSHOP',
+            docNumber: wo.woNumber,
+            title,
+            subtitle: subtitleParts.join(' · '),
+            stageLabel,
+            actionLabel,
+            urgency,
+            href: `/workshop/detail?id=${wo.id}`,
+            createdAt: wo.updatedAt.toISOString(),
+          });
+        }
+      }
+    }
+
+    // 2. Receiving QC Tasks (Warehouse / Receiving roles)
+    if (has('receiving:update') && (isWarehouse || isSuper)) {
+      const [pendingGrnCount, pendingGrns] = await Promise.all([
+        prisma.goodsReceipt.count({ where: { inspectionStatus: InspectionStatus.PENDING } }),
+        prisma.goodsReceipt.findMany({
+          where: { inspectionStatus: InspectionStatus.PENDING },
+          include: {
+            purchase: { select: { id: true, poNumber: true, supplier: { select: { name: true } } } },
+            warehouse: { select: { name: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 4,
+        }),
+      ]);
+      badges.receiving = pendingGrnCount;
+      for (const grn of pendingGrns) {
+        tasks.push({
+          id: `grn-${grn.id}`,
+          module: 'RECEIVING',
+          docNumber: grn.grnNumber,
+          title: 'Inspeksi QC & Persetujuan Penerimaan',
+          subtitle: `${grn.purchase.poNumber} · ${grn.purchase.supplier.name} · ${grn.warehouse.name}`,
+          stageLabel: 'Menunggu QC',
+          actionLabel: 'Inspeksi QC',
+          urgency: 'medium',
+          href: `/receiving/detail?poId=${grn.purchase.id}`,
+          createdAt: grn.createdAt.toISOString(),
+        });
+      }
+    }
+
+    // 3. Purchasing Draft Approval Tasks
+    if (has('purchasing:update') && (roleCode === 'PURCHASING' || isSuper)) {
+      const draftPoCount = await prisma.purchase.count({ where: { status: PurchaseStatus.DRAFT } });
+      badges.purchasing = draftPoCount;
+      if (draftPoCount > 0) {
+        const draftPos = await prisma.purchase.findMany({
+          where: { status: PurchaseStatus.DRAFT },
+          include: { supplier: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 3,
+        });
+        for (const po of draftPos) {
+          tasks.push({
+            id: `po-${po.id}`,
+            module: 'PURCHASING',
+            docNumber: po.poNumber,
+            title: 'Purchase Order Menunggu Persetujuan',
+            subtitle: `Vendor: ${po.supplier.name}`,
+            stageLabel: 'Draft',
+            actionLabel: 'Tinjau PO',
+            urgency: 'info',
+            href: `/purchasing/detail?id=${po.id}`,
+            createdAt: po.createdAt.toISOString(),
+          });
+        }
+      }
+    }
+
+    // 4. Finance Invoice Discrepancy Tasks
+    if (has('finance.invoice:read') && (roleCode === 'FINANCE' || isSuper)) {
+      const discCount = await prisma.supplierInvoice.count({
+        where: { matchStatus: InvoiceMatchStatus.DISCREPANCY },
+      });
+      badges.finance = discCount;
+      if (discCount > 0) {
+        const discInvs = await prisma.supplierInvoice.findMany({
+          where: { matchStatus: InvoiceMatchStatus.DISCREPANCY },
+          include: { purchase: { select: { poNumber: true, supplier: { select: { name: true } } } } },
+          orderBy: { createdAt: 'desc' },
+          take: 3,
+        });
+        for (const inv of discInvs) {
+          tasks.push({
+            id: `inv-${inv.id}`,
+            module: 'FINANCE',
+            docNumber: inv.invoiceNumber,
+            title: 'Selisih 3-Way Match Invoice',
+            subtitle: `${inv.purchase.poNumber} · ${inv.purchase.supplier.name}`,
+            stageLabel: 'Selisih',
+            actionLabel: 'Tinjau Invoice',
+            urgency: 'high',
+            href: `/finance/invoices?search=${encodeURIComponent(inv.invoiceNumber)}`,
+            createdAt: inv.createdAt.toISOString(),
+          });
+        }
+      }
+    }
+
+    const totalPending = badges.workshop + badges.receiving + badges.purchasing + badges.finance;
+    sendSuccess(res, { totalPending, badges, tasks: tasks.slice(0, 10) });
   } catch (error) {
     next(error);
   }

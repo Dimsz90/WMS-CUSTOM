@@ -64,7 +64,7 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
         <BarcodeScanInput
           autoFocus
           onScan={(code) => setScannedCode(code)}
-          placeholder="Tembak barcode USB atau ketik SKU / VIN / Bin lalu Enter..."
+          placeholder="Pindai barcode scanner USB atau ketik SKU / VIN / Bin lalu tekan Enter..."
         />
 
         {!scannedCode ? (

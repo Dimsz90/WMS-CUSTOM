@@ -498,6 +498,30 @@ export default function DashboardHomePage() {
     enabled: canInventory,
   });
 
+  const myTasksQuery = useQuery({
+    queryKey: ['my-tasks', user?.id],
+    queryFn: () =>
+      apiClient.get<{
+        totalPending: number;
+        badges: { workshop: number; receiving: number; purchasing: number; finance: number };
+        tasks: Array<{
+          id: string;
+          module: 'WORKSHOP' | 'RECEIVING' | 'PURCHASING' | 'FINANCE';
+          docNumber: string;
+          title: string;
+          subtitle: string;
+          stageLabel: string;
+          actionLabel: string;
+          urgency: 'high' | 'medium' | 'info';
+          href: string;
+          createdAt: string;
+        }>;
+      }>('/my-tasks'),
+    enabled: Boolean(user?.id) && !isBarrackPic,
+    staleTime: 30 * 1000,
+  });
+  const myTasks = myTasksQuery.data?.tasks ?? [];
+
   const data = summaryQuery.data;
   const loading = summaryQuery.isLoading;
 
@@ -1050,6 +1074,69 @@ export default function DashboardHomePage() {
           </Link>
         ) : null}
       </div>
+
+      {/* 2b. Role-Based Action Queue ("Tugas Menunggu Tindakan Anda") */}
+      {myTasks.length > 0 ? (
+        <div className="overflow-hidden rounded-2xl border border-blue-200/80 bg-white shadow-[0_1px_6px_rgba(15,23,42,0.03)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-100/80 bg-[#EFF6FF]/70 px-5 py-3">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-blue-600 px-2 font-mono text-xs font-bold text-white">
+                {myTasksQuery.data?.totalPending ?? myTasks.length}
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Tugas Menunggu Tindakan Anda
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Daftar pekerjaan yang membutuhkan tindak lanjut sesuai peran Anda ({user?.role?.name})
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/workshop"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
+            >
+              Lihat Semua WO
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {myTasks.slice(0, 5).map((task) => (
+              <div
+                key={task.id}
+                className="flex flex-col gap-2 px-5 py-3 transition-colors hover:bg-blue-50/35 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-slate-900">
+                      {task.docNumber}
+                    </span>
+                    <Badge
+                      variant={
+                        task.urgency === 'high'
+                          ? 'warning'
+                          : task.urgency === 'medium'
+                            ? 'secondary'
+                            : 'outline'
+                      }
+                    >
+                      {task.stageLabel}
+                    </Badge>
+                    <span className="text-xs font-semibold text-slate-800">{task.title}</span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">{task.subtitle}</p>
+                </div>
+                <Link href={task.href} className="shrink-0">
+                  <Button size="sm" variant={task.urgency === 'high' ? 'default' : 'outline'}>
+                    {task.actionLabel}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {/* 3. Customizable FLIP-Animated Dashboard Widget Grid (saved per-user) */}
       <SortableWidgetGrid

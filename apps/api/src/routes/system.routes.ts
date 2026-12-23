@@ -3,6 +3,7 @@ import { AuditLogQuerySchema } from '@wms/shared';
 import {
   getDashboardLayout,
   getDashboardSummary,
+  getMyTasks,
   getNotifications,
   getOperationalReports,
   getReportCenter,
@@ -25,6 +26,7 @@ router.get('/dashboard/layout', getDashboardLayout);
 router.put('/dashboard/layout', saveDashboardLayout);
 router.get('/audit-logs', requirePermission('rbac:read'), validateRequest({ query: AuditLogQuerySchema }), listAuditLogs);
 router.get('/notifications', getNotifications);
+router.get('/my-tasks', getMyTasks);
 router.get('/system/settings', getSystemSettings);
 router.put('/system/settings', updateSystemSettings);
 router.get('/reports/operational', requirePermission('inventory:read'), getOperationalReports);

@@ -731,8 +731,8 @@ export async function issueWorkOrderPartRequests(req: Request, res: Response, ne
     sendSuccess(res, enriched, {
       message:
         pendingLeft === 0
-          ? 'Seluruh part diserahkan & stok dipotong. Status WO sekarang IN_PROGRESS (giliran Mekanik).'
-          : `Sebagian part diserahkan. Masih ada ${pendingLeft} permintaan part menunggu gudang.`,
+          ? 'Seluruh sparepart berhasil diserahkan dan stok dipotong. Status WO kini IN_PROGRESS (Penanggung Jawab: Mekanik).'
+          : `Sebagian sparepart diserahkan. Masih ada ${pendingLeft} permintaan part menunggu gudang.`,
     });
   } catch (error) {
     next(error);

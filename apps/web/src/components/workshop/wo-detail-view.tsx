@@ -499,6 +499,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
     queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
     queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
     queryClient.invalidateQueries({ queryKey: ['in-app-notifications'] });
+    queryClient.invalidateQueries({ queryKey: ['my-tasks'] });
     onUpdated?.(updated);
   };
 
@@ -547,7 +548,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
       });
     },
     onSuccess: (updated) => {
-      toast.success('Part diserahkan & stok gudang dipotong. Giliran Mekanik mengerjakan WO.');
+      toast.success('Sparepart berhasil diserahkan dan stok gudang telah dipotong. Status WO kini Dikerjakan (PIC: Mekanik).');
       invalidateAll(updated);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyerahkan part.'),
@@ -812,7 +813,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                   Tahap Saat Ini: {currentMeta.label}
                 </span>
                 <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800 ring-1 ring-slate-200">
-                  {wo.status === 'COMPLETED' ? 'Selesai · Arsip' : `Giliran: ${currentMeta.owner}`}
+                  {wo.status === 'COMPLETED' ? 'Selesai · Arsip' : `PIC Tahap: ${currentMeta.owner}`}
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-600">{currentMeta.description}</p>

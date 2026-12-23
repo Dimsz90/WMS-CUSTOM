@@ -266,6 +266,33 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   });
   const notifications = notificationsQuery.data ?? [];
 
+  const myTasksQuery = useQuery({
+    queryKey: ['my-tasks', user?.id],
+    queryFn: () =>
+      apiClient.get<{
+        totalPending: number;
+        badges: { workshop: number; receiving: number; purchasing: number; finance: number };
+      }>('/my-tasks'),
+    enabled: Boolean(user?.id) && user?.role?.code !== 'BARRACK_PIC',
+    staleTime: 30 * 1000,
+    refetchInterval: 45 * 1000,
+  });
+
+  const taskBadges = myTasksQuery.data?.badges ?? {
+    workshop: 0,
+    receiving: 0,
+    purchasing: 0,
+    finance: 0,
+  };
+
+  const getBadgeForHref = (href: string): number => {
+    if (href === '/workshop') return taskBadges.workshop;
+    if (href === '/receiving') return taskBadges.receiving;
+    if (href === '/purchasing') return taskBadges.purchasing;
+    if (href === '/finance/invoices') return taskBadges.finance;
+    return 0;
+  };
+
   const warehousesQuery = useQuery({
     queryKey: ['shell-warehouses-list'],
     queryFn: () =>
@@ -460,6 +487,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             const children = section.children ?? [];
             const hasActiveChild = children.some((c) => pathname.startsWith(c.href));
             const isExpanded = !collapsed && Boolean(expandedGroups[section.id]);
+            const groupBadgeCount = children.reduce((sum, c) => sum + getBadgeForHref(c.href), 0);
 
             return (
               <div key={section.id} className="pt-0.5">
@@ -475,7 +503,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     }
                   }}
                   className={cn(
-                    'flex min-h-[38px] w-full items-center rounded-lg px-3 py-2 text-[13px] transition-colors cursor-pointer',
+                    'relative flex min-h-[38px] w-full items-center rounded-lg px-3 py-2 text-[13px] transition-colors cursor-pointer',
                     collapsed ? 'justify-center px-2' : 'justify-between',
                     hasActiveChild
                       ? 'font-semibold text-slate-900 hover:bg-slate-100/70'
@@ -491,13 +519,23 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     />
                     {!collapsed ? <span className="truncate">{section.label}</span> : null}
                   </span>
+                  {collapsed && groupBadgeCount > 0 ? (
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+                  ) : null}
                   {!collapsed ? (
-                    <ChevronDown
-                      className={cn(
-                        'h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200',
-                        isExpanded && 'rotate-180 text-slate-600',
-                      )}
-                    />
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {groupBadgeCount > 0 ? (
+                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 font-mono text-[10px] font-bold text-white">
+                          {groupBadgeCount > 99 ? '99+' : groupBadgeCount}
+                        </span>
+                      ) : null}
+                      <ChevronDown
+                        className={cn(
+                          'h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200',
+                          isExpanded && 'rotate-180 text-slate-600',
+                        )}
+                      />
+                    </span>
                   ) : null}
                 </button>
 
@@ -507,24 +545,39 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     {children.map((child) => {
                       const ChildIcon = child.icon;
                       const isActive = pathname.startsWith(child.href);
+                      const childBadge = getBadgeForHref(child.href);
                       return (
                         <Link
                           key={child.href}
                           href={child.href}
                           className={cn(
-                            'relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors',
+                            'relative flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors',
                             isActive
                               ? 'bg-blue-50/90 font-semibold text-blue-700 before:absolute before:bottom-1 before:-left-[13px] before:top-1 before:w-[2px] before:rounded-full before:bg-blue-600'
                               : 'font-medium text-slate-500 hover:bg-slate-100/70 hover:text-slate-900',
                           )}
                         >
-                          <ChildIcon
-                            className={cn(
-                              'h-3.5 w-3.5 shrink-0',
-                              isActive ? 'text-blue-600' : 'text-slate-400',
-                            )}
-                          />
-                          <span className="truncate">{child.label}</span>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ChildIcon
+                              className={cn(
+                                'h-3.5 w-3.5 shrink-0',
+                                isActive ? 'text-blue-600' : 'text-slate-400',
+                              )}
+                            />
+                            <span className="truncate">{child.label}</span>
+                          </span>
+                          {childBadge > 0 ? (
+                            <span
+                              className={cn(
+                                'inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[10px] font-bold',
+                                isActive
+                                  ? 'bg-blue-600 text-white'
+                                  : 'bg-rose-100 text-rose-700',
+                              )}
+                            >
+                              {childBadge > 99 ? '99+' : childBadge}
+                            </span>
+                          ) : null}
                         </Link>
                       );
                     })}

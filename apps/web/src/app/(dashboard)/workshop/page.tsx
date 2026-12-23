@@ -82,13 +82,25 @@ export default function WorkshopPage() {
   const queryClient = useQueryClient();
   const { user, hasPermission } = useAuth();
   const canCreate = hasPermission('workshop:create');
-  const isBarrackPic = user?.role?.code === 'BARRACK_PIC';
+  const roleCode = user?.role?.code ?? '';
+  const isBarrackPic = roleCode === 'BARRACK_PIC';
+  const isMechanic = roleCode === 'MECHANIC';
+  const isWarehouse = roleCode === 'WAREHOUSE_STAFF' || roleCode === 'WAREHOUSE_MANAGER';
 
+  const [viewMode, setViewMode] = React.useState<'mine' | 'all'>(() =>
+    isMechanic || isWarehouse ? 'mine' : 'all',
+  );
   const [page, setPage] = React.useState(1);
   const limit = 20;
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('');
   const [mechanicFilter, setMechanicFilter] = React.useState('');
+
+  React.useEffect(() => {
+    if (isMechanic || isWarehouse) {
+      setViewMode('mine');
+    }
+  }, [isMechanic, isWarehouse]);
 
   React.useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('search');
@@ -106,17 +118,36 @@ export default function WorkshopPage() {
     Array<{ key: string; itemId: string; uomCode: string; qtyRequested: number; notes: string }>
   >([]);
 
+  const effectiveStatusFilter =
+    viewMode === 'mine' && isWarehouse ? 'WAITING_PARTS' : statusFilter || undefined;
+
   const woQuery = useQuery({
-    queryKey: ['work-orders', { page, limit, search, statusFilter, mechanicFilter }],
+    queryKey: ['work-orders', { page, limit, search, statusFilter: effectiveStatusFilter, mechanicFilter }],
     queryFn: () =>
       apiClient.getPaginated<WoDetailRecord>('/work-orders', {
         page,
         limit,
         search: search || undefined,
-        status: statusFilter || undefined,
+        status: effectiveStatusFilter,
         mechanicId: mechanicFilter || undefined,
       }),
   });
+
+  const displayedWos = React.useMemo(() => {
+    const raw = woQuery.data?.data ?? [];
+    if (viewMode !== 'mine') return raw;
+    if (isMechanic) {
+      return raw.filter(
+        (w) =>
+          (w.status === 'OPEN' || w.status === 'IN_PROGRESS') &&
+          (!w.mechanic || w.mechanic.id === user?.id),
+      );
+    }
+    if (isWarehouse) {
+      return raw.filter((w) => w.status === 'WAITING_PARTS');
+    }
+    return raw.filter((w) => w.status !== 'COMPLETED');
+  }, [woQuery.data, viewMode, isMechanic, isWarehouse, user?.id]);
 
   const createMutation = useMutation({
     mutationFn: () => {
@@ -209,11 +240,11 @@ export default function WorkshopPage() {
     },
     {
       accessorKey: 'status',
-      header: 'Status & Giliran',
+      header: 'Status & Penanggung Jawab',
       cell: ({ row }) => {
         const st = row.original.status;
         const meta = WO_STAGE_META[st];
-        const pendingCount = (row.original.partRequests ?? []).filter((r) => r.status === 'PENDING').length;
+        const pendingReqs = (row.original.partRequests ?? []).filter((r) => r.status === 'PENDING');
 
         return (
           <div className="flex flex-col items-start gap-1">
@@ -225,14 +256,20 @@ export default function WorkshopPage() {
                   OWNER_PILL_STYLE[st],
                 )}
               >
-                {st === 'COMPLETED' ? 'Arsip' : `Giliran: ${meta.owner}`}
+                {st === 'COMPLETED' ? 'Selesai' : `PIC: ${meta.owner}`}
               </span>
             </div>
-            {st === 'WAITING_PARTS' && pendingCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
-                <Package className="h-3 w-3" />
-                {pendingCount} permintaan part menunggu serah terima
-              </span>
+            {st === 'WAITING_PARTS' && pendingReqs.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1 text-[11px] font-medium text-amber-800">
+                <Package className="h-3 w-3 shrink-0" />
+                <span>
+                  {pendingReqs
+                    .slice(0, 2)
+                    .map((r) => `${r.item.sku} ×${r.qtyRequested}`)
+                    .join(', ')}
+                  {pendingReqs.length > 2 ? ` (+${pendingReqs.length - 2} lainnya)` : ''}
+                </span>
+              </div>
             ) : null}
           </div>
         );
@@ -301,9 +338,48 @@ export default function WorkshopPage() {
         ) : null}
       </div>
 
+      {!isBarrackPic ? (
+        <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('mine');
+              setPage(1);
+            }}
+            className={cn(
+              'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+              viewMode === 'mine'
+                ? 'bg-blue-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100',
+            )}
+          >
+            {isWarehouse
+              ? 'Antrean Permintaan Part'
+              : isMechanic
+                ? 'Tugas Saya'
+                : 'Menunggu Tindakan'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('all');
+              setPage(1);
+            }}
+            className={cn(
+              'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+              viewMode === 'all'
+                ? 'bg-blue-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100',
+            )}
+          >
+            Semua Work Order
+          </button>
+        </div>
+      ) : null}
+
       <DataTable
         columns={columns}
-        data={woQuery.data?.data ?? []}
+        data={displayedWos}
         meta={woQuery.data?.meta}
         isLoading={woQuery.isLoading}
         isError={woQuery.isError}
