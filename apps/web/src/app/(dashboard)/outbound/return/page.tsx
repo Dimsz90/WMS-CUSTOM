@@ -29,6 +29,17 @@ interface VendorOption {
   name: string;
 }
 
+interface GrnOption {
+  id: string;
+  grnNumber: string;
+  inspectionStatus: string;
+  purchase?: {
+    id: string;
+    poNumber: string;
+    supplier?: { id: string; code: string; name: string } | null;
+  } | null;
+}
+
 interface BalanceOption {
   id: string;
   binId: string;
@@ -229,6 +240,9 @@ export default function CreateOutboundReturnPage() {
 
   const [destinationType, setDestinationType] = React.useState<'VENDOR' | 'KEMENHAN' | 'OTHER'>('VENDOR');
   const [vendorId, setVendorId] = React.useState('');
+  const [vendorLabel, setVendorLabel] = React.useState('');
+  const [selectedGrnId, setSelectedGrnId] = React.useState('');
+  const [selectedGrnLabel, setSelectedGrnLabel] = React.useState('');
   const [destinationRef, setDestinationRef] = React.useState('');
   const [shippedDate, setShippedDate] = React.useState(() => new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = React.useState('');
@@ -302,7 +316,15 @@ export default function CreateOutboundReturnPage() {
             <Label>Tujuan Retur *</Label>
             <Select
               value={destinationType}
-              onChange={(e) => setDestinationType(e.target.value as 'VENDOR' | 'KEMENHAN' | 'OTHER')}
+              onChange={(e) => {
+                const nextType = e.target.value as 'VENDOR' | 'KEMENHAN' | 'OTHER';
+                setDestinationType(nextType);
+                setVendorId('');
+                setVendorLabel('');
+                setSelectedGrnId('');
+                setSelectedGrnLabel('');
+                setDestinationRef('');
+              }}
             >
               <option value="VENDOR">Vendor / Supplier</option>
               <option value="KEMENHAN">Kemenhan / Principal</option>
@@ -310,26 +332,79 @@ export default function CreateOutboundReturnPage() {
             </Select>
           </div>
           {destinationType === 'VENDOR' ? (
+            <>
+              <div>
+                <Label>Pilih Vendor</Label>
+                <AsyncSearchableSelect<VendorOption>
+                  value={vendorId}
+                  initialLabel={vendorLabel || undefined}
+                  onChange={(val, chosen) => {
+                    setVendorId(val);
+                    setVendorLabel(chosen ? `${chosen.code} — ${chosen.name}` : '');
+                    setSelectedGrnId('');
+                    setSelectedGrnLabel('');
+                    setDestinationRef('');
+                  }}
+                  endpoint="/vendors"
+                  placeholder="Cari & Pilih Vendor..."
+                  searchPlaceholder="Ketik kode atau nama vendor..."
+                  mapOption={(v) => ({ value: v.id, label: `${v.code} — ${v.name}` })}
+                />
+              </div>
+              <div>
+                <Label>Referensi GRN</Label>
+                <AsyncSearchableSelect<GrnOption>
+                  value={selectedGrnId}
+                  initialLabel={selectedGrnLabel || undefined}
+                  onChange={(val, chosen) => {
+                    setSelectedGrnId(val);
+                    if (chosen) {
+                      setSelectedGrnLabel(chosen.grnNumber);
+                      setDestinationRef(chosen.grnNumber);
+                      if (!vendorId && chosen.purchase?.supplier) {
+                        setVendorId(chosen.purchase.supplier.id);
+                        setVendorLabel(
+                          `${chosen.purchase.supplier.code} — ${chosen.purchase.supplier.name}`,
+                        );
+                      }
+                    } else {
+                      setSelectedGrnLabel('');
+                      setDestinationRef('');
+                    }
+                  }}
+                  endpoint="/goods-receipts"
+                  extraParams={vendorId ? { supplierId: vendorId } : undefined}
+                  placeholder={vendorId ? 'Cari & Pilih GRN vendor ini...' : 'Cari & Pilih GRN...'}
+                  searchPlaceholder="Ketik nomor GRN atau PO..."
+                  emptyMessage={
+                    vendorId
+                      ? 'Belum ada data GRN untuk vendor ini.'
+                      : 'Data GRN tidak ditemukan.'
+                  }
+                  mapOption={(g) => ({
+                    value: g.id,
+                    label: g.grnNumber,
+                    sublabel: [
+                      g.purchase?.poNumber ? `PO: ${g.purchase.poNumber}` : null,
+                      g.purchase?.supplier?.name ?? null,
+                      g.inspectionStatus,
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  })}
+                />
+              </div>
+            </>
+          ) : (
             <div>
-              <Label>Pilih Vendor</Label>
-              <AsyncSearchableSelect<VendorOption>
-                value={vendorId}
-                onChange={(val) => setVendorId(val)}
-                endpoint="/vendors"
-                placeholder="Cari & Pilih Vendor..."
-                searchPlaceholder="Ketik kode atau nama vendor..."
-                mapOption={(v) => ({ value: v.id, label: `${v.code} — ${v.name}` })}
+              <Label>No. Referensi (BA Retur / Surat Jalan)</Label>
+              <Input
+                value={destinationRef}
+                onChange={(e) => setDestinationRef(e.target.value)}
+                placeholder="Contoh: BA-RTO-01"
               />
             </div>
-          ) : null}
-          <div>
-            <Label>No. Referensi (GRN / PO / BA Retur)</Label>
-            <Input
-              value={destinationRef}
-              onChange={(e) => setDestinationRef(e.target.value)}
-              placeholder="Contoh: GRN-2026-... / BA-RTO-01"
-            />
-          </div>
+          )}
           <div>
             <Label>Tanggal Retur Keluar *</Label>
             <Input

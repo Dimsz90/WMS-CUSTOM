@@ -45,12 +45,13 @@ function generateGrnNumber(): string {
 
 export async function listGoodsReceipts(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { page, limit, search, sortBy, sortOrder, purchaseId, warehouseId, inspectionStatus } =
+    const { page, limit, search, sortBy, sortOrder, purchaseId, supplierId, warehouseId, inspectionStatus } =
       req.query as unknown as GrnQuery;
     const skip = (page - 1) * limit;
 
     const where: Prisma.GoodsReceiptWhereInput = {
       ...(purchaseId ? { purchaseId } : {}),
+      ...(supplierId ? { purchase: { supplierId } } : {}),
       ...(warehouseId ? { warehouseId } : {}),
       ...(inspectionStatus ? { inspectionStatus } : {}),
       ...(search

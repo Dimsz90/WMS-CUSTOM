@@ -38,6 +38,7 @@ export type InspectGrnInput = z.infer<typeof InspectGrnSchema>;
 
 export const GrnQuerySchema = PaginationQuerySchema.extend({
   purchaseId: z.string().uuid().optional(),
+  supplierId: z.string().uuid().optional(),
   warehouseId: z.string().uuid().optional(),
   inspectionStatus: InspectionStatusEnum.optional(),
 });
