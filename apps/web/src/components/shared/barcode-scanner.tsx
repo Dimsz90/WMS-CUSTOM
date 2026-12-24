@@ -989,6 +989,11 @@ export function BarcodeScanInput({
           <Input
             ref={inputRef}
             value={value}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="search"
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -997,7 +1002,10 @@ export function BarcodeScanInput({
               }
             }}
             placeholder={placeholder}
-            className={cn('rounded-full pl-9 font-mono', compact ? 'h-8 text-xs' : 'h-9 text-sm')}
+            className={cn(
+              'rounded-full pl-9 font-mono',
+              compact ? 'h-9 text-xs sm:h-8' : 'h-10 text-sm sm:h-9',
+            )}
           />
         </div>
         <Button

@@ -53,7 +53,7 @@ export function Dialog({
     >
       <div
         className={cn(
-          'relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] sm:max-h-[88vh] sm:rounded-2xl',
+          'relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] sm:max-h-[88dvh] sm:rounded-2xl',
           maxWidthClassName,
         )}
       >

@@ -632,7 +632,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#f8fafc]">
+    <div className="flex h-dvh w-full overflow-hidden bg-[#f8fafc]">
       {/* Desktop Docked Sidebar (Collapsible) */}
       <aside
         className={cn(
@@ -736,7 +736,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </Button>
 
               {notifOpen ? (
-                <div className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10">
+                <div className="fixed left-3 right-3 top-15 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10 sm:absolute sm:left-auto sm:right-0 sm:top-11 sm:w-80">
                   <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-4 py-3">
                     <span className="text-xs font-bold text-slate-900">Notifikasi Operasional</span>
                     <button
@@ -824,7 +824,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           )}
         </main>
 
-        {/* Dedicated Mobile Bottom App Navigation Bar (hidden on PC) */}
+        {/* Dedicated Mobile / Handheld Bottom App Navigation Bar (hidden on PC) */}
         <nav
           aria-label="Navigasi bawah mobile"
           className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-end border-t border-slate-200/90 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.06)] lg:hidden"
@@ -841,56 +841,109 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <Link
-            href={hasAnyPermission(['inventory:read']) ? '/inventory' : '/master/items'}
+            href={
+              isBarrackPic
+                ? '/master/units'
+                : hasAnyPermission(['inventory:read'])
+                  ? '/inventory'
+                  : '/master/items'
+            }
             className={cn(
               'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
-              pathname.startsWith('/inventory') || pathname.startsWith('/master/items')
+              pathname.startsWith('/inventory') ||
+                pathname.startsWith('/master/items') ||
+                pathname.startsWith('/master/units')
                 ? 'text-blue-600'
                 : 'text-slate-500',
             )}
           >
-            <Boxes className="h-5 w-5" />
-            <span>Stok</span>
+            {isBarrackPic ? <Car className="h-5 w-5" /> : <Boxes className="h-5 w-5" />}
+            <span>{isBarrackPic ? 'Unit' : 'Stok'}</span>
           </Link>
 
-          {/* Floating Center Scan FAB */}
+          {/* Floating Center Scan / Action FAB */}
           <div className="flex flex-col items-center justify-center">
-            <button
-              type="button"
-              onClick={() => {
-                if (hasAnyPermission(['inventory:read'])) {
-                  setQuickScanOpen(true);
-                } else {
-                  setMobileOpen(true);
-                }
-              }}
-              aria-label="Quick Scan Barcode"
-              className="-mt-6 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-600/35 ring-4 ring-white active:scale-95 transition-transform cursor-pointer"
-            >
-              <ScanBarcode className="h-6 w-6" />
-            </button>
-            <span className="mt-0.5 text-[10px] font-bold text-blue-600">Scan</span>
+            {hasAnyPermission(['inventory:read']) && !isBarrackPic ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setQuickScanOpen(true)}
+                  aria-label="Quick Scan Barcode"
+                  className="-mt-6 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-600/35 ring-4 ring-white active:scale-95 transition-transform cursor-pointer"
+                >
+                  <ScanBarcode className="h-6 w-6" />
+                </button>
+                <span className="mt-0.5 text-[10px] font-bold text-blue-600">Scan</span>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/workshop"
+                  aria-label="Work Order"
+                  className="-mt-6 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-600/35 ring-4 ring-white active:scale-95 transition-transform"
+                >
+                  <Wrench className="h-6 w-6" />
+                </Link>
+                <span className="mt-0.5 text-[10px] font-bold text-blue-600">WO</span>
+              </>
+            )}
           </div>
 
-          <Link
-            href={hasAnyPermission(['receiving:read']) ? '/receiving' : '/purchasing'}
-            className={cn(
-              'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
-              pathname.startsWith('/receiving') || pathname.startsWith('/purchasing')
-                ? 'text-blue-600'
-                : 'text-slate-500',
-            )}
-          >
-            <PackageCheck className="h-5 w-5" />
-            <span>Masuk</span>
-          </Link>
+          {user?.role?.code === 'MECHANIC' || isBarrackPic || !hasAnyPermission(['receiving:read']) ? (
+            <Link
+              href={hasAnyPermission(['workshop:read']) ? '/workshop' : '/purchasing'}
+              className={cn(
+                'relative flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+                pathname.startsWith('/workshop') || pathname.startsWith('/purchasing')
+                  ? 'text-blue-600'
+                  : 'text-slate-500',
+              )}
+            >
+              <span className="relative">
+                {hasAnyPermission(['workshop:read']) ? (
+                  <Wrench className="h-5 w-5" />
+                ) : (
+                  <ShoppingCart className="h-5 w-5" />
+                )}
+                {taskBadges.workshop > 0 && hasAnyPermission(['workshop:read']) ? (
+                  <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white ring-2 ring-white">
+                    {taskBadges.workshop}
+                  </span>
+                ) : null}
+              </span>
+              <span>{hasAnyPermission(['workshop:read']) ? 'WO' : 'PO'}</span>
+            </Link>
+          ) : (
+            <Link
+              href="/receiving"
+              className={cn(
+                'relative flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+                pathname.startsWith('/receiving') ? 'text-blue-600' : 'text-slate-500',
+              )}
+            >
+              <span className="relative">
+                <PackageCheck className="h-5 w-5" />
+                {taskBadges.receiving > 0 ? (
+                  <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white ring-2 ring-white">
+                    {taskBadges.receiving}
+                  </span>
+                ) : null}
+              </span>
+              <span>Masuk</span>
+            </Link>
+          )}
 
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold text-slate-500 active:text-blue-600 cursor-pointer"
+            className="relative flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold text-slate-500 active:text-blue-600 cursor-pointer"
           >
-            <Menu className="h-5 w-5" />
+            <span className="relative">
+              <Menu className="h-5 w-5" />
+              {(myTasksQuery.data?.totalPending ?? 0) > 0 ? (
+                <span className="absolute -right-1.5 -top-0.5 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white" />
+              ) : null}
+            </span>
             <span>Menu</span>
           </button>
         </nav>

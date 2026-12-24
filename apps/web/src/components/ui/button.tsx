@@ -18,10 +18,10 @@ const variantClasses: Record<NonNullable<ButtonProps['variant']>, string> = {
 };
 
 const sizeClasses: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'h-8 px-3.5 text-xs font-semibold rounded-full',
-  md: 'h-9 px-4 text-xs font-semibold rounded-full',
+  sm: 'h-9 px-3.5 text-xs font-semibold rounded-full sm:h-8',
+  md: 'h-10 px-4 text-xs font-semibold rounded-full sm:h-9',
   lg: 'h-11 px-5 text-sm font-semibold rounded-full',
-  icon: 'h-9 w-9 rounded-full',
+  icon: 'h-10 w-10 rounded-full sm:h-9 sm:w-9',
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -31,7 +31,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          'inline-flex items-center justify-center gap-2 font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+          'inline-flex touch-manipulation items-center justify-center gap-2 font-medium transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
           variantClasses[variant],
           sizeClasses[size],
           className,
