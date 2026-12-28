@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ItemTypeValue, WorkOrderStatusValue } from '@wms/shared';
-import { BarcodeScanInput } from '@/components/shared/barcode-scanner';
+import { BarcodeScanInput, triggerScanHaptic } from '@/components/shared/barcode-scanner';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -298,12 +298,14 @@ function WarehouseIssueRow({
   onChange,
   verifiedCount = 0,
   justScanned = false,
+  layout = 'table',
 }: {
   reqItem: WoPartRequestRecord;
   value: IssueRowState;
   onChange: (patch: Partial<IssueRowState>) => void;
   verifiedCount?: number;
   justScanned?: boolean;
+  layout?: 'table' | 'card';
 }) {
   const isService = reqItem.item.itemType === 'SERVICE_LTS';
   const isVerified = verifiedCount > 0;
@@ -340,6 +342,134 @@ function WarehouseIssueRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [available, balancesQuery.isLoading, isService]);
 
+  const binControl = isService ? (
+    <span className="text-xs text-slate-500">Jasa / Non-Stok</span>
+  ) : (
+    <SearchableSelect
+      value={value.balanceId}
+      onChange={(balId) => {
+        const chosen = available.find((b) => b.id === balId);
+        if (chosen) {
+          onChange({ balanceId: balId, binId: chosen.binId, batchNo: chosen.batchNo });
+        } else {
+          onChange({ balanceId: '', binId: '', batchNo: '' });
+        }
+      }}
+      placeholder={
+        balancesQuery.isLoading
+          ? 'Memuat bin...'
+          : available.length === 0
+            ? 'Stok bin kosong'
+            : 'Pilih Bin Sumber...'
+      }
+      searchPlaceholder="Cari bin atau batch..."
+      required
+      options={available.map((b) => {
+        const avail = Math.max(0, Number(b.qtyOnHand) - Number(b.qtyReserved));
+        return {
+          value: b.id,
+          label: `${b.bin.warehouse.code}/${b.bin.code}${b.batchNo ? ` (${b.batchNo})` : ''}`,
+          sublabel: `Tersedia: ${formatNumberID(avail)}`,
+        };
+      })}
+    />
+  );
+
+  const qtyControl = (
+    <Input
+      type="number"
+      min={isService || isVerified ? '0.001' : '0'}
+      step="any"
+      value={value.qtyIssued}
+      disabled={!isService && !isVerified}
+      title={
+        !isService && !isVerified
+          ? 'Pindai barcode/QR barang terlebih dahulu untuk mengisi Qty Serah'
+          : undefined
+      }
+      onChange={(e) => onChange({ qtyIssued: Number(e.target.value) })}
+      className={cn(
+        'h-10 font-mono text-sm sm:h-9 sm:text-xs',
+        !isService && !isVerified && 'cursor-not-allowed bg-slate-50 text-slate-400',
+      )}
+      required
+    />
+  );
+
+  const priceControl = (
+    <Input
+      type="number"
+      min="0"
+      step="any"
+      value={value.unitPrice}
+      onChange={(e) => onChange({ unitPrice: Number(e.target.value) })}
+      placeholder="Harga (IDR)"
+      className="h-10 text-sm sm:h-9 sm:text-xs"
+      required
+    />
+  );
+
+  if (layout === 'card') {
+    return (
+      <div
+        className={cn(
+          'space-y-3 rounded-xl border p-3.5 transition-colors',
+          justScanned
+            ? 'border-emerald-400 bg-emerald-50/70'
+            : isVerified
+              ? 'border-emerald-200 bg-emerald-50/25'
+              : 'border-slate-200 bg-white',
+        )}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="font-mono text-sm font-bold text-slate-900">{reqItem.item.sku}</p>
+              {!isService ? (
+                isVerified ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                    <Check className="h-2.5 w-2.5" />
+                    Terverifikasi{verifiedCount > 1 ? ` (${verifiedCount}×)` : ''}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                    Belum dipindai
+                  </span>
+                )
+              ) : null}
+            </div>
+            <p className="mt-0.5 text-xs font-medium text-slate-700">{reqItem.item.name}</p>
+            {reqItem.notes ? (
+              <p className="mt-0.5 text-[11px] text-slate-500">Catatan: {reqItem.notes}</p>
+            ) : null}
+          </div>
+          <div className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-right">
+            <p className="text-[10px] font-medium text-slate-500">Diminta</p>
+            <p className="font-mono text-xs font-bold text-slate-900">
+              {formatNumberID(reqItem.qtyRequested)} {reqItem.item.uomCode}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <Label className="text-[11px] text-slate-600">Bin Sumber (Stok)</Label>
+          {binControl}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="space-y-1">
+            <Label className="text-[11px] text-slate-600">Qty Serah ({reqItem.item.uomCode})</Label>
+            {qtyControl}
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11px] text-slate-600">Harga (IDR)</Label>
+            {priceControl}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <tr
       className={cn(
@@ -367,72 +497,9 @@ function WarehouseIssueRow({
       <td className="py-3 pr-3 align-top font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
         {formatNumberID(reqItem.qtyRequested)} {reqItem.item.uomCode}
       </td>
-      <td className="py-3 pr-3 align-top min-w-[220px]">
-        {isService ? (
-          <span className="text-xs text-slate-400">Jasa / Non-Stok</span>
-        ) : (
-          <SearchableSelect
-            value={value.balanceId}
-            onChange={(balId) => {
-              const chosen = available.find((b) => b.id === balId);
-              if (chosen) {
-                onChange({ balanceId: balId, binId: chosen.binId, batchNo: chosen.batchNo });
-              } else {
-                onChange({ balanceId: '', binId: '', batchNo: '' });
-              }
-            }}
-            placeholder={
-              balancesQuery.isLoading
-                ? 'Memuat bin...'
-                : available.length === 0
-                  ? 'Stok bin kosong'
-                  : 'Pilih Bin Sumber...'
-            }
-            searchPlaceholder="Cari bin atau batch..."
-            required
-            options={available.map((b) => {
-              const avail = Math.max(0, Number(b.qtyOnHand) - Number(b.qtyReserved));
-              return {
-                value: b.id,
-                label: `${b.bin.warehouse.code}/${b.bin.code}${b.batchNo ? ` (${b.batchNo})` : ''}`,
-                sublabel: `Tersedia: ${formatNumberID(avail)}`,
-              };
-            })}
-          />
-        )}
-      </td>
-      <td className="py-3 pr-2 align-top w-24">
-        <Input
-          type="number"
-          min={isService || isVerified ? '0.001' : '0'}
-          step="any"
-          value={value.qtyIssued}
-          disabled={!isService && !isVerified}
-          title={
-            !isService && !isVerified
-              ? 'Pindai barcode/QR barang terlebih dahulu untuk mengisi Qty Serah'
-              : undefined
-          }
-          onChange={(e) => onChange({ qtyIssued: Number(e.target.value) })}
-          className={cn(
-            'h-9 text-xs font-mono',
-            !isService && !isVerified && 'cursor-not-allowed bg-slate-50 text-slate-400',
-          )}
-          required
-        />
-      </td>
-      <td className="py-3 align-top w-32">
-        <Input
-          type="number"
-          min="0"
-          step="any"
-          value={value.unitPrice}
-          onChange={(e) => onChange({ unitPrice: Number(e.target.value) })}
-          placeholder="Harga (IDR)"
-          className="h-9 text-xs"
-          required
-        />
-      </td>
+      <td className="py-3 pr-3 align-top min-w-[220px]">{binControl}</td>
+      <td className="py-3 pr-2 align-top w-24">{qtyControl}</td>
+      <td className="py-3 align-top w-32">{priceControl}</td>
     </tr>
   );
 }
@@ -526,6 +593,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
       );
 
       if (!matched) {
+        triggerScanHaptic('error');
         setScanError(
           `Kode "${rawCode}" tidak terdaftar pada permintaan sparepart WO ini. Periksa kembali barang fisik di rak.`,
         );
@@ -533,6 +601,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
         return;
       }
 
+      triggerScanHaptic('success');
       setScanError(null);
       const currentQty = Number(issueMap[matched.id]?.qtyIssued ?? 0);
       const alreadyFull = currentQty >= matched.qtyRequested;
@@ -1014,7 +1083,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                         </div>
                         <BarcodeScanInput
                           compact
-                          placeholder="Pindai barcode/QR SKU barang dari rak (scanner USB atau kamera)..."
+                          allowSoftKeyboardToggle
+                          placeholder="Pindai barcode/QR SKU barang dari rak (USB / kamera / handheld)..."
                           onScan={handlePickingScan}
                         />
                         {scanError ? (
@@ -1036,7 +1106,47 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       </div>
                     ) : null}
 
-                    <div className="overflow-x-auto">
+                    {/* Mobile / Handheld Single-Column Card View */}
+                    <div className="space-y-3 md:hidden">
+                      {pendingRequests.map((pr) => (
+                        <WarehouseIssueRow
+                          key={pr.id}
+                          layout="card"
+                          reqItem={pr}
+                          verifiedCount={verifiedScans[pr.id] ?? 0}
+                          justScanned={lastScannedReqId === pr.id}
+                          value={
+                            issueMap[pr.id] ?? {
+                              requestId: pr.id,
+                              balanceId: '',
+                              binId: '',
+                              batchNo: '',
+                              qtyIssued: pr.item.itemType === 'SERVICE_LTS' ? pr.qtyRequested : 0,
+                              unitPrice: Number(pr.item.defaultPrice ?? 0),
+                            }
+                          }
+                          onChange={(patch) =>
+                            setIssueMap((prev) => ({
+                              ...prev,
+                              [pr.id]: {
+                                ...(prev[pr.id] ?? {
+                                  requestId: pr.id,
+                                  balanceId: '',
+                                  binId: '',
+                                  batchNo: '',
+                                  qtyIssued: pr.item.itemType === 'SERVICE_LTS' ? pr.qtyRequested : 0,
+                                  unitPrice: Number(pr.item.defaultPrice ?? 0),
+                                }),
+                                ...patch,
+                              },
+                            }))
+                          }
+                        />
+                      ))}
+                    </div>
+
+                    {/* Desktop / Tablet Table View */}
+                    <div className="hidden overflow-x-auto md:block">
                       <table className="w-full text-left">
                         <thead className="border-b border-slate-200 text-[11px] font-bold text-slate-500">
                           <tr>

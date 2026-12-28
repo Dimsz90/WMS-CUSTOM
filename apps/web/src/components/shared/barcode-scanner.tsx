@@ -1,7 +1,16 @@
 'use client';
 
 import * as React from 'react';
-import { Camera, CheckCircle2, Flashlight, FlashlightOff, ScanBarcode, X, Zap } from 'lucide-react';
+import {
+  Camera,
+  CheckCircle2,
+  Flashlight,
+  FlashlightOff,
+  Keyboard,
+  ScanBarcode,
+  X,
+  Zap,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -937,6 +946,19 @@ export function CameraScannerModal({
   );
 }
 
+export function triggerScanHaptic(kind: 'success' | 'error' = 'success') {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try {
+    if (kind === 'error') {
+      navigator.vibrate([80, 50, 80]);
+    } else {
+      navigator.vibrate(35);
+    }
+  } catch {
+    // Ignore unsupported vibration environments
+  }
+}
+
 export interface BarcodeScanInputProps {
   onScan: (code: string) => void;
   placeholder?: string;
@@ -944,6 +966,8 @@ export interface BarcodeScanInputProps {
   className?: string;
   label?: string;
   compact?: boolean;
+  allowSoftKeyboardToggle?: boolean;
+  defaultHideSoftKeyboard?: boolean;
 }
 
 export function BarcodeScanInput({
@@ -953,11 +977,14 @@ export function BarcodeScanInput({
   className,
   label,
   compact = false,
+  allowSoftKeyboardToggle = false,
+  defaultHideSoftKeyboard = false,
 }: BarcodeScanInputProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [value, setValue] = React.useState('');
   const [cameraOpen, setCameraOpen] = React.useState(false);
   const [lastScanned, setLastScanned] = React.useState<string | null>(null);
+  const [hideSoftKb, setHideSoftKb] = React.useState(defaultHideSoftKeyboard);
 
   React.useEffect(() => {
     if (autoFocus) {
@@ -970,6 +997,7 @@ export function BarcodeScanInput({
       const cleaned = rawCode.trim();
       if (!cleaned) return;
       playScanBeep();
+      triggerScanHaptic('success');
       setLastScanned(cleaned);
       onScan(cleaned);
       setValue('');
@@ -989,6 +1017,7 @@ export function BarcodeScanInput({
           <Input
             ref={inputRef}
             value={value}
+            inputMode={hideSoftKb ? 'none' : 'text'}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="none"
@@ -1001,19 +1030,40 @@ export function BarcodeScanInput({
                 triggerScan(value);
               }
             }}
-            placeholder={placeholder}
+            placeholder={hideSoftKb ? 'Siap scan (keyboard virtual disembunyikan)...' : placeholder}
             className={cn(
               'rounded-full pl-9 font-mono',
               compact ? 'h-9 text-xs sm:h-8' : 'h-10 text-sm sm:h-9',
             )}
           />
         </div>
+        {allowSoftKeyboardToggle ? (
+          <Button
+            type="button"
+            variant={hideSoftKb ? 'secondary' : 'outline'}
+            size={compact ? 'sm' : 'md'}
+            onClick={() => {
+              setHideSoftKb((prev) => !prev);
+              requestAnimationFrame(() => inputRef.current?.focus());
+            }}
+            title={
+              hideSoftKb
+                ? 'Tampilkan keyboard layar untuk ketik manual'
+                : 'Sembunyikan keyboard layar (mode laser handheld)'
+            }
+            aria-label="Toggle keyboard layar"
+            className="shrink-0 px-2.5"
+          >
+            <Keyboard className="h-4 w-4" />
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="outline"
           size={compact ? 'sm' : 'md'}
           onClick={() => setCameraOpen(true)}
           title="Scan menggunakan kamera HP / webcam"
+          className="shrink-0"
         >
           <Camera className="h-3.5 w-3.5 text-blue-600" />
           <span className="hidden sm:inline">Scan Kamera</span>
