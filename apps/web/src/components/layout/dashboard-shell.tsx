@@ -381,7 +381,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     const collapsed = !isMobileDrawer && sidebarCollapsed;
 
     return (
-      <div className="flex h-full flex-col border-r border-slate-200/80 bg-white text-slate-800">
+      <div className="flex h-full flex-col border-r border-slate-200 bg-white text-slate-800">
         {/* Top Brand Header (Clean Stripe / Linear style) */}
         <div
           className={cn(
@@ -465,17 +465,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   href={section.href}
                   title={collapsed ? section.label : undefined}
                   className={cn(
-                    'relative flex min-h-[38px] items-center rounded-lg px-3 py-2 text-[13px] transition-colors',
+                    'relative flex min-h-[40px] items-center rounded-lg px-3 py-2 text-[13.5px] transition-colors',
                     collapsed ? 'justify-center px-2' : 'gap-2.5',
                     isActive
-                      ? 'bg-blue-50/90 font-semibold text-blue-700 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-r-full before:bg-blue-600'
-                      : 'font-medium text-slate-600 hover:bg-slate-100/70 hover:text-slate-900',
+                      ? 'bg-blue-50 font-semibold text-blue-700 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-r-full before:bg-blue-600'
+                      : 'font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900',
                   )}
                 >
                   <Icon
                     className={cn(
-                      'h-4 w-4 shrink-0',
-                      isActive ? 'text-blue-600' : 'text-slate-400',
+                      'h-[18px] w-[18px] shrink-0',
+                      isActive ? 'text-blue-600' : 'text-slate-500',
                     )}
                   />
                   {!collapsed ? <span className="truncate">{section.label}</span> : null}
@@ -632,7 +632,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-[#f8fafc]">
+    <div className="flex h-dvh w-full overflow-hidden bg-[#f1f5f9]">
       {/* Desktop Docked Sidebar (Collapsible) */}
       <aside
         className={cn(
@@ -658,7 +658,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* Right Column: Fixed Topbar + Independently Scrollable Main */}
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/95 px-3.5 backdrop-blur-md lg:h-16 lg:px-7">
+        <header className="z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:h-16 lg:px-7">
           {/* Mobile Brand + Active Title */}
           <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
             <Link href="/" className="flex shrink-0 items-center gap-2">
