@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import QRCode from 'qrcode';
-import { Layers, Loader2, Printer, QrCode, ScanBarcode } from 'lucide-react';
+import { Layers, Loader2, Plus, Printer, QrCode, ScanBarcode, Trash2 } from 'lucide-react';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -708,6 +709,289 @@ export function BatchGrnLabelDialog({
             </Button>
             <Button onClick={() => void handleBatchPrint()} disabled={totalStickers === 0 || printing}>
               {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+              Cetak {totalStickers} Stiker
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+interface SearchItemForLabel {
+  id: string;
+  sku: string;
+  barcode?: string | null;
+  name: string;
+  category?: { name: string } | null;
+}
+
+interface MultiItemLabelRow {
+  key: string;
+  itemId: string;
+  code: string;
+  title: string;
+  subtitle: string;
+  copies: number;
+}
+
+export function MultiItemLabelDialog({
+  open,
+  onOpenChange,
+  initialItems = [],
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialItems?: SearchItemForLabel[];
+}) {
+  const [format, setFormat] = React.useState<LabelFormat>('qr');
+  const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
+  const [showSequence, setShowSequence] = React.useState<boolean>(false);
+  const [pickerValue, setPickerValue] = React.useState('');
+  const [rows, setRows] = React.useState<MultiItemLabelRow[]>([]);
+  const [printing, setPrinting] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    if (initialItems.length > 0) {
+      setRows(
+        initialItems.map((it) => ({
+          key: it.id,
+          itemId: it.id,
+          code: it.barcode || it.sku,
+          title: it.name,
+          subtitle: `SKU: ${it.sku}${it.category?.name ? ` • ${it.category.name}` : ''}`,
+          copies: 1,
+        })),
+      );
+    } else {
+      setRows([]);
+    }
+    setPickerValue('');
+  }, [open, initialItems]);
+
+  const handleAddItem = (_itemId: string, chosen?: SearchItemForLabel | null) => {
+    if (!chosen) return;
+    setPickerValue('');
+    setRows((prev) => {
+      const existing = prev.find((r) => r.itemId === chosen.id);
+      if (existing) {
+        return prev.map((r) =>
+          r.itemId === chosen.id ? { ...r, copies: Math.min(200, r.copies + 1) } : r,
+        );
+      }
+      return [
+        ...prev,
+        {
+          key: chosen.id,
+          itemId: chosen.id,
+          code: chosen.barcode || chosen.sku,
+          title: chosen.name,
+          subtitle: `SKU: ${chosen.sku}${chosen.category?.name ? ` • ${chosen.category.name}` : ''}`,
+          copies: 1,
+        },
+      ];
+    });
+  };
+
+  const totalStickers = rows.reduce((sum, r) => sum + Math.max(0, r.copies), 0);
+
+  const handlePrint = async () => {
+    if (totalStickers <= 0) return;
+    setPrinting(true);
+    try {
+      await printBatchLabels(
+        rows.map((r) => ({
+          code: r.code,
+          title: r.title,
+          subtitle: r.subtitle,
+          copies: r.copies,
+        })),
+        { format, paperSize, showSequence },
+      );
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Cetak Banyak Label Item Sekaligus"
+      description="Cari & tambahkan beberapa item berbeda, atur jumlah stiker tiap item, lalu cetak dalam satu kali print."
+      maxWidthClassName="max-w-2xl"
+    >
+      <div className="space-y-4">
+        {/* Format & Paper Controls */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label className="text-[11px] text-slate-500">Format Label</Label>
+            <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+              <button
+                type="button"
+                onClick={() => setFormat('qr')}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  format === 'qr' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600',
+                )}
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                QR Code
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormat('barcode')}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  format === 'barcode' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600',
+                )}
+              >
+                <ScanBarcode className="h-3.5 w-3.5" />
+                Code-128
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-[11px] text-slate-500">Ukuran Printer</Label>
+            <div className="mt-1 grid grid-cols-3 gap-1">
+              {(Object.keys(PAPER_SIZE_META) as LabelPaperSize[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPaperSize(key)}
+                  className={cn(
+                    'rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer',
+                    paperSize === key
+                      ? 'border-blue-600 bg-blue-50 text-blue-700'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                  )}
+                >
+                  {key === 'thermal_50x30' ? '50×30mm' : key === 'thermal_100x50' ? '100×50mm' : 'A4 Grid'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Search & Add Item */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <Label className="text-[11px] font-semibold text-slate-700">
+            Tambah Item ke Antrean Cetak
+          </Label>
+          <div className="mt-1.5 flex items-center gap-2">
+            <div className="flex-1">
+              <AsyncSearchableSelect<SearchItemForLabel>
+                value={pickerValue}
+                onChange={handleAddItem}
+                endpoint="/items"
+                placeholder="Cari SKU / Barcode / Nama item untuk ditambahkan..."
+                searchPlaceholder="Ketik SKU atau nama barang..."
+                mapOption={(it) => ({
+                  value: it.id,
+                  label: `${it.sku} — ${it.name}`,
+                  sublabel: it.barcode ? `Barcode: ${it.barcode}` : it.category?.name,
+                })}
+              />
+            </div>
+            <span className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-500 sm:inline-flex">
+              <Plus className="h-3.5 w-3.5" />
+              Otomatis masuk
+            </span>
+          </div>
+        </div>
+
+        {/* Queue Table */}
+        <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200">
+          {rows.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-500">
+              Belum ada item dipilih. Cari dan pilih item pada kolom di atas untuk mulai menyusun daftar cetak.
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+                <tr>
+                  <th className="px-3 py-2">Item &amp; Kode Label</th>
+                  <th className="w-28 px-3 py-2 text-center">Jml Stiker</th>
+                  <th className="w-12 px-2 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r) => (
+                  <tr key={r.key}>
+                    <td className="px-3 py-2">
+                      <p className="font-mono font-bold text-slate-900">{r.code}</p>
+                      <p className="text-[11px] font-medium text-slate-700">{r.title}</p>
+                      <p className="text-[10px] text-slate-500">{r.subtitle}</p>
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      <Input
+                        type="number"
+                        noFormat
+                        min={1}
+                        max={200}
+                        value={r.copies}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((row) =>
+                              row.key === r.key
+                                ? {
+                                    ...row,
+                                    copies: Math.min(200, Math.max(1, Number(e.target.value) || 1)),
+                                  }
+                                : row,
+                            ),
+                          )
+                        }
+                        className="mx-auto h-8 w-20 text-center font-mono text-xs font-bold"
+                      />
+                    </td>
+                    <td className="px-2 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setRows((prev) => prev.filter((row) => row.key !== r.key))}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        aria-label={`Hapus ${r.code}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+            <span>
+              <strong className="font-mono text-slate-900">{rows.length}</strong> jenis item ·{' '}
+              <strong className="font-mono text-slate-900">{totalStickers}</strong> stiker
+            </span>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={showSequence}
+                onChange={(e) => setShowSequence(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300"
+              />
+              Nomor urut (1/N)
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            {rows.length > 0 ? (
+              <Button variant="ghost" size="sm" onClick={() => setRows([])}>
+                Kosongkan
+              </Button>
+            ) : null}
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Batal
+            </Button>
+            <Button onClick={() => void handlePrint()} disabled={totalStickers === 0 || printing}>
+              {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
               Cetak {totalStickers} Stiker
             </Button>
           </div>

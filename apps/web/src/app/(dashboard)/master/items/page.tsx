@@ -25,7 +25,7 @@ import {
   type UomInput,
   type UpdateItemInput,
 } from '@wms/shared';
-import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
+import { BarcodeLabelDialog, MultiItemLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { DataTable } from '@/components/shared/data-table';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
@@ -167,6 +167,7 @@ export default function MasterItemsPage() {
   const [catDialogOpen, setCatDialogOpen] = React.useState(false);
   const [uomDialogOpen, setUomDialogOpen] = React.useState(false);
   const [labelItem, setLabelItem] = React.useState<ItemRecord | null>(null);
+  const [multiLabelOpen, setMultiLabelOpen] = React.useState(false);
 
   const canCreate = hasPermission('master.item:create');
   const canUpdate = hasPermission('master.item:update');
@@ -648,20 +649,26 @@ export default function MasterItemsPage() {
             Kelola katalog barang, unit CBU, komponen CKD/SKD, kategori, satuan, dan mode pelacakan stok.
           </p>
         </div>
-        {canCreate ? (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setCatDialogOpen(true)}>
-              + Kategori
-            </Button>
-            <Button variant="outline" onClick={() => setUomDialogOpen(true)}>
-              + Satuan
-            </Button>
-            <Button onClick={openCreateDialog} className="min-h-[42px]">
-              <Plus className="h-4 w-4" />
-              Tambah Item
-            </Button>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setMultiLabelOpen(true)}>
+            <QrCode className="h-4 w-4" />
+            Cetak Banyak Label
+          </Button>
+          {canCreate ? (
+            <>
+              <Button variant="outline" onClick={() => setCatDialogOpen(true)}>
+                + Kategori
+              </Button>
+              <Button variant="outline" onClick={() => setUomDialogOpen(true)}>
+                + Satuan
+              </Button>
+              <Button onClick={openCreateDialog} className="min-h-[42px]">
+                <Plus className="h-4 w-4" />
+                Tambah Item
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <DataTable
@@ -1354,6 +1361,11 @@ export default function MasterItemsPage() {
         code={labelItem?.barcode || labelItem?.sku || ''}
         title={labelItem?.name || ''}
         subtitle={labelItem ? `SKU: ${labelItem.sku} • ${labelItem.category?.name ?? ''}` : undefined}
+      />
+
+      <MultiItemLabelDialog
+        open={multiLabelOpen}
+        onOpenChange={setMultiLabelOpen}
       />
     </div>
   );
