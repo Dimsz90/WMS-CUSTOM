@@ -35,6 +35,7 @@ export function SearchableSelect({
 }: SearchableSelectProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const fieldId = React.useId();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
 
@@ -83,6 +84,7 @@ export function SearchableSelect({
       {/* Native hidden input for HTML5 required validation inside <form> */}
       {required ? (
         <input
+          id={`${fieldId}-req`}
           tabIndex={-1}
           value={value}
           onChange={() => {}}
@@ -133,6 +135,7 @@ export function SearchableSelect({
             <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
             <input
               ref={searchInputRef}
+              id={`${fieldId}-search`}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

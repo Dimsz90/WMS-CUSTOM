@@ -50,6 +50,7 @@ export function AsyncSearchableSelect<T>({
 }: AsyncSearchableSelectProps<T>) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const fieldId = React.useId();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [debouncedQuery, setDebouncedQuery] = React.useState('');
@@ -145,6 +146,7 @@ export function AsyncSearchableSelect<T>({
     <div ref={containerRef} className={cn('relative w-full', className)}>
       {required ? (
         <input
+          id={`${fieldId}-req`}
           tabIndex={-1}
           value={value}
           onChange={() => {}}
@@ -200,6 +202,7 @@ export function AsyncSearchableSelect<T>({
             )}
             <input
               ref={searchInputRef}
+              id={`${fieldId}-search`}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

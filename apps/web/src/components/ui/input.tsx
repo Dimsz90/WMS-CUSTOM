@@ -70,7 +70,9 @@ function parseUserNumberInput(
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type = 'text', noFormat = false, value, defaultValue, onChange, onBlur, onFocus, min, placeholder, ...props }, ref) => {
+  ({ className, id, type = 'text', noFormat = false, value, defaultValue, onChange, onBlur, onFocus, min, placeholder, ...props }, ref) => {
+    const generatedId = React.useId();
+    const resolvedId = id ?? (props.name ? undefined : generatedId);
     const isNumber = type === 'number';
     const allowNegative = min === undefined || Number(min) < 0;
 
@@ -106,6 +108,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       return (
         <input
           ref={ref}
+          id={resolvedId}
           type={type}
           value={value}
           defaultValue={defaultValue}
@@ -126,6 +129,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <input
         ref={ref}
+        id={resolvedId}
         type="text"
         inputMode="decimal"
         value={displayText}
