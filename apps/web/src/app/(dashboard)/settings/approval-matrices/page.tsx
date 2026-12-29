@@ -14,6 +14,7 @@ import {
   type UpdateApprovalMatrixInput,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -92,7 +93,7 @@ export default function ApprovalMatricesPage() {
     mutationFn: (payload: CreateApprovalMatrixInput) =>
       apiClient.post<ApprovalMatrixRecord>('/approval-matrices', payload),
     onSuccess: () => {
-      toast.success('Aturan matriks persetujuan berhasil ditambahkan.');
+      toast.success('Aturan ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['approval-matrices'] });
       setDialogOpen(false);
     },
@@ -105,7 +106,7 @@ export default function ApprovalMatricesPage() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateApprovalMatrixInput }) =>
       apiClient.put<ApprovalMatrixRecord>(`/approval-matrices/${id}`, payload),
     onSuccess: () => {
-      toast.success('Aturan matriks persetujuan berhasil diperbarui.');
+      toast.success('Aturan disimpan.');
       queryClient.invalidateQueries({ queryKey: ['approval-matrices'] });
       setDialogOpen(false);
       setEditingRule(null);
@@ -118,7 +119,7 @@ export default function ApprovalMatricesPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/approval-matrices/${id}`),
     onSuccess: () => {
-      toast.success('Aturan matriks persetujuan berhasil dihapus.');
+      toast.success('Aturan dihapus.');
       queryClient.invalidateQueries({ queryKey: ['approval-matrices'] });
     },
     onError: (err) => {
@@ -173,22 +174,22 @@ export default function ApprovalMatricesPage() {
   const columns: ColumnDef<ApprovalMatrixRecord, unknown>[] = [
     {
       accessorKey: 'moduleName',
-      header: 'Modul Transaksi',
-      cell: ({ row }) => <span className="font-mono text-xs font-semibold">{row.original.moduleName}</span>,
+      header: 'Modul',
+      cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.moduleName}</span>,
     },
     {
       accessorKey: 'minAmount',
-      header: 'Batas Nominal (IDR)',
+      header: 'Rentang Nominal',
       cell: ({ row }) => (
-        <span className="text-sm font-medium text-slate-900">
-          {formatCurrencyIDR(row.original.minAmount)} &mdash;{' '}
-          {row.original.maxAmount !== null ? formatCurrencyIDR(row.original.maxAmount) : 'Tanpa Batas'}
+        <span className="text-sm font-medium tabular-nums text-slate-900">
+          {formatCurrencyIDR(row.original.minAmount)} &ndash;{' '}
+          {row.original.maxAmount !== null ? formatCurrencyIDR(row.original.maxAmount) : 'Tanpa batas'}
         </span>
       ),
     },
     {
       id: 'requiredRole',
-      header: 'Role Penyetuju',
+      header: 'Penyetuju',
       enableSorting: false,
       cell: ({ row }) => <Badge variant="outline">{row.original.requiredRole?.name}</Badge>,
     },
@@ -236,8 +237,8 @@ export default function ApprovalMatricesPage() {
 
   if (!hasPermission('approval_matrix:read')) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-        Anda tidak memiliki izin akses untuk melihat halaman Matriks Persetujuan.
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        Anda tidak memiliki akses ke halaman ini.
       </div>
     );
   }
@@ -246,20 +247,17 @@ export default function ApprovalMatricesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Matriks Persetujuan</h1>
-          <p className="text-sm text-slate-600">
-            Atur jenjang persetujuan berdasarkan modul transaksi dan rentang nominal (IDR).
-          </p>
-        </div>
-        {canCreate ? (
-          <Button onClick={openCreateDialog} className="min-h-[42px]">
-            <Plus className="h-4 w-4" />
-            Tambah Aturan
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Matriks Persetujuan"
+        actions={
+          canCreate ? (
+            <Button onClick={openCreateDialog}>
+              <Plus className="h-4 w-4" />
+              Tambah Aturan
+            </Button>
+          ) : null
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -275,7 +273,7 @@ export default function ApprovalMatricesPage() {
           setSearch(val);
           setPage(1);
         }}
-        searchPlaceholder="Cari nama modul..."
+        searchPlaceholder="Cari modul…"
         page={page}
         onPageChange={setPage}
         sortBy={sortBy}
@@ -285,7 +283,7 @@ export default function ApprovalMatricesPage() {
           setSortOrder(order);
           setPage(1);
         }}
-        emptyTitle="Belum ada aturan matriks persetujuan"
+        emptyTitle="Belum ada aturan persetujuan."
       />
 
       <Dialog
@@ -294,11 +292,11 @@ export default function ApprovalMatricesPage() {
           setDialogOpen(open);
           if (!open) setEditingRule(null);
         }}
-        title={editingRule ? 'Ubah Aturan Persetujuan' : 'Tambah Aturan Persetujuan'}
+        title={editingRule ? 'Ubah Aturan' : 'Tambah Aturan'}
       >
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div>
-            <Label htmlFor="moduleName">Modul Transaksi</Label>
+            <Label htmlFor="moduleName">Modul</Label>
             <Select id="moduleName" {...form.register('moduleName')}>
               {MODULE_OPTIONS.map((mod) => (
                 <option key={mod} value={mod}>
@@ -313,7 +311,7 @@ export default function ApprovalMatricesPage() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="minAmount">Nominal Minimum (IDR)</Label>
+              <Label htmlFor="minAmount">Minimum (IDR)</Label>
               <Input
                 id="minAmount"
                 type="number"
@@ -332,13 +330,13 @@ export default function ApprovalMatricesPage() {
               ) : null}
             </div>
             <div>
-              <Label htmlFor="maxAmount">Nominal Maksimum (Opsional)</Label>
+              <Label htmlFor="maxAmount">Maksimum (IDR)</Label>
               <Input
                 id="maxAmount"
                 type="number"
                 min={0}
                 step="1000"
-                placeholder="Kosong = tanpa batas"
+                placeholder="Tanpa batas"
                 value={form.watch('maxAmount') ?? ''}
                 onChange={(e) =>
                   form.setValue('maxAmount', e.target.value === '' ? null : Number(e.target.value), {
@@ -356,7 +354,7 @@ export default function ApprovalMatricesPage() {
           <div>
             <Label htmlFor="requiredRoleId">Role Penyetuju</Label>
             <Select id="requiredRoleId" {...form.register('requiredRoleId')}>
-              <option value="">Pilih Role...</option>
+              <option value="">Pilih role</option>
               {(rolesQuery.data?.data ?? []).map((role) => (
                 <option key={role.id} value={role.id}>
                   {role.name} ({role.code})
@@ -370,7 +368,7 @@ export default function ApprovalMatricesPage() {
 
           <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" className="h-4 w-4 rounded border-slate-300" {...form.register('isActive')} />
-            Aturan Aktif
+            Aktif
           </label>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -379,7 +377,7 @@ export default function ApprovalMatricesPage() {
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {editingRule ? 'Simpan Perubahan' : 'Simpan Aturan'}
+              Simpan
             </Button>
           </div>
         </form>

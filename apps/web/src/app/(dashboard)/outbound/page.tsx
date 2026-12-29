@@ -13,6 +13,7 @@ import {
 } from '@wms/shared';
 import { BarcodeScanInput } from '@/components/shared/barcode-scanner';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -213,7 +214,6 @@ export default function OutboundPage() {
     [itemBalancesQuery.data],
   );
 
-  // Auto-select first available bin + batch/VIN when item changes in Reserve modal
   React.useEffect(() => {
     if (!reserveSo || !selectedReserveSoItem) return;
     if (itemBalancesQuery.isLoading) return;
@@ -255,7 +255,6 @@ export default function OutboundPage() {
     [reservedSosQuery.data, dispatchDo],
   );
 
-  // Auto-select first SO item with reserved qty when Picking & Dispatch modal opens
   React.useEffect(() => {
     if (!dispatchDo || !dispatchSoDetail) return;
     if (dispatchSoItemId) return;
@@ -290,7 +289,6 @@ export default function OutboundPage() {
     [dispatchBalancesQuery.data],
   );
 
-  // Auto-select first reserved bin + batch/VIN when item changes in Picking & Dispatch modal
   React.useEffect(() => {
     if (!dispatchDo || !selectedDispatchSoItem) return;
     if (dispatchBalancesQuery.isLoading) return;
@@ -318,7 +316,7 @@ export default function OutboundPage() {
         items: soLines,
       }),
     onSuccess: () => {
-      toast.success('Sales Order berhasil dibuat.');
+      toast.success('SO dibuat.');
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
       setCreateSoOpen(false);
     },
@@ -339,7 +337,7 @@ export default function OutboundPage() {
         ],
       }),
     onSuccess: () => {
-      toast.success('Stok Sales Order berhasil direservasi.');
+      toast.success('Stok direservasi.');
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
@@ -359,13 +357,13 @@ export default function OutboundPage() {
         allocationsToRelease: [],
       }),
     onSuccess: () => {
-      toast.success('Sales Order dibatalkan & seluruh reservasi stok dilepas kembali.');
+      toast.success('SO dibatalkan.');
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
       setCancelSo(null);
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membatalkan Sales Order.'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membatalkan SO.'),
   });
 
   const createDoMutation = useMutation({
@@ -376,7 +374,7 @@ export default function OutboundPage() {
         driverInfo: driverInfo || null,
       }),
     onSuccess: () => {
-      toast.success('Draft Delivery Order berhasil dibuat.');
+      toast.success('Draft DO dibuat.');
       queryClient.invalidateQueries({ queryKey: ['delivery-orders'] });
       setCreateDoOpen(false);
     },
@@ -386,7 +384,7 @@ export default function OutboundPage() {
   const deliverMutation = useMutation({
     mutationFn: (id: string) => apiClient.post(`/delivery-orders/${id}/deliver`),
     onSuccess: () => {
-      toast.success('Delivery Order ditandai DELIVERED.');
+      toast.success('DO ditandai terkirim.');
       queryClient.invalidateQueries({ queryKey: ['delivery-orders'] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal memperbarui DO.'),
@@ -406,7 +404,7 @@ export default function OutboundPage() {
         ],
       }),
     onSuccess: () => {
-      toast.success('Delivery Order diberangkatkan (DISPATCHED) & stok reserved dipotong.');
+      toast.success('DO diberangkatkan.');
       queryClient.invalidateQueries({ queryKey: ['delivery-orders'] });
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
@@ -419,7 +417,7 @@ export default function OutboundPage() {
   const soColumns: ColumnDef<SalesOrderRecord>[] = [
     {
       accessorKey: 'soNumber',
-      header: 'No. Sales Order',
+      header: 'No. SO',
       cell: ({ row }) => (
         <div>
           <p className="font-mono font-semibold text-slate-900">{row.original.soNumber}</p>
@@ -429,12 +427,12 @@ export default function OutboundPage() {
     },
     {
       id: 'customer',
-      header: 'Customer / Dealer',
-      cell: ({ row }) => <span className="font-medium text-slate-800">{row.original.customer.name}</span>,
+      header: 'Customer',
+      cell: ({ row }) => <span className="font-medium text-slate-900">{row.original.customer.name}</span>,
     },
     {
       id: 'summary',
-      header: 'Ringkasan Item & Status Alokasi',
+      header: 'Alokasi Item',
       cell: ({ row }) => (
         <div className="space-y-1 text-xs">
           {row.original.items.map((it) => {
@@ -445,16 +443,16 @@ export default function OutboundPage() {
             const remaining = Math.max(0, ord - fulfilled);
             return (
               <div key={it.id} className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-                <span className="font-bold text-zinc-950">{it.item.sku}</span>
-                <span className="text-zinc-700">
+                <span className="font-semibold text-slate-900">{it.item.sku}</span>
+                <span className="tabular-nums text-slate-600">
                   {formatNumberID(fulfilled)}/{formatNumberID(ord)}
                 </span>
                 {picked >= ord ? (
                   <Badge variant="success">Terkirim</Badge>
                 ) : remaining === 0 ? (
-                  <Badge variant="secondary">Full Reserved</Badge>
+                  <Badge variant="secondary">Reserved</Badge>
                 ) : (
-                  <Badge variant="warning">Belum Reserved: {formatNumberID(remaining)}</Badge>
+                  <Badge variant="warning">Kurang {formatNumberID(remaining)}</Badge>
                 )}
               </div>
             );
@@ -483,14 +481,14 @@ export default function OutboundPage() {
               }}
             >
               <Lock className="h-3.5 w-3.5" />
-              Reservasi Stok
+              Reservasi
             </Button>
             <Button
               size="sm"
               variant="outline"
               className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
               onClick={() => setCancelSo(row.original)}
-              title="Batalkan SO & lepas reservasi stok"
+              title="Batalkan SO"
             >
               <XCircle className="h-3.5 w-3.5" />
               Batalkan
@@ -503,17 +501,17 @@ export default function OutboundPage() {
   const doColumns: ColumnDef<DeliveryOrderRecord>[] = [
     {
       accessorKey: 'doNumber',
-      header: 'No. Delivery Order',
+      header: 'No. DO',
       cell: ({ row }) => (
         <div>
           <p className="font-mono font-semibold text-slate-900">{row.original.doNumber}</p>
-          <p className="text-xs text-slate-500">Kirim: {formatDateTimeID(row.original.shippingDate)}</p>
+          <p className="text-xs text-slate-500">{formatDateTimeID(row.original.shippingDate)}</p>
         </div>
       ),
     },
     {
       id: 'so',
-      header: 'Referensi SO & Customer',
+      header: 'SO & Customer',
       cell: ({ row }) => (
         <div>
           <p className="font-mono text-sm font-medium text-slate-900">{row.original.salesOrder.soNumber}</p>
@@ -524,7 +522,7 @@ export default function OutboundPage() {
     {
       accessorKey: 'driverInfo',
       header: 'Armada / Pengemudi',
-      cell: ({ row }) => <span className="text-sm text-slate-700">{row.original.driverInfo || '-'}</span>,
+      cell: ({ row }) => <span className="text-sm text-slate-700">{row.original.driverInfo || '—'}</span>,
     },
     {
       accessorKey: 'status',
@@ -550,13 +548,13 @@ export default function OutboundPage() {
               }}
             >
               <Send className="h-3.5 w-3.5" />
-              Picking &amp; Dispatch
+              Dispatch
             </Button>
           ) : null}
           {canUpdate && row.original.status === 'DISPATCHED' ? (
             <Button size="sm" onClick={() => deliverMutation.mutate(row.original.id)}>
               <CheckCircle2 className="h-3.5 w-3.5" />
-              Tandai Delivered
+              Delivered
             </Button>
           ) : null}
           <Button
@@ -583,10 +581,11 @@ export default function OutboundPage() {
                   })),
                 });
               } catch {
-                toast.error('Gagal memuat rincian item untuk mencetak Surat Jalan.');
+                toast.error('Gagal memuat detail SO.');
               }
             }}
             title="Cetak Surat Jalan"
+            aria-label="Cetak Surat Jalan"
           >
             <Printer className="h-3.5 w-3.5" />
           </Button>
@@ -596,27 +595,24 @@ export default function OutboundPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Outbound (Sales Order & Delivery Order)</h1>
-          <p className="text-sm text-slate-500">
-            Kelola pesanan dealer/fleet, reservasi stok, dan pengiriman unit serta sparepart.
-          </p>
-        </div>
-        {canCreate ? (
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setCreateDoOpen(true)}>
-              <Send className="h-4 w-4" />
-              Buat DO
-            </Button>
-            <Button onClick={() => setCreateSoOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Buat SO Baru
-            </Button>
-          </div>
-        ) : null}
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Sales & Delivery Order"
+        actions={
+          canCreate ? (
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setCreateDoOpen(true)}>
+                <Send className="h-4 w-4" />
+                Buat DO
+              </Button>
+              <Button size="sm" onClick={() => setCreateSoOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Buat SO
+              </Button>
+            </div>
+          ) : null
+        }
+      />
 
       <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
         <button
@@ -626,11 +622,11 @@ export default function OutboundPage() {
             setPage(1);
           }}
           className={cn(
-            'rounded-md px-4 py-2 text-sm font-medium transition-colors cursor-pointer',
+            'cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
             tab === 'so' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900',
           )}
         >
-          Sales Orders (SO)
+          Sales Order (SO)
         </button>
         <button
           type="button"
@@ -639,11 +635,11 @@ export default function OutboundPage() {
             setPage(1);
           }}
           className={cn(
-            'rounded-md px-4 py-2 text-sm font-medium transition-colors cursor-pointer',
+            'cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
             tab === 'do' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900',
           )}
         >
-          Delivery Orders (DO)
+          Delivery Order (DO)
         </button>
       </div>
 
@@ -694,7 +690,7 @@ export default function OutboundPage() {
             setSearch(v);
             setPage(1);
           }}
-          searchPlaceholder="Cari No. DO atau No. SO..."
+          searchPlaceholder="Cari No. DO atau SO..."
           page={page}
           onPageChange={setPage}
           filters={
@@ -718,7 +714,7 @@ export default function OutboundPage() {
       )}
 
       {/* Modal Buat SO */}
-      <Dialog open={createSoOpen} onOpenChange={setCreateSoOpen} title="Buat Sales Order Baru">
+      <Dialog open={createSoOpen} onOpenChange={setCreateSoOpen} title="Buat Sales Order">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -727,13 +723,13 @@ export default function OutboundPage() {
           className="space-y-4"
         >
           <div>
-            <Label>Customer / Dealer</Label>
+            <Label>Customer *</Label>
             <AsyncSearchableSelect<CustomerOption>
               value={customerId}
               onChange={(val) => setCustomerId(val)}
               endpoint="/customers"
-              placeholder="Cari & Pilih Customer..."
-              searchPlaceholder="Ketik kode atau nama customer..."
+              placeholder="Pilih customer..."
+              searchPlaceholder="Cari customer..."
               required
               mapOption={(c) => ({
                 value: c.id,
@@ -743,7 +739,7 @@ export default function OutboundPage() {
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label>Item Order</Label>
+              <Label>Item *</Label>
               <Button
                 type="button"
                 size="sm"
@@ -764,8 +760,8 @@ export default function OutboundPage() {
                     setSoLines(next);
                   }}
                   endpoint="/items"
-                  placeholder="Cari & Pilih Item..."
-                  searchPlaceholder="Ketik SKU, barcode, atau nama item..."
+                  placeholder="Pilih item..."
+                  searchPlaceholder="Cari SKU atau nama..."
                   required
                   mapOption={(it) => ({
                     value: it.id,
@@ -792,7 +788,7 @@ export default function OutboundPage() {
                     size="sm"
                     onClick={() => setSoLines((p) => p.filter((_, i) => i !== idx))}
                   >
-                    <Trash2 className="h-4 w-4 text-red-500" />
+                    <Trash2 className="h-4 w-4 text-rose-500" />
                   </Button>
                 ) : null}
               </div>
@@ -818,8 +814,7 @@ export default function OutboundPage() {
             setReserveErrorMsg(null);
           }
         }}
-        title={`Reservasi Stok — ${reserveSo?.soNumber ?? ''}`}
-        description="Periksa ketersediaan stok real-time per bin sebelum melakukan reservasi."
+        title={`Reservasi Stok · ${reserveSo?.soNumber ?? ''}`}
         maxWidthClassName="max-w-2xl"
       >
         <form
@@ -831,20 +826,17 @@ export default function OutboundPage() {
           className="space-y-4"
         >
           {reserveErrorMsg ? (
-            <div className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 p-3 text-xs text-red-900">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-              <div>
-                <p className="font-bold">Reservasi Ditolak</p>
-                <p className="mt-0.5">{reserveErrorMsg}</p>
-              </div>
+            <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <p>{reserveErrorMsg}</p>
             </div>
           ) : null}
 
           <BarcodeScanInput
-            label="Scan Barcode Item / Bin / VIN untuk Picking"
+            label="Scan Barcode"
             autoFocus
             compact
-            placeholder="Scan SKU, kode Bin, atau VIN lalu Enter..."
+            placeholder="Scan SKU, bin, atau VIN..."
             onScan={(code) => {
               const normalized = code.trim().toLowerCase();
               const matchedItem = (reserveSo?.items ?? []).find(
@@ -852,7 +844,7 @@ export default function OutboundPage() {
               );
               if (matchedItem) {
                 setAllocSoItemId(matchedItem.id);
-                toast.success(`Item SO dipilih: ${matchedItem.item.sku}`);
+                toast.success(`Item dipilih: ${matchedItem.item.sku}`);
                 return;
               }
               const matchedBin = (binsQuery.data?.data ?? []).find(
@@ -860,15 +852,15 @@ export default function OutboundPage() {
               );
               if (matchedBin) {
                 setAllocBinId(matchedBin.id);
-                toast.success(`Bin sumber dipilih: ${matchedBin.code}`);
+                toast.success(`Bin dipilih: ${matchedBin.code}`);
                 return;
               }
               setAllocVin(code.trim());
-              toast.success(`VIN/Kode diisi: ${code.trim()}`);
+              toast.success(`VIN diisi: ${code.trim()}`);
             }}
           />
           <div>
-            <Label>Item Order</Label>
+            <Label>Item Order *</Label>
             <Select
               value={allocSoItemId}
               onChange={(e) => {
@@ -881,14 +873,13 @@ export default function OutboundPage() {
                 const sisa = Math.max(0, Number(it.qtyOrdered) - Number(it.qtyReserved) - Number(it.qtyPicked));
                 return (
                   <option key={it.id} value={it.id}>
-                    {it.item.sku} — {it.item.name} (Sisa butuh reservasi: {formatNumberID(sisa)})
+                    {it.item.sku} — {it.item.name} (Sisa: {formatNumberID(sisa)})
                   </option>
                 );
               })}
             </Select>
           </div>
 
-          {/* Live Stock Availability Panel */}
           {selectedReserveSoItem ? (
             (() => {
               const rows = itemBalancesQuery.data?.data ?? [];
@@ -906,33 +897,32 @@ export default function OutboundPage() {
                   Number(selectedReserveSoItem.qtyPicked),
               );
               return (
-                <div className="space-y-2 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-xs">
+                <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-zinc-900">
-                      Ketersediaan Stok Real-Time ({selectedReserveSoItem.item.sku})
+                    <span className="font-semibold text-slate-900">
+                      Stok Tersedia · {selectedReserveSoItem.item.sku}
                     </span>
                     {itemBalancesQuery.isLoading ? (
-                      <span className="text-zinc-500">Mengecek saldo...</span>
+                      <span className="text-slate-500">Memuat...</span>
                     ) : totalAvail === 0 ? (
-                      <Badge variant="destructive">Stok Tersedia Kosong (0)</Badge>
+                      <Badge variant="destructive">Kosong (0)</Badge>
                     ) : totalAvail < needed ? (
                       <Badge variant="warning">
-                        Stok Kurang: Tersedia {formatNumberID(totalAvail)} / Butuh {formatNumberID(needed)}
+                        Tersedia {formatNumberID(totalAvail)} / Butuh {formatNumberID(needed)}
                       </Badge>
                     ) : (
-                      <Badge variant="success">Stok Cukup (Tersedia {formatNumberID(totalAvail)})</Badge>
+                      <Badge variant="success">Tersedia {formatNumberID(totalAvail)}</Badge>
                     )}
                   </div>
 
                   {!itemBalancesQuery.isLoading && totalAvail === 0 ? (
-                    <p className="rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] font-medium text-red-800">
-                      Seluruh stok item ini sedang habis atau sudah direservasi pesanan lain. Tunggu penerimaan
-                      barang baru (GRN) sebelum mereservasi.
+                    <p className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs text-rose-800">
+                      Stok item ini habis atau sudah direservasi.
                     </p>
                   ) : null}
 
                   {rows.length > 0 ? (
-                    <div className="divide-y divide-zinc-200 rounded border border-zinc-200 bg-white">
+                    <div className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
                       {rows.map((r) => {
                         const avail = Math.max(0, Number(r.qtyOnHand) - Number(r.qtyReserved));
                         const isQuarantine = r.bin.warehouse.warehouseType === 'QUARANTINE';
@@ -943,11 +933,11 @@ export default function OutboundPage() {
                             className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]"
                           >
                             <div className="font-mono">
-                              <span className="font-bold text-zinc-950">
+                              <span className="font-semibold text-slate-900">
                                 {r.bin.warehouse.code}/{r.bin.code}
                               </span>
-                              {r.batchNo ? <span className="ml-1.5 text-zinc-600">Batch: {r.batchNo}</span> : null}
-                              {r.vinNo ? <span className="ml-1.5 text-zinc-600">VIN: {r.vinNo}</span> : null}
+                              {r.batchNo ? <span className="ml-1.5 text-slate-600">Batch {r.batchNo}</span> : null}
+                              {r.vinNo ? <span className="ml-1.5 text-slate-600">VIN {r.vinNo}</span> : null}
                               {r.bin.isFrozen ? (
                                 <Badge variant="warning" className="ml-1.5">
                                   <Snowflake className="mr-0.5 h-3 w-3" />
@@ -961,10 +951,10 @@ export default function OutboundPage() {
                               ) : null}
                             </div>
                             <div className="flex items-center gap-2">
-                              <span className="font-mono text-zinc-600">
-                                OnHand: {formatNumberID(r.qtyOnHand)} · Rsv: {formatNumberID(r.qtyReserved)} ·{' '}
-                                <strong className={avail > 0 ? 'text-emerald-700' : 'text-red-700'}>
-                                  Tersedia: {formatNumberID(avail)}
+                              <span className="font-mono tabular-nums text-slate-600">
+                                OnHand {formatNumberID(r.qtyOnHand)} · Rsv {formatNumberID(r.qtyReserved)} ·{' '}
+                                <strong className={avail > 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                                  {formatNumberID(avail)}
                                 </strong>
                               </span>
                               <Button
@@ -995,7 +985,7 @@ export default function OutboundPage() {
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Bin Sumber (Hanya Bin dengan Stok Tersedia)</Label>
+              <Label>Bin Sumber *</Label>
               <SearchableSelect
                 value={allocBalanceId}
                 onChange={(balId) => {
@@ -1017,14 +1007,14 @@ export default function OutboundPage() {
                   itemBalancesQuery.isLoading
                     ? 'Memuat bin...'
                     : availableReserveBalances.length === 0
-                      ? 'Tidak ada bin dengan stok tersedia'
-                      : 'Pilih Bin...'
+                      ? 'Stok kosong'
+                      : 'Pilih bin...'
                 }
-                searchPlaceholder="Cari gudang, kode bin, batch, atau VIN..."
+                searchPlaceholder="Cari bin, batch, atau VIN..."
                 required
                 options={availableReserveBalances.map((r) => {
                   const avail = Math.max(0, Number(r.qtyOnHand) - Number(r.qtyReserved));
-                  const track = [r.batchNo ? `Batch: ${r.batchNo}` : '', r.vinNo ? `VIN: ${r.vinNo}` : '']
+                  const track = [r.batchNo ? `Batch ${r.batchNo}` : '', r.vinNo ? `VIN ${r.vinNo}` : '']
                     .filter(Boolean)
                     .join(' · ');
                   return {
@@ -1036,7 +1026,7 @@ export default function OutboundPage() {
               />
             </div>
             <div>
-              <Label>Qty Reservasi</Label>
+              <Label>Qty Reservasi *</Label>
               <Input
                 type="number"
                 min="0.001"
@@ -1047,11 +1037,11 @@ export default function OutboundPage() {
               />
             </div>
             <div>
-              <Label>Batch No (Jika BATCH)</Label>
+              <Label>No. Batch</Label>
               <Input value={allocBatch} onChange={(e) => setAllocBatch(e.target.value)} />
             </div>
             <div>
-              <Label>VIN No (Jika SERIAL_VIN)</Label>
+              <Label>VIN</Label>
               <Input value={allocVin} onChange={(e) => setAllocVin(e.target.value)} />
             </div>
           </div>
@@ -1067,7 +1057,7 @@ export default function OutboundPage() {
       </Dialog>
 
       {/* Modal Buat DO */}
-      <Dialog open={createDoOpen} onOpenChange={setCreateDoOpen} title="Buat Delivery Order (DO)">
+      <Dialog open={createDoOpen} onOpenChange={setCreateDoOpen} title="Buat Delivery Order">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1076,12 +1066,12 @@ export default function OutboundPage() {
           className="space-y-4"
         >
           <div>
-            <Label>Sales Order (Status RESERVED)</Label>
+            <Label>Sales Order (Reserved) *</Label>
             <SearchableSelect
               value={doSoId}
               onChange={setDoSoId}
-              placeholder="Pilih Sales Order..."
-              searchPlaceholder="Cari No. SO atau customer..."
+              placeholder="Pilih SO..."
+              searchPlaceholder="Cari SO atau customer..."
               required
               options={(reservedSosQuery.data?.data ?? []).map((so) => ({
                 value: so.id,
@@ -1091,12 +1081,12 @@ export default function OutboundPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Tanggal Pengiriman</Label>
+              <Label>Tanggal Kirim *</Label>
               <Input type="date" value={shippingDate} onChange={(e) => setShippingDate(e.target.value)} required />
             </div>
             <div>
-              <Label>Info Armada / Driver</Label>
-              <Input value={driverInfo} onChange={(e) => setDriverInfo(e.target.value)} placeholder="Contoh: B 9912 MTI" />
+              <Label>Armada / Pengemudi</Label>
+              <Input value={driverInfo} onChange={(e) => setDriverInfo(e.target.value)} placeholder="B 9912 MTI" />
             </div>
           </div>
           <div className="flex justify-end gap-2">
@@ -1116,8 +1106,7 @@ export default function OutboundPage() {
         onOpenChange={(open) => {
           if (!open) setDispatchDo(null);
         }}
-        title={`Picking & Dispatch — ${dispatchDo?.doNumber ?? ''}`}
-        description="Konsumsi stok RESERVED secara atomik untuk pengiriman Delivery Order."
+        title={`Picking & Dispatch · ${dispatchDo?.doNumber ?? ''}`}
       >
         <form
           onSubmit={(e) => {
@@ -1127,7 +1116,7 @@ export default function OutboundPage() {
           className="space-y-4"
         >
           <div>
-            <Label>Item Sales Order</Label>
+            <Label>Item *</Label>
             <Select
               value={dispatchSoItemId}
               onChange={(e) => {
@@ -1139,7 +1128,7 @@ export default function OutboundPage() {
               }}
               required
             >
-              <option value="">Pilih Item...</option>
+              <option value="">Pilih item...</option>
               {(dispatchSoDetail?.items ?? []).map((it) => (
                 <option key={it.id} value={it.id}>
                   {it.item.sku} — {it.item.name} (Reserved: {formatNumberID(it.qtyReserved)})
@@ -1149,13 +1138,13 @@ export default function OutboundPage() {
           </div>
           {selectedDispatchSoItem && !dispatchBalancesQuery.isLoading && reservedDispatchBalances.length === 0 ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Tidak ditemukan bin dengan stok <strong>RESERVED</strong> untuk item{' '}
+              Tidak ada bin dengan stok reserved untuk{' '}
               <span className="font-mono font-semibold">{selectedDispatchSoItem.item.sku}</span>.
             </div>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Bin Sumber (Stok Reserved)</Label>
+              <Label>Bin Sumber *</Label>
               <SearchableSelect
                 value={dispatchBalanceId}
                 onChange={(balId) => {
@@ -1176,17 +1165,17 @@ export default function OutboundPage() {
                 }}
                 placeholder={
                   !selectedDispatchSoItem
-                    ? 'Pilih item terlebih dahulu...'
+                    ? 'Pilih item dulu...'
                     : dispatchBalancesQuery.isLoading
                       ? 'Memuat bin...'
                       : reservedDispatchBalances.length === 0
                         ? 'Tidak ada stok reserved'
-                        : 'Pilih Bin...'
+                        : 'Pilih bin...'
                 }
-                searchPlaceholder="Cari gudang, kode bin, batch, atau VIN..."
+                searchPlaceholder="Cari bin, batch, atau VIN..."
                 required
                 options={reservedDispatchBalances.map((r) => {
-                  const track = [r.batchNo ? `Batch: ${r.batchNo}` : '', r.vinNo ? `VIN: ${r.vinNo}` : '']
+                  const track = [r.batchNo ? `Batch ${r.batchNo}` : '', r.vinNo ? `VIN ${r.vinNo}` : '']
                     .filter(Boolean)
                     .join(' · ');
                   return {
@@ -1198,7 +1187,7 @@ export default function OutboundPage() {
               />
             </div>
             <div>
-              <Label>Qty Picking</Label>
+              <Label>Qty Picking *</Label>
               <Input
                 type="number"
                 min="0.001"
@@ -1209,11 +1198,11 @@ export default function OutboundPage() {
               />
             </div>
             <div>
-              <Label>Batch No (Jika BATCH)</Label>
+              <Label>No. Batch</Label>
               <Input value={dispatchBatch} onChange={(e) => setDispatchBatch(e.target.value)} />
             </div>
             <div>
-              <Label>VIN No (Jika SERIAL_VIN)</Label>
+              <Label>VIN</Label>
               <Input value={dispatchVin} onChange={(e) => setDispatchVin(e.target.value)} />
             </div>
           </div>
@@ -1222,30 +1211,25 @@ export default function OutboundPage() {
               Batal
             </Button>
             <Button type="submit" disabled={dispatchMutation.isPending}>
-              Dispatch Sekarang
+              Dispatch
             </Button>
           </div>
         </form>
       </Dialog>
+
       {/* Modal Konfirmasi Batalkan SO */}
       <Dialog
         open={Boolean(cancelSo)}
         onOpenChange={(open) => {
           if (!open) setCancelSo(null);
         }}
-        title={`Batalkan Sales Order ${cancelSo?.soNumber ?? ''}`}
-        description="Pembatalan sebelum pengiriman akan otomatis melepas seluruh stok yang sudah direservasi kembali ke stok tersedia."
+        title={`Batalkan ${cancelSo?.soNumber ?? ''}`}
       >
         {cancelSo ? (
           <div className="space-y-4">
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <p className="font-semibold">Konfirmasi Pembatalan</p>
-              <p className="mt-1">
-                Sales Order <span className="font-mono font-bold">{cancelSo.soNumber}</span> untuk{' '}
-                <span className="font-semibold">{cancelSo.customer.name}</span> akan diubah ke status{' '}
-                <span className="font-mono font-bold">CANCELLED</span> dan seluruh reservasi stok aktif akan
-                dikembalikan ke saldo tersedia.
-              </p>
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              SO <span className="font-mono font-semibold">{cancelSo.soNumber}</span> ({cancelSo.customer.name}) akan
+              dibatalkan dan seluruh reservasi stok dilepas kembali.
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setCancelSo(null)}>
@@ -1257,7 +1241,7 @@ export default function OutboundPage() {
                 disabled={cancelSoMutation.isPending}
                 onClick={() => cancelSoMutation.mutate(cancelSo.id)}
               >
-                {cancelSoMutation.isPending ? 'Membatalkan...' : 'Ya, Batalkan SO'}
+                {cancelSoMutation.isPending ? 'Membatalkan...' : 'Batalkan SO'}
               </Button>
             </div>
           </div>

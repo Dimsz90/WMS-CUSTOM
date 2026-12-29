@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Edit2, Gauge, History, Loader2, Plus, QrCode } from 'lucide-react';
+import { Edit2, History, Loader2, Plus, QrCode } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   UnitConditionEnum,
@@ -12,6 +12,7 @@ import {
 } from '@wms/shared';
 import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { ReferenceLink } from '@/components/shared/reference-link';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
@@ -66,7 +67,7 @@ function getUnitStatusMeta(status: ItemUnitStatusValue): {
   variant: 'success' | 'destructive';
 } {
   if (status === 'IN_SERVICE') {
-    return { label: 'In Service', variant: 'destructive' };
+    return { label: 'Servis', variant: 'destructive' };
   }
   return { label: 'Normal', variant: 'success' };
 }
@@ -75,8 +76,8 @@ const CONDITION_META: Record<
   UnitConditionValue,
   { label: string; variant: 'success' | 'secondary' | 'warning' | 'destructive' }
 > = {
-  GOOD: { label: 'Baik / Siap Operasi', variant: 'success' },
-  FAIR: { label: 'Cukup / Layak', variant: 'secondary' },
+  GOOD: { label: 'Baik', variant: 'success' },
+  FAIR: { label: 'Layak', variant: 'secondary' },
   NEEDS_REPAIR: { label: 'Perlu Perbaikan', variant: 'warning' },
   DAMAGED: { label: 'Rusak', variant: 'destructive' },
 };
@@ -195,45 +196,47 @@ export default function UnitCbuRegistryPage() {
       });
     },
     onSuccess: () => {
-      toast.success(
-        editingUnit ? 'Data unit CBU berhasil diperbarui.' : 'Unit CBU (VIN) berhasil didaftarkan.',
-      );
+      toast.success(editingUnit ? 'Unit diperbarui.' : 'Unit ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['item-units'] });
       setFormOpen(false);
       setEditingUnit(null);
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan data unit VIN.'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan unit.'),
   });
 
   const columns: ColumnDef<ItemUnitRecord>[] = [
     {
       accessorKey: 'vinNo',
-      header: 'No. Plat / VIN & Mesin',
+      header: 'Unit / VIN',
       cell: ({ row }) => (
         <div>
-          {row.original.plateNumber ? (
-            <p className="inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-white">
-              {row.original.plateNumber}
-            </p>
-          ) : null}
-          <p className="mt-0.5 text-xs font-semibold text-slate-900">{row.original.item.name}</p>
-          <p className="font-mono text-[11px] text-slate-500">
-            VIN: {row.original.vinNo} · Mesin: {row.original.engineNo || '-'} ({row.original.productionYear || '-'})
+          <div className="flex flex-wrap items-center gap-1.5">
+            {row.original.plateNumber ? (
+              <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-xs font-medium text-white">
+                {row.original.plateNumber}
+              </span>
+            ) : null}
+            <span className="text-sm font-medium text-slate-900">{row.original.item.name}</span>
+          </div>
+          <p className="mt-0.5 font-mono text-xs text-slate-500">
+            {row.original.vinNo}
+            {row.original.engineNo ? ` · ${row.original.engineNo}` : ''}
+            {row.original.productionYear ? ` (${row.original.productionYear})` : ''}
           </p>
         </div>
       ),
     },
     {
       id: 'binLocation',
-      header: 'Lokasi / Site & Bin',
+      header: 'Lokasi',
       cell: ({ row }) => (
-        <div className="space-y-0.5 text-xs">
-          <p className="font-semibold text-slate-800">
+        <div className="text-xs">
+          <p className="font-medium text-slate-800">
             {row.original.customer ? row.original.customer.name : 'Gudang Pusat'}
           </p>
-          <p className="font-mono text-[11px] text-slate-500">
+          <p className="font-mono text-slate-500">
             {row.original.currentBin
-              ? `Bin: ${row.original.currentBin.warehouse.code} / ${row.original.currentBin.code}`
+              ? `${row.original.currentBin.warehouse.code} / ${row.original.currentBin.code}`
               : 'Di luar gudang'}
           </p>
         </div>
@@ -241,30 +244,30 @@ export default function UnitCbuRegistryPage() {
     },
     {
       id: 'meter',
-      header: 'KM / Jam (HM)',
+      header: 'KM / HM',
       cell: ({ row }) => (
         <div className="font-mono text-xs">
-          <p className="font-semibold text-slate-900">
-            {row.original.odometerKm !== null ? `${formatNumberID(row.original.odometerKm)} km` : '-'}
+          <p className="text-slate-900">
+            {row.original.odometerKm !== null ? `${formatNumberID(row.original.odometerKm)} km` : '—'}
           </p>
-          <p className="text-[11px] text-slate-500">
-            {row.original.hourMeter !== null ? `${formatNumberID(row.original.hourMeter)} jam (HM)` : '-'}
+          <p className="text-slate-500">
+            {row.original.hourMeter !== null ? `${formatNumberID(row.original.hourMeter)} jam` : '—'}
           </p>
         </div>
       ),
     },
     {
       id: 'condition',
-      header: 'Kondisi Awal',
+      header: 'Kondisi',
       cell: ({ row }) => {
         const cond = row.original.initialCondition;
-        if (!cond) return <span className="text-xs text-slate-400">-</span>;
+        if (!cond) return <span className="text-xs text-slate-400">—</span>;
         const meta = getConditionMeta(cond);
         return (
           <div>
             <Badge variant={meta.variant}>{meta.label}</Badge>
             {row.original.conditionNotes ? (
-              <p className="mt-0.5 max-w-[170px] truncate text-[10px] text-slate-500" title={row.original.conditionNotes}>
+              <p className="mt-0.5 max-w-[170px] truncate text-xs text-slate-500" title={row.original.conditionNotes}>
                 {row.original.conditionNotes}
               </p>
             ) : null}
@@ -274,13 +277,15 @@ export default function UnitCbuRegistryPage() {
     },
     {
       accessorKey: 'currentStatus',
-      header: 'Status Unit',
+      header: 'Status',
       cell: ({ row }) => {
         const st = getUnitStatusMeta(row.original.currentStatus);
         return (
-          <div className="space-y-1">
+          <div className="flex items-center gap-2">
             <Badge variant={st.variant}>{st.label}</Badge>
-            <p className="text-[10px] text-slate-500">{row.original._count.workOrders} Work Order</p>
+            {row.original._count.workOrders > 0 ? (
+              <span className="text-xs text-slate-500">{row.original._count.workOrders} WO</span>
+            ) : null}
           </div>
         );
       },
@@ -289,20 +294,35 @@ export default function UnitCbuRegistryPage() {
       id: 'actions',
       header: 'Aksi',
       cell: ({ row }) => (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {canUpdate ? (
-            <Button variant="outline" size="sm" onClick={() => openEditModal(row.original)} title="Ubah data unit, KM/HM & kondisi">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => openEditModal(row.original)}
+              title="Ubah unit"
+              aria-label="Ubah unit"
+            >
               <Edit2 className="h-3.5 w-3.5" />
-              Ubah
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" onClick={() => setQrUnit(row.original)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setQrUnit(row.original)}
+            title="Label QR"
+            aria-label="Label QR"
+          >
             <QrCode className="h-3.5 w-3.5" />
-            QR
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setHistoryUnitId(row.original.id)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setHistoryUnitId(row.original.id)}
+            title="Riwayat servis"
+            aria-label="Riwayat servis"
+          >
             <History className="h-3.5 w-3.5" />
-            History
           </Button>
         </div>
       ),
@@ -311,20 +331,17 @@ export default function UnitCbuRegistryPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-950">Registry Unit CBU (VIN)</h1>
-          <p className="text-xs text-slate-600">
-            Kelola daftar unit berbasis VIN, nomor mesin, odometer KM / hour meter, kondisi awal, dan riwayat servis bengkel.
-          </p>
-        </div>
-        {canCreate ? (
-          <Button onClick={openCreateModal}>
-            <Plus className="h-4 w-4" />
-            Daftarkan Unit VIN
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Unit CBU (VIN)"
+        actions={
+          canCreate ? (
+            <Button size="sm" onClick={openCreateModal}>
+              <Plus className="h-4 w-4" />
+              Tambah Unit
+            </Button>
+          ) : null
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -338,7 +355,7 @@ export default function UnitCbuRegistryPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari Nomor Plat, VIN, nomor mesin, lokasi/site, atau model..."
+        searchPlaceholder="Cari plat, VIN, mesin, model..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -348,24 +365,22 @@ export default function UnitCbuRegistryPage() {
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="w-40"
+            className="w-36"
           >
             <option value="">Semua Status</option>
             <option value="IN_STOCK">Normal</option>
-            <option value="IN_SERVICE">In Service</option>
+            <option value="IN_SERVICE">Servis</option>
           </Select>
         }
       />
 
-      {/* Modal Daftar / Ubah Unit VIN */}
       <Dialog
         open={formOpen}
         onOpenChange={(open) => {
           setFormOpen(open);
           if (!open) setEditingUnit(null);
         }}
-        title={editingUnit ? `Ubah Unit CBU · ${editingUnit.vinNo}` : 'Daftarkan Unit CBU (VIN) Baru'}
-        description="Catat identitas unit, pembacaan odometer KM / hour meter, serta kondisi awal unit."
+        title={editingUnit ? `Ubah Unit · ${editingUnit.vinNo}` : 'Tambah Unit CBU'}
         maxWidthClassName="max-w-2xl"
       >
         <form
@@ -375,124 +390,107 @@ export default function UnitCbuRegistryPage() {
           }}
           className="space-y-4"
         >
-          {/* Identitas Unit */}
-          <div className="space-y-3 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-              Identitas Unit Kendaraan
-            </p>
-            {!editingUnit ? (
-              <div>
-                <Label>Model Item (SERIAL_VIN) *</Label>
-                <AsyncSearchableSelect<{ id: string; sku: string; name: string }>
-                  value={itemId}
-                  onChange={(val) => setItemId(val)}
-                  endpoint="/items"
-                  extraParams={{ trackingMode: 'SERIAL_VIN' }}
-                  placeholder="Cari & Pilih Model Unit..."
-                  searchPlaceholder="Ketik SKU atau nama model unit..."
-                  required
-                  mapOption={(it) => ({
-                    value: it.id,
-                    label: `${it.sku} — ${it.name}`,
-                  })}
-                />
-              </div>
-            ) : null}
+          {!editingUnit ? (
+            <div>
+              <Label>Model Unit *</Label>
+              <AsyncSearchableSelect<{ id: string; sku: string; name: string }>
+                value={itemId}
+                onChange={(val) => setItemId(val)}
+                endpoint="/items"
+                extraParams={{ trackingMode: 'SERIAL_VIN' }}
+                placeholder="Pilih model..."
+                required
+                mapOption={(it) => ({
+                  value: it.id,
+                  label: `${it.sku} — ${it.name}`,
+                })}
+              />
+            </div>
+          ) : null}
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label>Nomor Plat / No. Reg Dinas</Label>
-                <Input
-                  value={plateNumber}
-                  onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
-                  placeholder="Contoh: B 1234 TNI / 1234-00"
-                  className="font-mono uppercase"
-                />
-              </div>
-              <div>
-                <Label>Lokasi / Site Penempatan</Label>
-                <AsyncSearchableSelect<{ id: string; code: string; name: string }>
-                  value={customerId}
-                  initialLabel={editingUnit?.customer ? `${editingUnit.customer.code} — ${editingUnit.customer.name}` : undefined}
-                  onChange={(val) => setCustomerId(val)}
-                  endpoint="/customers"
-                  placeholder="Pilih Lokasi / Site (Opsional)..."
-                  searchPlaceholder="Cari kode atau nama lokasi/customer..."
-                  mapOption={(c) => ({
-                    value: c.id,
-                    label: `${c.code} — ${c.name}`,
-                  })}
-                />
-              </div>
-              <div>
-                <Label>Nomor Rangka (VIN) *</Label>
-                <Input
-                  value={vinNo}
-                  onChange={(e) => setVinNo(e.target.value)}
-                  placeholder="MHCNMR710TK..."
-                  className="font-mono"
-                  disabled={Boolean(editingUnit)}
-                  required
-                />
-              </div>
-              <div>
-                <Label>Nomor Mesin (Engine No)</Label>
-                <Input
-                  value={engineNo}
-                  onChange={(e) => setEngineNo(e.target.value)}
-                  placeholder="4HG1-T-..."
-                  className="font-mono"
-                />
-              </div>
-              <div>
-                <Label>Warna</Label>
-                <Input value={color} onChange={(e) => setColor(e.target.value)} placeholder="Putih / Silver" />
-              </div>
-              <div>
-                <Label>Tahun Produksi</Label>
-                <Input
-                  type="number"
-                  noFormat
-                  value={productionYear}
-                  onChange={(e) => setProductionYear(Number(e.target.value))}
-                />
-              </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label>No. Plat / Reg</Label>
+              <Input
+                value={plateNumber}
+                onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
+                placeholder="B 1234 TNI"
+                className="font-mono uppercase"
+              />
+            </div>
+            <div>
+              <Label>Lokasi / Site</Label>
+              <AsyncSearchableSelect<{ id: string; code: string; name: string }>
+                value={customerId}
+                initialLabel={editingUnit?.customer ? `${editingUnit.customer.code} — ${editingUnit.customer.name}` : undefined}
+                onChange={(val) => setCustomerId(val)}
+                endpoint="/customers"
+                placeholder="Gudang Pusat"
+                mapOption={(c) => ({
+                  value: c.id,
+                  label: `${c.code} — ${c.name}`,
+                })}
+              />
+            </div>
+            <div>
+              <Label>No. Rangka (VIN) *</Label>
+              <Input
+                value={vinNo}
+                onChange={(e) => setVinNo(e.target.value)}
+                placeholder="MHCNMR710TK..."
+                className="font-mono"
+                disabled={Boolean(editingUnit)}
+                required
+              />
+            </div>
+            <div>
+              <Label>No. Mesin</Label>
+              <Input
+                value={engineNo}
+                onChange={(e) => setEngineNo(e.target.value)}
+                placeholder="4HG1-T-..."
+                className="font-mono"
+              />
+            </div>
+            <div>
+              <Label>Warna</Label>
+              <Input value={color} onChange={(e) => setColor(e.target.value)} />
+            </div>
+            <div>
+              <Label>Tahun</Label>
+              <Input
+                type="number"
+                noFormat
+                value={productionYear}
+                onChange={(e) => setProductionYear(Number(e.target.value))}
+              />
             </div>
           </div>
 
-          {/* KM/HM & Kondisi Awal */}
-          <div className="space-y-3 rounded-2xl border border-blue-100 bg-[#EFF6FF]/50 p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-              Kilometer / Jam Operasi &amp; Kondisi Awal
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3 border-t border-slate-200 pt-4">
+            <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <Label>Kilometer (Odometer KM)</Label>
+                <Label>Odometer (km)</Label>
                 <Input
                   type="number"
                   min={0}
                   step="0.1"
                   value={odometerKm}
                   onChange={(e) => setOdometerKm(e.target.value)}
-                  placeholder="Contoh: 12500"
                 />
               </div>
               <div>
-                <Label>Jam Operasi (Hour Meter / HM)</Label>
+                <Label>Hour Meter (jam)</Label>
                 <Input
                   type="number"
                   min={0}
                   step="0.1"
                   value={hourMeter}
                   onChange={(e) => setHourMeter(e.target.value)}
-                  placeholder="Contoh: 450"
                 />
               </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>Kondisi Awal Unit</Label>
+                <Label>Kondisi</Label>
                 <Select
                   value={initialCondition}
                   onChange={(e) => setInitialCondition(e.target.value as UnitConditionValue)}
@@ -504,119 +502,111 @@ export default function UnitCbuRegistryPage() {
                   ))}
                 </Select>
               </div>
-              <div>
-                <Label>Catatan Kondisi Awal</Label>
-                <Textarea
-                  rows={2}
-                  value={conditionNotes}
-                  onChange={(e) => setConditionNotes(e.target.value)}
-                  placeholder="Contoh: Ban depan 90%, lampu & rem normal, body mulus..."
-                />
-              </div>
+            </div>
+
+            <div>
+              <Label>Catatan Kondisi</Label>
+              <Textarea
+                rows={2}
+                value={conditionNotes}
+                onChange={(e) => setConditionNotes(e.target.value)}
+              />
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
             <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
               Batal
             </Button>
             <Button type="submit" disabled={saveMutation.isPending}>
               {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {editingUnit ? 'Simpan Perubahan' : 'Simpan Unit'}
+              Simpan
             </Button>
           </div>
         </form>
       </Dialog>
 
-      {/* Modal History Service & Info Site per VIN */}
       <Dialog
         open={Boolean(historyUnitId)}
         onOpenChange={(open) => {
           if (!open) setHistoryUnitId(null);
         }}
-        title={`Detail & History Service · ${detailQuery.data?.vinNo ?? ''}`}
+        title={`Riwayat Servis · ${detailQuery.data?.vinNo ?? ''}`}
         maxWidthClassName="max-w-2xl"
       >
         {detailQuery.isLoading || !detailQuery.data ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
+            <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-blue-100 bg-[#EFF6FF]/60 p-4 text-xs sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs sm:grid-cols-4">
               <div>
-                <p className="text-[11px] text-slate-500">Nomor Plat &amp; Model</p>
-                <p className="font-mono font-bold text-slate-900">{detailQuery.data.plateNumber || '-'}</p>
-                <p className="text-[11px] text-slate-600">{detailQuery.data.item.name}</p>
+                <p className="text-slate-500">Plat / Model</p>
+                <p className="mt-0.5 font-mono font-medium text-slate-900">{detailQuery.data.plateNumber || '—'}</p>
+                <p className="text-slate-600">{detailQuery.data.item.name}</p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500">Lokasi / Site</p>
-                <p className="font-semibold text-slate-900">{detailQuery.data.customer?.name ?? 'Gudang Pusat'}</p>
+                <p className="text-slate-500">Lokasi</p>
+                <p className="mt-0.5 font-medium text-slate-900">{detailQuery.data.customer?.name ?? 'Gudang Pusat'}</p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500">Kilometer / Jam (HM)</p>
-                <p className="flex items-center gap-1 font-mono font-bold text-slate-900">
-                  <Gauge className="h-3.5 w-3.5 text-blue-600" />
-                  {detailQuery.data.odometerKm !== null ? `${formatNumberID(detailQuery.data.odometerKm)} km` : '-'} /{' '}
-                  {detailQuery.data.hourMeter !== null ? `${formatNumberID(detailQuery.data.hourMeter)} jam` : '-'}
+                <p className="text-slate-500">KM / HM</p>
+                <p className="mt-0.5 font-mono font-medium text-slate-900">
+                  {detailQuery.data.odometerKm !== null ? `${formatNumberID(detailQuery.data.odometerKm)} km` : '—'} /{' '}
+                  {detailQuery.data.hourMeter !== null ? `${formatNumberID(detailQuery.data.hourMeter)} jam` : '—'}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500">Kondisi Awal</p>
-                {detailQuery.data.initialCondition ? (
-                  <Badge variant={getConditionMeta(detailQuery.data.initialCondition).variant}>
-                    {getConditionMeta(detailQuery.data.initialCondition).label}
+                <p className="text-slate-500">Status</p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  <Badge variant={getUnitStatusMeta(detailQuery.data.currentStatus).variant}>
+                    {getUnitStatusMeta(detailQuery.data.currentStatus).label}
                   </Badge>
-                ) : (
-                  <span>-</span>
-                )}
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-500">Status Unit</p>
-                <Badge variant={getUnitStatusMeta(detailQuery.data.currentStatus).variant}>
-                  {getUnitStatusMeta(detailQuery.data.currentStatus).label}
-                </Badge>
+                  {detailQuery.data.initialCondition ? (
+                    <Badge variant={getConditionMeta(detailQuery.data.initialCondition).variant}>
+                      {getConditionMeta(detailQuery.data.initialCondition).label}
+                    </Badge>
+                  ) : null}
+                </div>
               </div>
               {detailQuery.data.conditionNotes ? (
-                <div className="col-span-2 border-t border-blue-200/60 pt-2 sm:col-span-4">
-                  <p className="text-[11px] text-slate-500">Catatan Kondisi Awal:</p>
-                  <p className="mt-0.5 text-slate-700">{detailQuery.data.conditionNotes}</p>
+                <div className="col-span-2 border-t border-slate-200 pt-2 sm:col-span-4">
+                  <p className="text-slate-600">{detailQuery.data.conditionNotes}</p>
                 </div>
               ) : null}
             </div>
 
             {detailQuery.data.workOrders.length === 0 ? (
-              <p className="rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">
-                Belum ada riwayat servis bengkel (Work Order) untuk VIN ini.
-              </p>
+              <p className="py-6 text-center text-xs text-slate-500">Belum ada riwayat work order.</p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
                 {detailQuery.data.workOrders.map((wo) => (
-                  <div key={wo.id} className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
+                  <div key={wo.id} className="p-3.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <ReferenceLink
                           referenceId={wo.woNumber}
                           referenceType="WORK_ORDER"
                           targetId={wo.id}
-                          className="text-xs font-bold"
+                          className="text-xs font-medium"
                         />
                         <span className="text-slate-500">{formatDateTimeID(wo.createdAt)}</span>
                       </div>
                       <Badge variant="secondary">{wo.status}</Badge>
                     </div>
-                    <p className="mt-1 text-slate-700">
-                      Mekanik: <span className="font-semibold">{wo.mechanic?.fullName ?? '-'}</span> · Pelanggan:{' '}
-                      <span className="font-semibold">{wo.customer.name}</span>
+                    <p className="mt-1 text-slate-600">
+                      Mekanik: <span className="font-medium text-slate-800">{wo.mechanic?.fullName ?? '—'}</span> ·{' '}
+                      <span className="font-medium text-slate-800">{wo.customer.name}</span>
                     </p>
                     {wo.complaintNotes ? (
-                      <p className="mt-1 text-slate-600">Keluhan: {wo.complaintNotes}</p>
+                      <p className="mt-1 text-slate-600">{wo.complaintNotes}</p>
                     ) : null}
                     {wo.items.length > 0 ? (
-                      <div className="mt-2 space-y-0.5 border-t border-slate-100 pt-1.5">
+                      <div className="mt-2 space-y-0.5 border-t border-slate-100 pt-1.5 font-mono text-slate-700">
                         {wo.items.map((wi) => (
-                          <p key={wi.id} className="font-mono text-[11px] text-slate-800">
-                            &bull; {wi.item.sku} ({wi.item.name}) — {formatNumberID(wi.qtyUsed)} &times;{' '}
+                          <p key={wi.id}>
+                            {wi.item.sku} ({wi.item.name}) — {formatNumberID(wi.qtyUsed)} ×{' '}
                             {formatCurrencyIDR(wi.unitPrice)}
                           </p>
                         ))}
@@ -637,7 +627,7 @@ export default function UnitCbuRegistryPage() {
         }}
         code={qrUnit?.vinNo ?? ''}
         title={qrUnit ? `${qrUnit.item.name}` : ''}
-        subtitle={qrUnit ? `${qrUnit.plateNumber ? `Plat: ${qrUnit.plateNumber} • ` : ''}VIN: ${qrUnit.vinNo}` : undefined}
+        subtitle={qrUnit ? `${qrUnit.plateNumber ? `${qrUnit.plateNumber} · ` : ''}${qrUnit.vinNo}` : undefined}
         defaultFormat="qr"
       />
     </div>

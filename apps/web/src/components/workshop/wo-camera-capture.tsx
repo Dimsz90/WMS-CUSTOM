@@ -170,19 +170,19 @@ export function WoCameraCaptureModal({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/90 p-3 sm:p-6">
-      <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-slate-900 text-white shadow-2xl">
+      <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-slate-800 bg-slate-900 text-white">
         {/* Top bar */}
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
           <div className="min-w-0">
-            <p className="flex items-center gap-2 text-sm font-bold">
+            <p className="flex items-center gap-2 text-sm font-semibold">
               <span
                 className={`inline-block h-2.5 w-2.5 rounded-full ${
                   stage === 'BEFORE' ? 'bg-blue-600' : 'bg-emerald-500'
                 }`}
               />
-              Kamera Langsung · Foto {stage}
+              Foto {stage}
             </p>
-            <p className="truncate font-mono text-[11px] text-slate-300">
+            <p className="truncate font-mono text-xs text-slate-300">
               {woNumber}
               {unitLabel ? ` · ${unitLabel}` : ''} · {liveClock}
             </p>
@@ -191,7 +191,7 @@ export function WoCameraCaptureModal({
             type="button"
             onClick={onClose}
             disabled={isUploading}
-            className="rounded-full p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="rounded-md p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -204,11 +204,11 @@ export function WoCameraCaptureModal({
             <img src={capturedUrl} alt={`Preview ${stage}`} className="max-h-[65vh] w-full object-contain" />
           ) : cameraError ? (
             <div className="max-w-sm space-y-3 p-6 text-center">
-              <Camera className="mx-auto h-10 w-10 text-rose-400" />
+              <Camera className="mx-auto h-8 w-8 text-rose-400" />
               <p className="text-xs leading-relaxed text-slate-300">{cameraError}</p>
               <Button type="button" size="sm" variant="outline" onClick={() => void startCamera()}>
                 <RefreshCw className="h-3.5 w-3.5" />
-                Coba Aktifkan Kamera Lagi
+                Coba Lagi
               </Button>
             </div>
           ) : (
@@ -222,16 +222,16 @@ export function WoCameraCaptureModal({
               />
               {!cameraReady ? (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/70">
-                  <Loader2 className="h-7 w-7 animate-spin text-blue-500" />
+                  <Loader2 className="h-6 w-6 animate-spin text-slate-300" />
                 </div>
               ) : (
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-950/70 px-3 py-2 text-[11px]">
-                  <p className="font-mono font-bold text-white">
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-950/75 px-3 py-2 text-xs">
+                  <p className="font-mono font-semibold text-white">
                     [{stage}] {woNumber}
                     {unitLabel ? ` · ${unitLabel}` : ''}
                   </p>
-                  <p className="text-blue-200">
-                    {liveClock} · Petugas: {capturedBy}
+                  <p className="text-slate-300">
+                    {liveClock} · {capturedBy}
                   </p>
                 </div>
               )}

@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Building2,
-  Calendar,
   ClipboardCheck,
   FileSpreadsheet,
   FileWarning,
@@ -19,6 +18,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { PageHeader } from '@/components/shared/page-header';
 import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -162,7 +162,6 @@ interface CatalogGroup {
   items: Array<{
     key: ReportKey;
     title: string;
-    subtitle: string;
     code: string;
     icon: LucideIcon;
   }>;
@@ -175,28 +174,24 @@ const REPORT_CATALOG: CatalogGroup[] = [
       {
         key: 'movement',
         title: 'Rekap Mutasi Stok',
-        subtitle: 'Saldo Awal · Masuk · Keluar · Akhir',
         code: 'RPT-MUTASI',
         icon: ArrowLeftRight,
       },
       {
         key: 'valuation',
         title: 'Posisi & Valuasi Stok',
-        subtitle: 'Saldo per Gudang/Bin × Harga Satuan',
         code: 'RPT-VALUASI',
         icon: Wallet,
       },
       {
         key: 'low_stock',
         title: 'Stok Kritis & Reorder',
-        subtitle: 'Item mencapai / di bawah min. stok',
         code: 'RPT-KRITIS',
         icon: AlertTriangle,
       },
       {
         key: 'fsn',
-        title: 'Analitik Perputaran (FSN)',
-        subtitle: 'Fast, Slow, & Non-Moving (Dead Stock)',
+        title: 'Perputaran Stok (FSN)',
         code: 'RPT-FSN',
         icon: TrendingUp,
       },
@@ -208,33 +203,29 @@ const REPORT_CATALOG: CatalogGroup[] = [
       {
         key: 'wo_location',
         title: 'Pemakaian & Biaya WO',
-        subtitle: 'Rincian sparepart per Lokasi / Plat',
         code: 'RPT-WOLOK',
         icon: Building2,
       },
     ],
   },
   {
-    group: 'Audit & Discrepancy',
+    group: 'Audit & Selisih',
     items: [
       {
         key: 'grn_reject',
-        title: 'Discrepancy GRN (Reject)',
-        subtitle: 'Temuan inspeksi penerimaan ditolak',
+        title: 'GRN Ditolak',
         code: 'RPT-GRNREJ',
         icon: FileWarning,
       },
       {
         key: 'stocktake',
         title: 'Selisih Stocktake',
-        subtitle: 'Selisih qty fisik vs sistem',
         code: 'RPT-STVAR',
         icon: ClipboardCheck,
       },
       {
         key: 'invoice',
         title: 'Selisih Invoice (3-Way)',
-        subtitle: 'Discrepancy tagihan supplier',
         code: 'RPT-INVDISC',
         icon: ReceiptText,
       },
@@ -901,40 +892,32 @@ export default function ReportCenterPage() {
 
   return (
     <div className="space-y-4 pb-6">
-      {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
-            Pusat Laporan (Report Center)
-          </h1>
-          <p className="text-xs text-slate-500">
-            Pilih jenis laporan di sebelah kiri, atur periode &amp; filter, lalu ekspor CSV/Excel atau cetak dokumen PDF resmi ber-kop surat.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isLoadingActive}>
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            Export Excel / CSV
-          </Button>
-          <Button size="sm" onClick={handlePrintPdf} disabled={isLoadingActive}>
-            <Printer className="h-3.5 w-3.5" />
-            Cetak PDF Resmi
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Laporan"
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isLoadingActive}>
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Export CSV
+            </Button>
+            <Button size="sm" onClick={handlePrintPdf} disabled={isLoadingActive}>
+              <Printer className="h-3.5 w-3.5" />
+              Cetak PDF
+            </Button>
+          </>
+        }
+      />
 
-      {/* Two-Pane Enterprise Report Center */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* LEFT PANE: Report Catalog Navigation */}
         <aside className="lg:col-span-3">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)] lg:sticky lg:top-20">
+          <div className="rounded-lg border border-slate-200 bg-white p-3 lg:sticky lg:top-20">
             <div className="space-y-4">
               {REPORT_CATALOG.map((group) => (
                 <div key={group.group}>
-                  <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <p className="px-2.5 text-xs font-medium text-slate-500">
                     {group.group}
                   </p>
-                  <div className="mt-1.5 space-y-1">
+                  <div className="mt-1 space-y-0.5">
                     {group.items.map((item) => {
                       const Icon = item.icon;
                       const active = selectedReport === item.key;
@@ -947,29 +930,19 @@ export default function ReportCenterPage() {
                             setSearchText('');
                           }}
                           className={cn(
-                            'flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer',
+                            'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
                             active
-                              ? 'bg-blue-600 text-white shadow-xs shadow-blue-600/20'
-                              : 'text-slate-700 hover:bg-slate-100/80',
+                              ? 'bg-slate-100 font-semibold text-slate-900'
+                              : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900',
                           )}
                         >
                           <Icon
                             className={cn(
-                              'mt-0.5 h-4 w-4 shrink-0',
-                              active ? 'text-white' : 'text-slate-400',
+                              'h-4 w-4 shrink-0',
+                              active ? 'text-slate-700' : 'text-slate-400',
                             )}
                           />
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold leading-tight">{item.title}</p>
-                            <p
-                              className={cn(
-                                'mt-0.5 truncate text-[10px]',
-                                active ? 'text-blue-100' : 'text-slate-400',
-                              )}
-                            >
-                              {item.subtitle}
-                            </p>
-                          </div>
+                          <span className="truncate">{item.title}</span>
                         </button>
                       );
                     })}
@@ -980,24 +953,18 @@ export default function ReportCenterPage() {
           </div>
         </aside>
 
-        {/* RIGHT PANE: Formal Parameters + Document Ledger Sheet */}
         <section className="space-y-4 lg:col-span-9">
-          {/* Report Parameter Bar */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-bold text-blue-700">
-                    {activeMeta.code}
-                  </span>
-                  <h2 className="text-sm font-extrabold text-slate-900">{activeMeta.title}</h2>
-                </div>
-                <p className="mt-0.5 text-xs text-slate-500">{activeMeta.subtitle}</p>
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-600">
+                  {activeMeta.code}
+                </span>
+                <h2 className="text-sm font-semibold text-slate-900">{activeMeta.title}</h2>
               </div>
 
               {(selectedReport === 'movement' || selectedReport === 'wo_location') ? (
-                <div className="flex flex-wrap items-center gap-1 text-[11px]">
-                  <Calendar className="h-3.5 w-3.5 text-slate-400 mr-0.5" />
+                <div className="flex flex-wrap items-center gap-1">
                   {[
                     { id: 'this_month' as const, label: 'Bulan Ini' },
                     { id: 'last_month' as const, label: 'Bulan Lalu' },
@@ -1008,7 +975,7 @@ export default function ReportCenterPage() {
                       key={p.id}
                       type="button"
                       onClick={() => applyQuickRange(p.id)}
-                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-semibold text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                      className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       {p.label}
                     </button>
@@ -1021,7 +988,7 @@ export default function ReportCenterPage() {
               {(selectedReport === 'movement' || selectedReport === 'wo_location') ? (
                 <>
                   <div>
-                    <Label className="text-[11px] text-slate-500">Dari Tanggal</Label>
+                    <Label className="text-xs text-slate-600">Dari Tanggal</Label>
                     <Input
                       type="date"
                       value={startDate}
@@ -1030,7 +997,7 @@ export default function ReportCenterPage() {
                     />
                   </div>
                   <div>
-                    <Label className="text-[11px] text-slate-500">Sampai Tanggal</Label>
+                    <Label className="text-xs text-slate-600">Sampai Tanggal</Label>
                     <Input
                       type="date"
                       value={endDate}
@@ -1043,7 +1010,7 @@ export default function ReportCenterPage() {
 
               {(selectedReport === 'movement' || selectedReport === 'valuation') ? (
                 <div>
-                  <Label className="text-[11px] text-slate-500">Gudang</Label>
+                  <Label className="text-xs text-slate-600">Gudang</Label>
                   <Select
                     value={warehouseId}
                     onChange={(e) => setWarehouseId(e.target.value)}
@@ -1061,7 +1028,7 @@ export default function ReportCenterPage() {
 
               {selectedReport === 'wo_location' ? (
                 <div>
-                  <Label className="text-[11px] text-slate-500">Lokasi / Site</Label>
+                  <Label className="text-xs text-slate-600">Lokasi / Site</Label>
                   <Select
                     value={customerId}
                     onChange={(e) => setCustomerId(e.target.value)}
@@ -1080,7 +1047,7 @@ export default function ReportCenterPage() {
               {selectedReport === 'fsn' ? (
                 <>
                   <div>
-                    <Label className="text-[11px] text-slate-500">Periode Analitik</Label>
+                    <Label className="text-xs text-slate-600">Periode</Label>
                     <Select
                       value={String(fsnDays)}
                       onChange={(e) => setFsnDays(Number(e.target.value) as 30 | 60 | 90 | 180)}
@@ -1093,16 +1060,16 @@ export default function ReportCenterPage() {
                     </Select>
                   </div>
                   <div>
-                    <Label className="text-[11px] text-slate-500">Klasifikasi FSN</Label>
+                    <Label className="text-xs text-slate-600">Klasifikasi</Label>
                     <Select
                       value={fsnFilter}
                       onChange={(e) => setFsnFilter(e.target.value as 'ALL' | VelocityClass)}
                       className="h-8 text-xs"
                     >
-                      <option value="ALL">Semua Klasifikasi</option>
+                      <option value="ALL">Semua</option>
                       <option value="FAST_MOVING">Fast Moving</option>
                       <option value="SLOW_MOVING">Slow Moving</option>
-                      <option value="NON_MOVING">Non-Moving (Dead Stock)</option>
+                      <option value="NON_MOVING">Non-Moving</option>
                       <option value="NO_STOCK">Belum Ada Stok</option>
                     </Select>
                   </div>
@@ -1111,26 +1078,26 @@ export default function ReportCenterPage() {
 
               {['grn_reject', 'stocktake', 'invoice'].includes(selectedReport) ? (
                 <div>
-                  <Label className="text-[11px] text-slate-500">Status Tindak Lanjut</Label>
+                  <Label className="text-xs text-slate-600">Status</Label>
                   <Select
                     value={auditMode}
                     onChange={(e) => setAuditMode(e.target.value as 'open' | 'all')}
                     className="h-8 text-xs"
                   >
-                    <option value="open">Belum Selesai (Open)</option>
+                    <option value="open">Belum Selesai</option>
                     <option value="all">Semua Riwayat</option>
                   </Select>
                 </div>
               ) : null}
 
               <div className={selectedReport === 'low_stock' ? 'sm:col-span-2 lg:col-span-4' : ''}>
-                <Label className="text-[11px] text-slate-500">Pencarian Cepat</Label>
+                <Label className="text-xs text-slate-600">Cari</Label>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <Input
                     value={searchText}
                     onChange={(e) => setSearchText(e.target.value)}
-                    placeholder="Filter SKU, item, lokasi, nomor..."
+                    placeholder="SKU, item, lokasi, nomor…"
                     className="h-8 pl-8 pr-7 text-xs"
                   />
                   {searchText ? (
@@ -1147,70 +1114,67 @@ export default function ReportCenterPage() {
             </div>
           </div>
 
-          {/* Formal Document Sheet Preview */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
-            {/* Document Letterhead Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-3 text-xs">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="font-bold text-slate-900">Periode: {activePeriodLabel}</span>
-                <span className="text-slate-400">|</span>
-                <span className="text-slate-600">{activeFilterSummary}</span>
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-medium text-slate-900">{activePeriodLabel}</span>
+                <span className="text-slate-300">|</span>
+                <span className="text-slate-500">{activeFilterSummary}</span>
               </div>
-              <span className="font-mono text-[11px] font-semibold text-slate-500">
-                {isLoadingActive ? 'Memuat...' : `${formatNumberID(activeRowCount)} baris`}
+              <span className="font-mono text-xs tabular-nums text-slate-500">
+                {isLoadingActive ? 'Memuat…' : `${formatNumberID(activeRowCount)} baris`}
               </span>
             </div>
 
-            {/* Formal Numbered Table with Footer Grand Totals */}
             <div className="overflow-x-auto">
               {selectedReport === 'movement' ? (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-500">
                     <tr>
                       <th className="w-10 px-3 py-2.5 text-center">No</th>
-                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5">SKU / Item</th>
                       <th className="px-3 py-2.5 text-center">Satuan</th>
                       <th className="px-3 py-2.5 text-right">Saldo Awal</th>
-                      <th className="px-3 py-2.5 text-right text-emerald-700">Masuk (IN)</th>
-                      <th className="px-3 py-2.5 text-right text-rose-700">Keluar (OUT)</th>
+                      <th className="px-3 py-2.5 text-right text-emerald-700">Masuk</th>
+                      <th className="px-3 py-2.5 text-right text-rose-700">Keluar</th>
                       <th className="px-3 py-2.5 text-right">Penyesuaian</th>
                       <th className="px-3 py-2.5 text-right">Saldo Akhir</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {movementRows.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
-                          Tidak ada mutasi atau saldo stok pada periode &amp; gudang terpilih.
+                          Tidak ada data mutasi.
                         </td>
                       </tr>
                     ) : (
                       movementRows.map((r, idx) => (
-                        <tr key={r.itemId} className="hover:bg-blue-50/30">
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                        <tr key={r.itemId} className="hover:bg-slate-50">
+                          <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
                           <td className="px-3 py-2.5">
                             <Link
                               href={`/master/items/detail?id=${r.itemId}`}
-                              className="font-mono font-bold text-blue-600 hover:underline"
+                              className="font-mono font-semibold text-blue-600 hover:underline"
                             >
                               {r.sku}
                             </Link>
                             <p className="text-[11px] text-slate-700">{r.name}</p>
                           </td>
                           <td className="px-3 py-2.5 text-center font-mono text-slate-500">{r.uomCode}</td>
-                          <td className="px-3 py-2.5 text-right font-mono text-slate-700">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">
                             {formatNumberID(r.openingQty)}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-700">
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-emerald-700">
                             {r.inQty > 0 ? `+${formatNumberID(r.inQty)}` : '0'}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-rose-600">
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-rose-600">
                             {r.outQty > 0 ? `-${formatNumberID(r.outQty)}` : '0'}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-slate-600">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-600">
                             {r.adjQty > 0 ? `+${formatNumberID(r.adjQty)}` : formatNumberID(r.adjQty)}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900">
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
                             {formatNumberID(r.closingQty)}
                           </td>
                         </tr>
@@ -1218,20 +1182,20 @@ export default function ReportCenterPage() {
                     )}
                   </tbody>
                   {movementRows.length > 0 ? (
-                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
                       <tr>
-                        <td colSpan={3} className="px-3 py-3 text-right uppercase tracking-wide text-[11px]">
-                          Grand Total Mutasi ({movementRows.length} SKU)
+                        <td colSpan={3} className="px-3 py-2.5 text-right text-xs">
+                          Total ({movementRows.length} SKU)
                         </td>
-                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(movementTotals.opening)}</td>
-                        <td className="px-3 py-3 text-right font-mono text-emerald-700">
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatNumberID(movementTotals.opening)}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-700">
                           +{formatNumberID(movementTotals.inQty)}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-rose-600">
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-rose-600">
                           -{formatNumberID(movementTotals.outQty)}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(movementTotals.adjQty)}</td>
-                        <td className="px-3 py-3 text-right font-mono text-blue-700">
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatNumberID(movementTotals.adjQty)}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-900">
                           {formatNumberID(movementTotals.closing)}
                         </td>
                       </tr>
@@ -1240,51 +1204,51 @@ export default function ReportCenterPage() {
                 </table>
               ) : selectedReport === 'valuation' ? (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-500">
                     <tr>
                       <th className="w-10 px-3 py-2.5 text-center">No</th>
-                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
-                      <th className="px-3 py-2.5">Lokasi Gudang / Bin</th>
+                      <th className="px-3 py-2.5">SKU / Item</th>
+                      <th className="px-3 py-2.5">Gudang / Bin</th>
                       <th className="px-3 py-2.5 text-right">On Hand</th>
                       <th className="px-3 py-2.5 text-right">Reserved</th>
                       <th className="px-3 py-2.5 text-right">Harga Satuan</th>
-                      <th className="px-3 py-2.5 text-right">Total Nilai (IDR)</th>
+                      <th className="px-3 py-2.5 text-right">Total Nilai</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {valuationRows.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
-                          Tidak ada stok on-hand pada gudang terpilih.
+                          Tidak ada stok.
                         </td>
                       </tr>
                     ) : (
                       valuationRows.map((r, idx) => (
-                        <tr key={r.itemId} className="hover:bg-blue-50/30">
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                        <tr key={r.itemId} className="hover:bg-slate-50">
+                          <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
                           <td className="px-3 py-2.5">
                             <Link
                               href={`/master/items/detail?id=${r.itemId}`}
-                              className="font-mono font-bold text-blue-600 hover:underline"
+                              className="font-mono font-semibold text-blue-600 hover:underline"
                             >
                               {r.sku}
                             </Link>
                             <p className="text-[11px] text-slate-700">{r.name}</p>
-                            <p className="text-[10px] text-slate-400">{r.categoryName}</p>
+                            <p className="text-[11px] text-slate-400">{r.categoryName}</p>
                           </td>
-                          <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 max-w-[210px]">
+                          <td className="max-w-[210px] px-3 py-2.5 font-mono text-[11px] text-slate-600">
                             {r.binsSummary}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
+                          <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
                             {formatNumberID(r.qtyOnHand)} {r.uomCode}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-slate-500">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-500">
                             {formatNumberID(r.qtyReserved)}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-slate-700 whitespace-nowrap">
+                          <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">
                             {formatCurrencyIDR(r.unitPriceIdr)}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                          <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
                             {formatCurrencyIDR(r.totalValueIdr)}
                           </td>
                         </tr>
@@ -1292,15 +1256,15 @@ export default function ReportCenterPage() {
                     )}
                   </tbody>
                   {valuationRows.length > 0 ? (
-                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
                       <tr>
-                        <td colSpan={3} className="px-3 py-3 text-right uppercase tracking-wide text-[11px]">
-                          Grand Total Valuasi Aset ({valuationRows.length} SKU)
+                        <td colSpan={3} className="px-3 py-2.5 text-right text-xs">
+                          Total Valuasi ({valuationRows.length} SKU)
                         </td>
-                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(valuationTotals.onHand)}</td>
-                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(valuationTotals.reserved)}</td>
-                        <td className="px-3 py-3" />
-                        <td className="px-3 py-3 text-right font-mono text-blue-700 whitespace-nowrap">
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatNumberID(valuationTotals.onHand)}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatNumberID(valuationTotals.reserved)}</td>
+                        <td className="px-3 py-2.5" />
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-900">
                           {formatCurrencyIDR(valuationTotals.value)}
                         </td>
                       </tr>
@@ -1309,56 +1273,56 @@ export default function ReportCenterPage() {
                 </table>
               ) : selectedReport === 'wo_location' ? (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-500">
                     <tr>
                       <th className="w-10 px-3 py-2.5 text-center">No</th>
-                      <th className="px-3 py-2.5">No. WO &amp; Tanggal</th>
-                      <th className="px-3 py-2.5">Lokasi / Site &amp; Unit</th>
-                      <th className="px-3 py-2.5">Sparepart Terpakai</th>
+                      <th className="px-3 py-2.5">No. WO</th>
+                      <th className="px-3 py-2.5">Lokasi / Unit</th>
+                      <th className="px-3 py-2.5">Sparepart</th>
                       <th className="px-3 py-2.5 text-center">Status</th>
                       <th className="px-3 py-2.5 text-right">Qty</th>
-                      <th className="px-3 py-2.5 text-right">Total Biaya</th>
+                      <th className="px-3 py-2.5 text-right">Biaya</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {woRows.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
-                          Tidak ada Work Order pada rentang tanggal &amp; lokasi terpilih.
+                          Tidak ada work order.
                         </td>
                       </tr>
                     ) : (
                       woRows.map((r, idx) => {
                         const st = WO_STATUS_LABEL[r.status] ?? { label: r.status, variant: 'secondary' as const };
                         return (
-                          <tr key={r.woId} className="hover:bg-blue-50/30">
-                            <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
+                          <tr key={r.woId} className="hover:bg-slate-50">
+                            <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
+                            <td className="whitespace-nowrap px-3 py-2.5">
                               <ReferenceLink
                                 referenceId={r.woNumber}
                                 referenceType="WORK_ORDER"
                                 targetId={r.woId}
-                                className="text-xs font-bold"
+                                className="text-xs font-semibold"
                               />
-                              <p className="text-[10px] text-slate-500">{formatDateID(r.createdAt)}</p>
+                              <p className="text-[11px] text-slate-500">{formatDateID(r.createdAt)}</p>
                             </td>
                             <td className="px-3 py-2.5">
-                              <p className="font-semibold text-slate-900">{r.customerName}</p>
-                              <p className="font-mono text-[10px] text-slate-500">
-                                {r.plateNumber ? `[${r.plateNumber}] ` : ''}
+                              <p className="font-medium text-slate-900">{r.customerName}</p>
+                              <p className="font-mono text-[11px] text-slate-500">
+                                {r.plateNumber ? `${r.plateNumber} · ` : ''}
                                 {r.vinNo || 'Servis Umum'}
                               </p>
                             </td>
-                            <td className="px-3 py-2.5 text-[11px] text-slate-700 max-w-[220px]">
+                            <td className="max-w-[220px] px-3 py-2.5 text-[11px] text-slate-700">
                               {r.partsSummary}
                             </td>
                             <td className="px-3 py-2.5 text-center">
                               <Badge variant={st.variant}>{st.label}</Badge>
                             </td>
-                            <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-900">
+                            <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
                               {formatNumberID(r.totalQty)}
                             </td>
-                            <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
                               {formatCurrencyIDR(r.totalCostIdr)}
                             </td>
                           </tr>
@@ -1367,13 +1331,13 @@ export default function ReportCenterPage() {
                     )}
                   </tbody>
                   {woRows.length > 0 ? (
-                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
                       <tr>
-                        <td colSpan={5} className="px-3 py-3 text-right uppercase tracking-wide text-[11px]">
-                          Grand Total ({woRows.length} Work Order)
+                        <td colSpan={5} className="px-3 py-2.5 text-right text-xs">
+                          Total ({woRows.length} WO)
                         </td>
-                        <td className="px-3 py-3 text-right font-mono">{formatNumberID(woTotals.qty)}</td>
-                        <td className="px-3 py-3 text-right font-mono text-blue-700 whitespace-nowrap">
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatNumberID(woTotals.qty)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-900">
                           {formatCurrencyIDR(woTotals.cost)}
                         </td>
                       </tr>
@@ -1382,45 +1346,45 @@ export default function ReportCenterPage() {
                 </table>
               ) : selectedReport === 'low_stock' ? (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-500">
                     <tr>
                       <th className="w-10 px-3 py-2.5 text-center">No</th>
-                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5">SKU / Item</th>
                       <th className="px-3 py-2.5 text-right">Min. Stok</th>
                       <th className="px-3 py-2.5 text-right">On Hand</th>
                       <th className="px-3 py-2.5 text-right">Tersedia</th>
                       <th className="px-3 py-2.5 text-right">Defisit</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {lowStockRows.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
-                          Seluruh item berada di atas batas minimum stok.
+                          Semua stok di atas batas minimum.
                         </td>
                       </tr>
                     ) : (
                       lowStockRows.map((r, idx) => (
-                        <tr key={r.id} className="hover:bg-blue-50/30">
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                        <tr key={r.id} className="hover:bg-slate-50">
+                          <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
                           <td className="px-3 py-2.5">
                             <Link
                               href={`/master/items/detail?id=${r.id}`}
-                              className="font-mono font-bold text-blue-600 hover:underline"
+                              className="font-mono font-semibold text-blue-600 hover:underline"
                             >
                               {r.sku}
                             </Link>
                             <p className="text-[11px] text-slate-700">{r.name}</p>
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                             {formatNumberID(r.minStock)} {r.uomCode}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-amber-700">
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-amber-700">
                             {formatNumberID(r.totalOnHand)}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(r.available)}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatNumberID(r.available)}</td>
                           <td className="px-3 py-2.5 text-right">
-                            <Badge variant="destructive">
+                            <Badge variant="destructive" className="tabular-nums">
                               -{formatNumberID(r.deficit)} {r.uomCode}
                             </Badge>
                           </td>
@@ -1431,10 +1395,10 @@ export default function ReportCenterPage() {
                 </table>
               ) : selectedReport === 'fsn' ? (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-500">
                     <tr>
                       <th className="w-10 px-3 py-2.5 text-center">No</th>
-                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5">SKU / Item</th>
                       <th className="px-3 py-2.5">Klasifikasi</th>
                       <th className="px-3 py-2.5 text-right">On Hand</th>
                       <th className="px-3 py-2.5 text-right">Keluar ({fsnDays} Hr)</th>
@@ -1442,23 +1406,23 @@ export default function ReportCenterPage() {
                       <th className="px-3 py-2.5">Rekomendasi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {fsnRows.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
-                          Tidak ada item pada klasifikasi FSN terpilih.
+                          Tidak ada data.
                         </td>
                       </tr>
                     ) : (
                       fsnRows.map((r, idx) => {
                         const meta = VELOCITY_LABEL[r.classification];
                         return (
-                          <tr key={r.id} className="hover:bg-blue-50/30">
-                            <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                          <tr key={r.id} className="hover:bg-slate-50">
+                            <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
                             <td className="px-3 py-2.5">
                               <Link
                                 href={`/master/items/detail?id=${r.id}`}
-                                className="font-mono font-bold text-blue-600 hover:underline"
+                                className="font-mono font-semibold text-blue-600 hover:underline"
                               >
                                 {r.sku}
                               </Link>
@@ -1467,13 +1431,13 @@ export default function ReportCenterPage() {
                             <td className="px-3 py-2.5">
                               <Badge variant={meta.variant}>{meta.label}</Badge>
                             </td>
-                            <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums">
                               {formatNumberID(r.totalOnHand)} {r.uomCode}
                             </td>
-                            <td className="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap">
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums">
                               {formatNumberID(r.totalOutQty)} {r.uomCode}
                             </td>
-                            <td className="px-3 py-2.5 text-right font-mono">{r.outTxCount}x</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums">{r.outTxCount}x</td>
                             <td className="px-3 py-2.5 text-[11px] text-slate-600">{r.recommendation}</td>
                           </tr>
                         );
@@ -1483,37 +1447,37 @@ export default function ReportCenterPage() {
                 </table>
               ) : selectedReport === 'grn_reject' ? (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-500">
                     <tr>
                       <th className="w-10 px-3 py-2.5 text-center">No</th>
-                      <th className="px-3 py-2.5">GRN &amp; PO</th>
+                      <th className="px-3 py-2.5">GRN / PO</th>
                       <th className="px-3 py-2.5">Supplier</th>
                       <th className="px-3 py-2.5">Item Ditolak</th>
                       <th className="px-3 py-2.5">Catatan</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {grnRows.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                          Tidak ada temuan reject GRN pada filter ini.
+                          Tidak ada GRN ditolak.
                         </td>
                       </tr>
                     ) : (
                       grnRows.map((g, idx) => (
-                        <tr key={g.id} className="hover:bg-blue-50/30">
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                        <tr key={g.id} className="hover:bg-slate-50">
+                          <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
                           <td className="px-3 py-2.5">
-                            <ReferenceLink referenceId={g.grnNumber} referenceType="GOODS_RECEIPT" targetId={g.id} className="text-xs font-bold" />
+                            <ReferenceLink referenceId={g.grnNumber} referenceType="GOODS_RECEIPT" targetId={g.id} className="text-xs font-semibold" />
                             <div className="mt-0.5 text-[11px] text-slate-500">
                               <ReferenceLink referenceId={g.purchase.poNumber} referenceType="PURCHASE" className="text-[11px]" /> · {formatDateTimeID(g.createdAt)}
                             </div>
                           </td>
                           <td className="px-3 py-2.5 font-medium text-slate-800">{g.purchase.supplier.name}</td>
-                          <td className="px-3 py-2.5 font-mono text-rose-600 font-semibold">
+                          <td className="px-3 py-2.5 font-mono font-semibold text-rose-600">
                             {g.items.map((it) => `${it.item.sku} (${formatNumberID(it.qtyRejected)}/${formatNumberID(it.qtyTally)})`).join(', ')}
                           </td>
-                          <td className="px-3 py-2.5 text-slate-600">{g.notes || '-'}</td>
+                          <td className="px-3 py-2.5 text-slate-600">{g.notes || '—'}</td>
                         </tr>
                       ))
                     )}
@@ -1521,43 +1485,43 @@ export default function ReportCenterPage() {
                 </table>
               ) : selectedReport === 'stocktake' ? (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-500">
                     <tr>
                       <th className="w-10 px-3 py-2.5 text-center">No</th>
                       <th className="px-3 py-2.5">No. Stocktake</th>
-                      <th className="px-3 py-2.5">SKU &amp; Nama Item</th>
+                      <th className="px-3 py-2.5">SKU / Item</th>
                       <th className="px-3 py-2.5">Bin</th>
                       <th className="px-3 py-2.5 text-right">Sistem</th>
                       <th className="px-3 py-2.5 text-right">Fisik</th>
                       <th className="px-3 py-2.5 text-right">Selisih</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {stocktakeRows.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
-                          Tidak ada selisih stocktake pada filter ini.
+                          Tidak ada selisih stocktake.
                         </td>
                       </tr>
                     ) : (
                       stocktakeRows.map((v, idx) => {
                         const variance = Number(v.varianceQty ?? 0);
                         return (
-                          <tr key={v.id} className="hover:bg-blue-50/30">
-                            <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                          <tr key={v.id} className="hover:bg-slate-50">
+                            <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
                             <td className="px-3 py-2.5">
-                              <ReferenceLink referenceId={v.stocktake.stNumber} referenceType="STOCKTAKE" className="text-xs font-bold" />
-                              <p className="text-[10px] text-slate-500">{v.stocktake.status}</p>
+                              <ReferenceLink referenceId={v.stocktake.stNumber} referenceType="STOCKTAKE" className="text-xs font-semibold" />
+                              <p className="text-[11px] text-slate-500">{v.stocktake.status}</p>
                             </td>
                             <td className="px-3 py-2.5">
-                              <p className="font-mono font-bold text-slate-900">{v.item.sku}</p>
+                              <p className="font-mono font-semibold text-slate-900">{v.item.sku}</p>
                               <p className="text-[11px] text-slate-500">{v.item.name}</p>
                             </td>
                             <td className="px-3 py-2.5 font-mono">{v.bin.code}</td>
-                            <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(v.systemQty)}</td>
-                            <td className="px-3 py-2.5 text-right font-mono">{formatNumberID(v.physicalQty ?? 0)}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatNumberID(v.systemQty)}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatNumberID(v.physicalQty ?? 0)}</td>
                             <td className="px-3 py-2.5 text-right">
-                              <Badge variant={variance < 0 ? 'destructive' : 'warning'}>
+                              <Badge variant={variance < 0 ? 'destructive' : 'warning'} className="tabular-nums">
                                 {variance > 0 ? `+${formatNumberID(variance)}` : formatNumberID(variance)}
                               </Badge>
                             </td>
@@ -1569,28 +1533,28 @@ export default function ReportCenterPage() {
                 </table>
               ) : (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-500">
                     <tr>
                       <th className="w-10 px-3 py-2.5 text-center">No</th>
-                      <th className="px-3 py-2.5">No. Invoice / PO / GRN</th>
+                      <th className="px-3 py-2.5">Invoice / PO / GRN</th>
                       <th className="px-3 py-2.5">Supplier</th>
-                      <th className="px-3 py-2.5 text-right">Nominal Tagihan</th>
+                      <th className="px-3 py-2.5 text-right">Nominal</th>
                       <th className="px-3 py-2.5">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {invoiceRows.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                          Tidak ada selisih invoice pada filter ini.
+                          Tidak ada selisih invoice.
                         </td>
                       </tr>
                     ) : (
                       invoiceRows.map((inv, idx) => (
-                        <tr key={inv.id} className="hover:bg-blue-50/30">
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
+                        <tr key={inv.id} className="hover:bg-slate-50">
+                          <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
                           <td className="px-3 py-2.5">
-                            <ReferenceLink referenceId={inv.invoiceNumber} referenceType="INVOICE" className="text-xs font-bold" />
+                            <ReferenceLink referenceId={inv.invoiceNumber} referenceType="INVOICE" className="text-xs font-semibold" />
                             <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
                               <ReferenceLink referenceId={inv.purchase.poNumber} referenceType="PURCHASE" className="text-[11px]" />
                               <span>·</span>
@@ -1598,7 +1562,7 @@ export default function ReportCenterPage() {
                             </div>
                           </td>
                           <td className="px-3 py-2.5 font-medium text-slate-800">{inv.purchase.supplier.name}</td>
-                          <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900">
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
                             {formatCurrencyIDR(inv.invoiceAmount)}
                           </td>
                           <td className="px-3 py-2.5">

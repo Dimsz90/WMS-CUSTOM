@@ -22,6 +22,7 @@ import {
   type WarehouseTypeValue,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -61,10 +62,10 @@ interface WarehouseBinRecord {
 }
 
 const WAREHOUSE_TYPE_LABELS: Record<WarehouseTypeValue, string> = {
-  MAIN: 'Gudang Utama (MAIN)',
+  MAIN: 'Utama',
   CKD_SKD: 'CKD / SKD',
-  WORKSHOP: 'Bengkel (WORKSHOP)',
-  QUARANTINE: 'Karantina (QUARANTINE)',
+  WORKSHOP: 'Bengkel',
+  QUARANTINE: 'Karantina',
 };
 
 export default function MasterWarehousesPage() {
@@ -157,7 +158,7 @@ export default function MasterWarehousesPage() {
   const createWhMutation = useMutation({
     mutationFn: (payload: CreateWarehouseInput) => apiClient.post<WarehouseRecord>('/warehouses', payload),
     onSuccess: () => {
-      toast.success('Gudang baru berhasil dibuat.');
+      toast.success('Gudang dibuat.');
       queryClient.invalidateQueries({ queryKey: ['warehouses'] });
       setWhDialogOpen(false);
     },
@@ -168,7 +169,7 @@ export default function MasterWarehousesPage() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateWarehouseInput }) =>
       apiClient.put<WarehouseRecord>(`/warehouses/${id}`, payload),
     onSuccess: () => {
-      toast.success('Data gudang berhasil diperbarui.');
+      toast.success('Gudang disimpan.');
       queryClient.invalidateQueries({ queryKey: ['warehouses'] });
       setWhDialogOpen(false);
       setEditingWh(null);
@@ -179,7 +180,7 @@ export default function MasterWarehousesPage() {
   const deleteWhMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/warehouses/${id}`),
     onSuccess: () => {
-      toast.success('Gudang berhasil dinonaktifkan.');
+      toast.success('Gudang dinonaktifkan.');
       queryClient.invalidateQueries({ queryKey: ['warehouses'] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menonaktifkan gudang.'),
@@ -189,7 +190,7 @@ export default function MasterWarehousesPage() {
     mutationFn: (payload: CreateWarehouseBinInput) =>
       apiClient.post<WarehouseBinRecord>('/warehouse-bins', payload),
     onSuccess: () => {
-      toast.success('Rak/Bin berhasil ditambahkan.');
+      toast.success('Bin ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['warehouse-bins'] });
       queryClient.invalidateQueries({ queryKey: ['warehouses'] });
       setBinDialogOpen(false);
@@ -201,7 +202,7 @@ export default function MasterWarehousesPage() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateWarehouseBinInput }) =>
       apiClient.put<WarehouseBinRecord>(`/warehouse-bins/${id}`, payload),
     onSuccess: () => {
-      toast.success('Data Rak/Bin berhasil diperbarui.');
+      toast.success('Bin disimpan.');
       queryClient.invalidateQueries({ queryKey: ['warehouse-bins'] });
       setBinDialogOpen(false);
       setEditingBin(null);
@@ -212,7 +213,7 @@ export default function MasterWarehousesPage() {
   const deleteBinMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/warehouse-bins/${id}`),
     onSuccess: () => {
-      toast.success('Rak/Bin berhasil dinonaktifkan.');
+      toast.success('Bin dinonaktifkan.');
       queryClient.invalidateQueries({ queryKey: ['warehouse-bins'] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menonaktifkan bin.'),
@@ -222,11 +223,11 @@ export default function MasterWarehousesPage() {
     {
       accessorKey: 'code',
       header: 'Kode',
-      cell: ({ row }) => <span className="font-mono text-xs font-bold">{row.original.code}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.code}</span>,
     },
     {
       accessorKey: 'name',
-      header: 'Nama Gudang',
+      header: 'Nama',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.name}</p>
@@ -236,21 +237,21 @@ export default function MasterWarehousesPage() {
     },
     {
       accessorKey: 'warehouseType',
-      header: 'Tipe & Mode Gudang',
+      header: 'Tipe / Mode',
       cell: ({ row }) => {
         const isMobile = row.original.warehouseMode === 'MOBILE';
         return (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant={isMobile ? 'default' : 'secondary'}>
-                {isMobile ? 'Gudang Mobile' : 'Gudang Tetap'}
+                {isMobile ? 'Mobile' : 'Tetap'}
               </Badge>
               <Badge variant="outline">
                 {WAREHOUSE_TYPE_LABELS[row.original.warehouseType] ?? row.original.warehouseType}
               </Badge>
             </div>
             {isMobile && row.original.mobileUnitInfo ? (
-              <p className="text-[11px] font-medium text-blue-700">{row.original.mobileUnitInfo}</p>
+              <p className="text-xs text-slate-500">{row.original.mobileUnitInfo}</p>
             ) : null}
           </div>
         );
@@ -258,9 +259,9 @@ export default function MasterWarehousesPage() {
     },
     {
       id: 'binsCount',
-      header: 'Jumlah Rak/Bin',
+      header: 'Bin',
       enableSorting: false,
-      cell: ({ row }) => <Badge variant="secondary">{row.original._count?.bins ?? 0} Bin</Badge>,
+      cell: ({ row }) => <span className="tabular-nums">{row.original._count?.bins ?? 0}</span>,
     },
     {
       accessorKey: 'isActive',
@@ -322,36 +323,36 @@ export default function MasterWarehousesPage() {
   const binColumns: ColumnDef<WarehouseBinRecord, unknown>[] = [
     {
       accessorKey: 'code',
-      header: 'Kode Rak/Bin',
-      cell: ({ row }) => <span className="font-mono text-xs font-bold">{row.original.code}</span>,
+      header: 'Kode',
+      cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.code}</span>,
     },
     {
       accessorKey: 'name',
-      header: 'Nama / Zona',
-      cell: ({ row }) => (
-        <div>
-          <p className="font-medium text-slate-900">{row.original.name || '-'}</p>
-          <p className="text-xs text-slate-500">Zona: {row.original.zone || '-'}</p>
-        </div>
-      ),
+      header: 'Nama',
+      cell: ({ row }) => <span className="text-slate-900">{row.original.name || '—'}</span>,
+    },
+    {
+      accessorKey: 'zone',
+      header: 'Zona',
+      cell: ({ row }) => <span className="text-slate-700">{row.original.zone || '—'}</span>,
     },
     {
       id: 'warehouse',
       header: 'Gudang',
       enableSorting: false,
-      cell: ({ row }) => <Badge variant="outline">{row.original.warehouse?.name ?? '-'}</Badge>,
+      cell: ({ row }) => <span className="text-slate-700">{row.original.warehouse?.name ?? '—'}</span>,
     },
     {
       accessorKey: 'isFrozen',
-      header: 'Status Beku (Stocktake)',
+      header: 'Beku',
       cell: ({ row }) =>
         row.original.isFrozen ? (
           <Badge variant="warning" className="gap-1">
             <Snowflake className="h-3 w-3" />
-            Dibekukan (Frozen)
+            Beku
           </Badge>
         ) : (
-          <Badge variant="secondary">Normal</Badge>
+          <span className="text-slate-400">—</span>
         ),
     },
     {
@@ -412,22 +413,18 @@ export default function MasterWarehousesPage() {
 
   if (!hasPermission('master.warehouse:read')) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-        Anda tidak memiliki izin akses untuk melihat halaman Gudang & Rak/Bin.
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        Anda tidak memiliki akses ke halaman ini.
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Gudang & Rak/Bin</h1>
-          <p className="text-sm text-slate-600">
-            Kelola daftar gudang penyimpanan, kode rak/bin, serta status pembekuan (frozen) saat stocktake.
-          </p>
-        </div>
-        {canCreate ? (
+      <PageHeader
+        title="Gudang & Bin"
+        actions={
+          canCreate ? (
           <Button
             onClick={() => {
               if (activeTab === 'warehouses') {
@@ -447,13 +444,13 @@ export default function MasterWarehousesPage() {
                 setBinDialogOpen(true);
               }
             }}
-            className="min-h-[42px]"
           >
             <Plus className="h-4 w-4" />
-            {activeTab === 'warehouses' ? 'Tambah Gudang' : 'Tambah Rak/Bin'}
+            {activeTab === 'warehouses' ? 'Tambah Gudang' : 'Tambah Bin'}
           </Button>
-        ) : null}
-      </div>
+          ) : null
+        }
+      />
 
       <div className="flex gap-2 border-b border-slate-200">
         <button
@@ -466,7 +463,7 @@ export default function MasterWarehousesPage() {
               : 'border-transparent text-slate-500 hover:text-slate-800',
           )}
         >
-          Daftar Gudang
+          Gudang
         </button>
         <button
           type="button"
@@ -478,7 +475,7 @@ export default function MasterWarehousesPage() {
               : 'border-transparent text-slate-500 hover:text-slate-800',
           )}
         >
-          Rak / Bin Penyimpanan
+          Bin
         </button>
       </div>
 
@@ -508,11 +505,11 @@ export default function MasterWarehousesPage() {
               aria-label="Filter mode gudang"
             >
               <option value="">Semua Mode</option>
-              <option value="FIXED">Gudang Tetap</option>
-              <option value="MOBILE">Gudang Mobile</option>
+              <option value="FIXED">Tetap</option>
+              <option value="MOBILE">Mobile</option>
             </Select>
           }
-          searchPlaceholder="Cari kode atau nama gudang..."
+          searchPlaceholder="Cari kode, nama…"
           page={whPage}
           onPageChange={setWhPage}
           sortBy={whSortBy}
@@ -522,7 +519,7 @@ export default function MasterWarehousesPage() {
             setWhSortOrder(order);
             setWhPage(1);
           }}
-          emptyTitle="Belum ada data gudang"
+          emptyTitle="Belum ada gudang."
         />
       ) : (
         <DataTable
@@ -539,7 +536,7 @@ export default function MasterWarehousesPage() {
             setBinSearch(val);
             setBinPage(1);
           }}
-          searchPlaceholder="Cari kode, nama, atau zona bin..."
+          searchPlaceholder="Cari kode, nama, zona…"
           page={binPage}
           onPageChange={setBinPage}
           sortBy={binSortBy}
@@ -567,7 +564,7 @@ export default function MasterWarehousesPage() {
               ))}
             </Select>
           }
-          emptyTitle="Belum ada data rak/bin"
+          emptyTitle="Belum ada bin."
         />
       )}
 
@@ -578,7 +575,7 @@ export default function MasterWarehousesPage() {
           setWhDialogOpen(open);
           if (!open) setEditingWh(null);
         }}
-        title={editingWh ? `Ubah Gudang: ${editingWh.code}` : 'Tambah Gudang Baru'}
+        title={editingWh ? `Ubah Gudang ${editingWh.code}` : 'Tambah Gudang'}
       >
         <form
           onSubmit={whForm.handleSubmit((vals) => {
@@ -598,18 +595,18 @@ export default function MasterWarehousesPage() {
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="wh-code">Kode Gudang</Label>
+              <Label htmlFor="wh-code">Kode</Label>
               <Input id="wh-code" placeholder="MAIN / MOB-01" {...whForm.register('code')} />
               {whForm.formState.errors.code ? (
                 <p className="mt-1 text-xs text-red-600">{whForm.formState.errors.code.message}</p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="wh-mode">Mode Lokasi Gudang</Label>
+              <Label htmlFor="wh-mode">Mode</Label>
               <Select id="wh-mode" {...whForm.register('warehouseMode')}>
                 {WarehouseModeEnum.options.map((m) => (
                   <option key={m} value={m}>
-                    {m === 'MOBILE' ? 'Gudang Mobile (Service Car / Kontainer Site)' : 'Gudang Tetap (Fixed Warehouse)'}
+                    {m === 'MOBILE' ? 'Mobile' : 'Tetap'}
                   </option>
                 ))}
               </Select>
@@ -617,14 +614,14 @@ export default function MasterWarehousesPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="wh-name">Nama Gudang</Label>
-              <Input id="wh-name" placeholder="Main Warehouse / Service Car 01" {...whForm.register('name')} />
+              <Label htmlFor="wh-name">Nama</Label>
+              <Input id="wh-name" placeholder="Gudang Utama" {...whForm.register('name')} />
               {whForm.formState.errors.name ? (
                 <p className="mt-1 text-xs text-red-600">{whForm.formState.errors.name.message}</p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="wh-type">Kategori Gudang</Label>
+              <Label htmlFor="wh-type">Kategori</Label>
               <Select id="wh-type" {...whForm.register('warehouseType')}>
                 {WarehouseTypeEnum.options.map((t) => (
                   <option key={t} value={t}>
@@ -636,21 +633,21 @@ export default function MasterWarehousesPage() {
           </div>
           {whForm.watch('warehouseMode') === 'MOBILE' ? (
             <div>
-              <Label htmlFor="wh-mobile-info">Info Armada / Kontainer Mobile (Plat / Site)</Label>
+              <Label htmlFor="wh-mobile-info">Unit / Site</Label>
               <Input
                 id="wh-mobile-info"
-                placeholder="Contoh: Mobil Servis B 9120 MTI · Site Kalimantan"
+                placeholder="B 9120 MTI · Site Kalimantan"
                 {...whForm.register('mobileUnitInfo')}
               />
             </div>
           ) : null}
           <div>
-            <Label htmlFor="wh-address">Alamat (Opsional)</Label>
+            <Label htmlFor="wh-address">Alamat</Label>
             <Textarea id="wh-address" {...whForm.register('address')} />
           </div>
           <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" className="h-4 w-4 rounded border-slate-300" {...whForm.register('isActive')} />
-            Gudang Aktif
+            Aktif
           </label>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setWhDialogOpen(false)}>
@@ -673,7 +670,7 @@ export default function MasterWarehousesPage() {
           setBinDialogOpen(open);
           if (!open) setEditingBin(null);
         }}
-        title={editingBin ? `Ubah Rak/Bin: ${editingBin.code}` : 'Tambah Rak/Bin Baru'}
+        title={editingBin ? `Ubah Bin ${editingBin.code}` : 'Tambah Bin'}
       >
         <form
           onSubmit={binForm.handleSubmit((vals) => {
@@ -694,7 +691,7 @@ export default function MasterWarehousesPage() {
           <div>
             <Label htmlFor="bin-warehouse">Gudang</Label>
             <Select id="bin-warehouse" {...binForm.register('warehouseId')}>
-              <option value="">Pilih Gudang...</option>
+              <option value="">Pilih gudang</option>
               {(warehouseOptionsQuery.data?.data ?? []).map((wh) => (
                 <option key={wh.id} value={wh.id}>
                   {wh.name} ({wh.code})
@@ -707,29 +704,29 @@ export default function MasterWarehousesPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="bin-code">Kode Rak/Bin</Label>
+              <Label htmlFor="bin-code">Kode</Label>
               <Input id="bin-code" placeholder="MAIN-A1" {...binForm.register('code')} />
               {binForm.formState.errors.code ? (
                 <p className="mt-1 text-xs text-red-600">{binForm.formState.errors.code.message}</p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="bin-zone">Zona (Opsional)</Label>
+              <Label htmlFor="bin-zone">Zona</Label>
               <Input id="bin-zone" placeholder="ZONE-A" {...binForm.register('zone')} />
             </div>
           </div>
           <div>
-            <Label htmlFor="bin-name">Nama Rak/Bin (Opsional)</Label>
+            <Label htmlFor="bin-name">Nama</Label>
             <Input id="bin-name" placeholder="Rak Utama A1" {...binForm.register('name')} />
           </div>
-          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <label className="flex items-center gap-2 text-sm font-medium text-amber-800 cursor-pointer">
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" className="h-4 w-4 rounded border-slate-300" {...binForm.register('isFrozen')} />
-              Bekukan Bin (isFrozen — blokir mutasi reguler saat stocktake)
+              Bekukan saat stocktake
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" className="h-4 w-4 rounded border-slate-300" {...binForm.register('isActive')} />
-              Bin Aktif
+              Aktif
             </label>
           </div>
           <div className="flex justify-end gap-2 pt-2">

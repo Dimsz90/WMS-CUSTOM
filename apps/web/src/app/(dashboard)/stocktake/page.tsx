@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { StocktakeStatusEnum, type StocktakeStatusValue } from '@wms/shared';
 import { BarcodeScanInput, triggerScanHaptic } from '@/components/shared/barcode-scanner';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -124,12 +125,12 @@ export default function StocktakePage() {
         notes: notes || null,
       }),
     onSuccess: () => {
-      toast.success('Sesi Stocktake berhasil dibuat.');
+      toast.success('Stocktake dibuat.');
       queryClient.invalidateQueries({ queryKey: ['stocktakes'] });
       setCreateOpen(false);
       setNotes('');
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat Stocktake.'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat stocktake.'),
   });
 
   const saveCountsMutation = useMutation({
@@ -142,7 +143,7 @@ export default function StocktakePage() {
         })),
       }),
     onSuccess: () => {
-      toast.success('Hasil hitung fisik Stocktake disimpan.');
+      toast.success('Hitungan disimpan.');
       queryClient.invalidateQueries({ queryKey: ['stocktakes'] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan hitungan.'),
@@ -151,12 +152,12 @@ export default function StocktakePage() {
   const approveMutation = useMutation({
     mutationFn: (id: string) => apiClient.post(`/stocktakes/${id}/approve`),
     onSuccess: () => {
-      toast.success('Stocktake di-approve, penyesuaian stok & unfreeze bin selesai.');
+      toast.success('Stocktake disetujui.');
       queryClient.invalidateQueries({ queryKey: ['stocktakes'] });
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       setActiveId(null);
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal approve Stocktake.'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyetujui stocktake.'),
   });
 
   const columns: ColumnDef<StocktakeRecord>[] = [
@@ -180,23 +181,25 @@ export default function StocktakePage() {
       header: 'Kunci Bin',
       cell: ({ row }) => {
         if (!row.original.freezeBins) {
-          return <span className="text-xs text-zinc-500">Tanpa Freeze</span>;
+          return <span className="text-xs text-slate-500">Tanpa Freeze</span>;
         }
         if (row.original.status === 'APPROVED') {
-          return <Badge variant="success">Dibuka (Unfrozen)</Badge>;
+          return <Badge variant="success">Dibuka</Badge>;
         }
         return (
           <Badge variant="warning">
             <Snowflake className="mr-1 h-3 w-3" />
-            Freeze Aktif
+            Dibekukan
           </Badge>
         );
       },
     },
     {
       id: 'itemsCount',
-      header: 'Total Baris',
-      cell: ({ row }) => <Badge variant="default">{row.original._count?.items ?? 0} item</Badge>,
+      header: 'Baris',
+      cell: ({ row }) => (
+        <span className="text-sm tabular-nums text-slate-700">{row.original._count?.items ?? 0}</span>
+      ),
     },
     {
       accessorKey: 'status',
@@ -209,7 +212,7 @@ export default function StocktakePage() {
       cell: ({ row }) => (
         <Button variant="outline" size="sm" onClick={() => setActiveId(row.original.id)}>
           <ClipboardEdit className="h-3.5 w-3.5" />
-          {row.original.status === 'APPROVED' ? 'Lihat Hasil' : 'Input / Review'}
+          {row.original.status === 'APPROVED' ? 'Lihat' : 'Hitung'}
         </Button>
       ),
     },
@@ -218,21 +221,18 @@ export default function StocktakePage() {
   const activeSt = detailQuery.data;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Stocktake (Audit Fisik & Cycle Count)</h1>
-          <p className="text-sm text-slate-500">
-            Bekukan bin selama penghitungan, input qty fisik, dan finalisasi selisih stok secara atomik.
-          </p>
-        </div>
-        {canCreate ? (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Mulai Stocktake
-          </Button>
-        ) : null}
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Stocktake"
+        actions={
+          canCreate ? (
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Mulai Stocktake
+            </Button>
+          ) : null
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -246,9 +246,10 @@ export default function StocktakePage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari No. Stocktake..."
+        searchPlaceholder="Cari nomor stocktake…"
         page={page}
         onPageChange={setPage}
+        emptyTitle="Belum ada stocktake."
         filters={
           <Select
             value={statusFilter}
@@ -268,8 +269,7 @@ export default function StocktakePage() {
         }
       />
 
-      {/* Modal Buat Stocktake */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen} title="Buat Sesi Stocktake">
+      <Dialog open={createOpen} onOpenChange={setCreateOpen} title="Buat Stocktake">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -278,9 +278,9 @@ export default function StocktakePage() {
           className="space-y-4"
         >
           <div>
-            <Label>Gudang</Label>
+            <Label>Gudang *</Label>
             <Select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} required>
-              <option value="">Pilih Gudang...</option>
+              <option value="">Pilih gudang…</option>
               {(warehousesQuery.data?.data ?? []).map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.code} — {w.name}
@@ -295,11 +295,11 @@ export default function StocktakePage() {
               onChange={(e) => setFreezeBins(e.target.checked)}
               className="h-4 w-4 rounded border-slate-300"
             />
-            Bekukan semua bin aktif selama proses penghitungan (`is_frozen`)
+            Bekukan bin selama penghitungan
           </label>
           <div>
             <Label>Catatan</Label>
-            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Contoh: Cycle count bulanan..." />
+            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Contoh: Cycle count bulanan" />
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
@@ -307,13 +307,12 @@ export default function StocktakePage() {
             </Button>
             <Button type="submit" disabled={createMutation.isPending}>
               {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Mulai Stocktake
+              Mulai
             </Button>
           </div>
         </form>
       </Dialog>
 
-      {/* Modal Input & Approve Stocktake */}
       <Dialog
         open={Boolean(activeId)}
         onOpenChange={(open) => {
@@ -330,13 +329,13 @@ export default function StocktakePage() {
           <div className="space-y-4">
             {canUpdate && activeSt.status !== 'APPROVED' ? (
               <BarcodeScanInput
-                label="Scan Barcode SKU / VIN / Batch (+1 Qty Fisik — Mode Beruntun)"
+                label="Scan Barcode"
                 autoFocus
                 compact
                 continuous
                 allowSoftKeyboardToggle
-                scanStatusText={`Total scan sesi ini: ${sessionScanCount}`}
-                placeholder="Scan SKU, VIN, atau Batch beruntun tanpa tutup kamera..."
+                scanStatusText={`Scan: ${sessionScanCount}`}
+                placeholder="SKU, VIN, atau batch…"
                 onScan={(code) => {
                   const normalized = code.trim().toLowerCase();
                   const matched = (activeSt.items ?? []).find(
@@ -348,7 +347,7 @@ export default function StocktakePage() {
                   );
                   if (!matched) {
                     triggerScanHaptic('error');
-                    toast.error(`Kode "${code}" tidak ditemukan dalam daftar stocktake ini.`);
+                    toast.error(`Kode "${code}" tidak ditemukan.`);
                     return;
                   }
                   triggerScanHaptic('success');
@@ -358,7 +357,7 @@ export default function StocktakePage() {
                     const current = prev[matched.id] ?? Number(matched.systemQty);
                     return { ...prev, [matched.id]: current + 1 };
                   });
-                  toast.success(`Qty fisik ${matched.item.sku} (${matched.bin.code}) ditambah +1.`);
+                  toast.success(`${matched.item.sku} (${matched.bin.code}) +1`);
                   window.setTimeout(() => {
                     setLastScannedItemId((curr) => (curr === matched.id ? null : curr));
                   }, 1800);
@@ -367,11 +366,11 @@ export default function StocktakePage() {
             ) : null}
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">Bin & Item</th>
-                    <th className="px-3 py-2 text-right">Qty Sistem</th>
-                    <th className="px-3 py-2 text-right">Qty Fisik</th>
+                    <th className="px-3 py-2">Bin / Item</th>
+                    <th className="px-3 py-2 text-right">Sistem</th>
+                    <th className="px-3 py-2 text-right">Fisik</th>
                     <th className="px-3 py-2 text-right">Selisih</th>
                   </tr>
                 </thead>
@@ -390,13 +389,11 @@ export default function StocktakePage() {
                             {it.bin.code} — {it.item.name}
                           </p>
                           <p className="font-mono text-xs text-slate-500">
-                            {it.item.sku}
-                            {it.batchNo ? ` • Batch: ${it.batchNo}` : ''}
-                            {it.vinNo ? ` • VIN: ${it.vinNo}` : ''}
+                            {[it.item.sku, it.batchNo, it.vinNo].filter(Boolean).join(' · ')}
                           </p>
                         </td>
-                        <td className="px-3 py-2 text-right">{formatNumberID(sys)}</td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="px-3 py-2 text-right tabular-nums">{formatNumberID(sys)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">
                           {activeSt.status === 'APPROVED' ? (
                             formatNumberID(it.physicalQty ?? sys)
                           ) : (
@@ -404,7 +401,7 @@ export default function StocktakePage() {
                               type="number"
                               min="0"
                               step="any"
-                              className="ml-auto w-24 text-right"
+                              className="ml-auto w-24 text-right tabular-nums"
                               value={phys}
                               onChange={(e) =>
                                 setCounts((prev) => ({ ...prev, [it.id]: Number(e.target.value) }))
@@ -413,8 +410,8 @@ export default function StocktakePage() {
                           )}
                         </td>
                         <td
-                          className={`px-3 py-2 text-right font-semibold ${
-                            diff < 0 ? 'text-red-600' : diff > 0 ? 'text-emerald-600' : 'text-slate-500'
+                          className={`px-3 py-2 text-right font-semibold tabular-nums ${
+                            diff < 0 ? 'text-rose-600' : diff > 0 ? 'text-emerald-600' : 'text-slate-500'
                           }`}
                         >
                           {diff > 0 ? `+${formatNumberID(diff)}` : formatNumberID(diff)}
@@ -445,7 +442,7 @@ export default function StocktakePage() {
                     ) : (
                       <CheckCircle2 className="h-4 w-4" />
                     )}
-                    Approve & Sesuaikan Stok
+                    Setujui
                   </Button>
                 </>
               ) : null}

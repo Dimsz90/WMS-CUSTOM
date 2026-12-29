@@ -11,6 +11,7 @@ import {
   type PaymentStatusValue,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -118,7 +119,7 @@ export default function SupplierInvoicesPage() {
         invoiceAmount,
       }),
     onSuccess: () => {
-      toast.success('Supplier Invoice dicatat & hasil 3-Way Match dihitung oleh server.');
+      toast.success('Invoice dicatat.');
       queryClient.invalidateQueries({ queryKey: ['supplier-invoices'] });
       setCreateOpen(false);
     },
@@ -131,18 +132,18 @@ export default function SupplierInvoicesPage() {
         notes: overrideNotes,
       }),
     onSuccess: () => {
-      toast.success('Discrepancy invoice berhasil di-override (APPROVED_OVERRIDE).');
+      toast.success('Override disetujui.');
       queryClient.invalidateQueries({ queryKey: ['supplier-invoices'] });
       setOverrideInv(null);
       setOverrideNotes('');
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal melakukan override.'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyetujui override.'),
   });
 
   const markPaidMutation = useMutation({
     mutationFn: (id: string) => apiClient.patch(`/supplier-invoices/${id}/payment`, { paymentStatus: 'PAID' }),
     onSuccess: () => {
-      toast.success('Status pembayaran diperbarui menjadi PAID.');
+      toast.success('Invoice ditandai lunas.');
       queryClient.invalidateQueries({ queryKey: ['supplier-invoices'] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal memperbarui pembayaran.'),
@@ -185,9 +186,11 @@ export default function SupplierInvoicesPage() {
     },
     {
       accessorKey: 'invoiceAmount',
-      header: 'Nominal Invoice',
+      header: 'Nominal',
       cell: ({ row }) => (
-        <span className="font-semibold text-slate-900">{formatCurrencyIDR(row.original.invoiceAmount)}</span>
+        <span className="font-semibold tabular-nums text-slate-900">
+          {formatCurrencyIDR(row.original.invoiceAmount)}
+        </span>
       ),
     },
     {
@@ -235,21 +238,18 @@ export default function SupplierInvoicesPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Three-Way Matching (Supplier Invoices)</h1>
-          <p className="text-sm text-slate-500">
-            Validasi otomatis kesesuaian PO vs GRN vs Invoice serta persetujuan override selisih oleh Finance.
-          </p>
-        </div>
-        {canCreate ? (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Catat Invoice Supplier
-          </Button>
-        ) : null}
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Invoice Supplier"
+        actions={
+          canCreate ? (
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Catat Invoice
+            </Button>
+          ) : null
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -263,7 +263,7 @@ export default function SupplierInvoicesPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari No. Invoice, PO, atau GRN..."
+        searchPlaceholder="Cari invoice, PO, GRN..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -286,7 +286,7 @@ export default function SupplierInvoicesPage() {
       />
 
       {/* Modal Catat Invoice */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen} title="Catat Supplier Invoice">
+      <Dialog open={createOpen} onOpenChange={setCreateOpen} title="Catat Invoice Supplier">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -295,12 +295,12 @@ export default function SupplierInvoicesPage() {
           className="space-y-4"
         >
           <div>
-            <Label>Nomor Invoice</Label>
+            <Label>No. Invoice *</Label>
             <Input value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} required />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Purchase Order (PO)</Label>
+              <Label>Purchase Order *</Label>
               <SearchableSelect
                 value={purchaseId}
                 onChange={(val) => {
@@ -308,7 +308,7 @@ export default function SupplierInvoicesPage() {
                   setGrnId('');
                 }}
                 placeholder="Pilih PO..."
-                searchPlaceholder="Cari No. PO atau vendor..."
+                searchPlaceholder="Cari PO atau vendor..."
                 required
                 options={(posQuery.data?.data ?? []).map((po) => ({
                   value: po.id,
@@ -317,23 +317,23 @@ export default function SupplierInvoicesPage() {
               />
             </div>
             <div>
-              <Label>Goods Receipt (GRN)</Label>
+              <Label>GRN *</Label>
               <SearchableSelect
                 value={grnId}
                 onChange={setGrnId}
                 placeholder="Pilih GRN..."
-                searchPlaceholder="Cari No. GRN..."
+                searchPlaceholder="Cari GRN..."
                 required
                 options={(selectedPoForInv?.goodsReceipts ?? []).map((grn) => ({
                   value: grn.id,
                   label: grn.grnNumber,
-                  sublabel: `Status: ${grn.inspectionStatus}`,
+                  sublabel: grn.inspectionStatus,
                 }))}
               />
             </div>
           </div>
           <div>
-            <Label>Nominal Tagihan Invoice (IDR)</Label>
+            <Label>Nominal (IDR) *</Label>
             <Input
               type="number"
               min="1"
@@ -349,7 +349,7 @@ export default function SupplierInvoicesPage() {
             </Button>
             <Button type="submit" disabled={createMutation.isPending}>
               {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Simpan & Cek 3-Way Match
+              Simpan
             </Button>
           </div>
         </form>
@@ -361,8 +361,7 @@ export default function SupplierInvoicesPage() {
         onOpenChange={(open) => {
           if (!open) setOverrideInv(null);
         }}
-        title={`Override Discrepancy — ${overrideInv?.invoiceNumber ?? ''}`}
-        description="Hanya role Finance / Super Admin sesuai approval_matrices yang dapat menyetujui override."
+        title={`Override Selisih · ${overrideInv?.invoiceNumber ?? ''}`}
       >
         <form
           onSubmit={(e) => {
@@ -372,11 +371,11 @@ export default function SupplierInvoicesPage() {
           className="space-y-4"
         >
           <div>
-            <Label>Alasan Persetujuan Override</Label>
+            <Label>Alasan Override *</Label>
             <Textarea
               value={overrideNotes}
               onChange={(e) => setOverrideNotes(e.target.value)}
-              placeholder="Contoh: Selisih biaya kirim disetujui sesuai addendum..."
+              placeholder="Selisih biaya kirim sesuai addendum..."
               required
             />
           </div>

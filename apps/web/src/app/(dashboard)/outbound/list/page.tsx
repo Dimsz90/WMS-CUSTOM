@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowUpFromLine, Eye, RotateCw } from 'lucide-react';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -82,7 +83,7 @@ export default function ListOutboundMovementsPage() {
       header: 'No. Dokumen',
       cell: ({ row }) => (
         <div>
-          <p className="font-mono font-bold text-slate-900">{row.original.movementNumber}</p>
+          <p className="font-mono font-semibold text-slate-900">{row.original.movementNumber}</p>
           <p className="text-xs text-slate-500">{formatDateTimeID(row.original.shippedDate)}</p>
         </div>
       ),
@@ -102,7 +103,7 @@ export default function ListOutboundMovementsPage() {
       header: 'Tujuan & Referensi',
       cell: ({ row }) => (
         <div className="text-xs">
-          <p className="font-semibold text-slate-900">
+          <p className="font-medium text-slate-900">
             {DEST_LABELS[row.original.destinationType] ?? row.original.destinationType}
           </p>
           <div className="flex flex-wrap items-center gap-1 text-slate-500">
@@ -114,24 +115,24 @@ export default function ListOutboundMovementsPage() {
                 <ReferenceLink referenceId={row.original.destinationRef} className="text-xs" />
               </>
             ) : null}
-            {!row.original.customer && !row.original.vendor && !row.original.destinationRef ? '-' : null}
+            {!row.original.customer && !row.original.vendor && !row.original.destinationRef ? '—' : null}
           </div>
         </div>
       ),
     },
     {
       id: 'summary',
-      header: 'Jumlah Item',
+      header: 'Qty',
       cell: ({ row }) => (
-        <div className="font-mono text-xs">
-          <p className="font-bold text-slate-900">{formatNumberID(row.original.totalQty)} qty</p>
-          <p className="text-slate-500">{row.original.itemCount} baris SKU</p>
+        <div className="font-mono text-xs tabular-nums">
+          <p className="font-semibold text-slate-900">{formatNumberID(row.original.totalQty)}</p>
+          <p className="text-slate-500">{row.original.itemCount} SKU</p>
         </div>
       ),
     },
     {
       accessorKey: 'createdByName',
-      header: 'Dicatat Oleh',
+      header: 'Petugas',
       cell: ({ row }) => <span className="text-xs text-slate-700">{row.original.createdByName}</span>,
     },
     {
@@ -147,31 +148,28 @@ export default function ListOutboundMovementsPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Daftar Barang Keluar (Outbound Movements)</h1>
-          <p className="text-sm text-slate-500">
-            Riwayat pengeluaran barang langsung dan retur keluar ke Vendor / Kemenhan dari Gudang Pusat Kudus.
-          </p>
-        </div>
-        {canCreate ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/outbound/return">
-              <Button variant="outline">
-                <RotateCw className="h-4 w-4" />
-                Buat Retur Keluar
-              </Button>
-            </Link>
-            <Link href="/outbound/create">
-              <Button>
-                <ArrowUpFromLine className="h-4 w-4" />
-                Buat Barang Keluar
-              </Button>
-            </Link>
-          </div>
-        ) : null}
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Barang Keluar"
+        actions={
+          canCreate ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href="/outbound/return">
+                <Button variant="outline" size="sm">
+                  <RotateCw className="h-4 w-4" />
+                  Retur Keluar
+                </Button>
+              </Link>
+              <Link href="/outbound/create">
+                <Button size="sm">
+                  <ArrowUpFromLine className="h-4 w-4" />
+                  Buat Barang Keluar
+                </Button>
+              </Link>
+            </div>
+          ) : null
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -185,7 +183,7 @@ export default function ListOutboundMovementsPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari No. Dokumen (OUT / RTO), referensi, atau catatan..."
+        searchPlaceholder="Cari dokumen, referensi, catatan..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -212,43 +210,43 @@ export default function ListOutboundMovementsPage() {
         title={`Detail · ${detailRow?.movementNumber ?? ''}`}
         description={
           detailRow
-            ? `${DEST_LABELS[detailRow.destinationType] ?? detailRow.destinationType}${detailRow.destinationRef ? ` · Ref: ${detailRow.destinationRef}` : ''}`
+            ? `${DEST_LABELS[detailRow.destinationType] ?? detailRow.destinationType}${detailRow.destinationRef ? ` · ${detailRow.destinationRef}` : ''}`
             : undefined
         }
         maxWidthClassName="max-w-3xl"
       >
         {detailRow ? (
           <div className="space-y-4">
-            <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs sm:grid-cols-3">
+            <div className="grid gap-3 border-b border-slate-200 pb-3 text-xs sm:grid-cols-3">
               <div>
-                <p className="text-[11px] text-slate-400">Jenis</p>
-                <p className="mt-0.5 font-bold text-slate-900">
-                  {detailRow.movementKind === 'RETURN' ? 'Retur Keluar' : 'Barang Keluar Langsung'}
+                <p className="text-slate-500">Jenis</p>
+                <p className="mt-0.5 font-semibold text-slate-900">
+                  {detailRow.movementKind === 'RETURN' ? 'Retur Keluar' : 'Barang Keluar'}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-400">Tanggal Keluar</p>
+                <p className="text-slate-500">Tanggal Keluar</p>
                 <p className="mt-0.5 font-semibold text-slate-900">
                   {formatDateTimeID(detailRow.shippedDate)}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-400">Petugas</p>
+                <p className="text-slate-500">Petugas</p>
                 <p className="mt-0.5 font-semibold text-slate-900">{detailRow.createdByName}</p>
               </div>
               {detailRow.notes ? (
-                <div className="sm:col-span-3 border-t border-slate-200/80 pt-2">
-                  <p className="text-[11px] text-slate-400">Catatan</p>
+                <div className="border-t border-slate-200 pt-2 sm:col-span-3">
+                  <p className="text-slate-500">Catatan</p>
                   <p className="mt-0.5 text-slate-700">{detailRow.notes}</p>
                 </div>
               ) : null}
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                   <tr>
-                    <th className="px-3.5 py-2.5">SKU &amp; Nama Barang</th>
+                    <th className="px-3.5 py-2.5">Item</th>
                     <th className="px-3.5 py-2.5">Bin Sumber</th>
                     <th className="px-3.5 py-2.5">Alasan / Catatan</th>
                     <th className="px-3.5 py-2.5 text-right">Qty</th>
@@ -258,21 +256,21 @@ export default function ListOutboundMovementsPage() {
                   {detailRow.items.map((line) => (
                     <tr key={line.id}>
                       <td className="px-3.5 py-2.5">
-                        <p className="font-mono font-bold text-slate-900">{line.item?.sku ?? '-'}</p>
-                        <p className="text-slate-600">{line.item?.name ?? '-'}</p>
+                        <p className="font-mono font-semibold text-slate-900">{line.item?.sku ?? '—'}</p>
+                        <p className="text-slate-600">{line.item?.name ?? '—'}</p>
                         {line.batchNo ? (
-                          <p className="font-mono text-[10px] text-slate-400">Batch: {line.batchNo}</p>
+                          <p className="font-mono text-[11px] text-slate-500">Batch {line.batchNo}</p>
                         ) : null}
                       </td>
                       <td className="px-3.5 py-2.5 font-mono text-slate-700">
-                        {line.bin ? `${line.bin.warehouse.code} / ${line.bin.code}` : '-'}
+                        {line.bin ? `${line.bin.warehouse.code} / ${line.bin.code}` : '—'}
                       </td>
                       <td className="px-3.5 py-2.5 text-slate-600">
                         {line.reason ? <Badge variant="outline">{line.reason}</Badge> : null}
                         {line.notes ? <p className="mt-0.5 text-[11px] text-slate-500">{line.notes}</p> : null}
-                        {!line.reason && !line.notes ? '-' : null}
+                        {!line.reason && !line.notes ? '—' : null}
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono font-bold text-slate-900">
+                      <td className="px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
                         {formatNumberID(line.qty)} {line.item?.uomCode ?? ''}
                       </td>
                     </tr>

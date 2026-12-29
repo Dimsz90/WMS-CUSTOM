@@ -18,6 +18,7 @@ import {
   type UpdateVendorInput,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -141,7 +142,7 @@ export default function PartnersPage() {
   const createVendorMutation = useMutation({
     mutationFn: (payload: CreateVendorInput) => apiClient.post<VendorRecord>('/vendors', payload),
     onSuccess: () => {
-      toast.success('Vendor baru berhasil ditambahkan.');
+      toast.success('Vendor ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['vendors'] });
       setVDialogOpen(false);
     },
@@ -152,7 +153,7 @@ export default function PartnersPage() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateVendorInput }) =>
       apiClient.put<VendorRecord>(`/vendors/${id}`, payload),
     onSuccess: () => {
-      toast.success('Data vendor berhasil diperbarui.');
+      toast.success('Vendor disimpan.');
       queryClient.invalidateQueries({ queryKey: ['vendors'] });
       setVDialogOpen(false);
       setEditingVendor(null);
@@ -163,7 +164,7 @@ export default function PartnersPage() {
   const deleteVendorMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/vendors/${id}`),
     onSuccess: () => {
-      toast.success('Vendor berhasil dinonaktifkan.');
+      toast.success('Vendor dinonaktifkan.');
       queryClient.invalidateQueries({ queryKey: ['vendors'] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menonaktifkan vendor.'),
@@ -172,7 +173,7 @@ export default function PartnersPage() {
   const createCustomerMutation = useMutation({
     mutationFn: (payload: CreateCustomerInput) => apiClient.post<CustomerRecord>('/customers', payload),
     onSuccess: () => {
-      toast.success('Customer baru berhasil ditambahkan.');
+      toast.success('Customer ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['customers'] });
       setCDialogOpen(false);
     },
@@ -183,7 +184,7 @@ export default function PartnersPage() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateCustomerInput }) =>
       apiClient.put<CustomerRecord>(`/customers/${id}`, payload),
     onSuccess: () => {
-      toast.success('Data customer berhasil diperbarui.');
+      toast.success('Customer disimpan.');
       queryClient.invalidateQueries({ queryKey: ['customers'] });
       setCDialogOpen(false);
       setEditingCustomer(null);
@@ -194,7 +195,7 @@ export default function PartnersPage() {
   const deleteCustomerMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/customers/${id}`),
     onSuccess: () => {
-      toast.success('Customer berhasil dinonaktifkan.');
+      toast.success('Customer dinonaktifkan.');
       queryClient.invalidateQueries({ queryKey: ['customers'] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menonaktifkan customer.'),
@@ -204,16 +205,16 @@ export default function PartnersPage() {
     {
       accessorKey: 'code',
       header: 'Kode',
-      cell: ({ row }) => <span className="font-mono text-xs font-bold">{row.original.code}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.code}</span>,
     },
     {
       accessorKey: 'name',
-      header: 'Nama Vendor',
+      header: 'Nama',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.name}</p>
           <p className="text-xs text-slate-500">
-            {row.original.phone || '-'} &bull; {row.original.email || '-'}
+            {row.original.phone || '—'} &bull; {row.original.email || '—'}
           </p>
         </div>
       ),
@@ -223,7 +224,7 @@ export default function PartnersPage() {
       header: 'Kategori',
       cell: ({ row }) =>
         row.original.isImport ? (
-          <Badge variant="warning">Vendor Impor</Badge>
+          <Badge variant="warning">Impor</Badge>
         ) : (
           <Badge variant="secondary">Lokal</Badge>
         ),
@@ -290,25 +291,25 @@ export default function PartnersPage() {
     {
       accessorKey: 'code',
       header: 'Kode',
-      cell: ({ row }) => <span className="font-mono text-xs font-bold">{row.original.code}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.code}</span>,
     },
     {
       accessorKey: 'name',
-      header: 'Nama Customer',
+      header: 'Nama',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.name}</p>
           <p className="text-xs text-slate-500">
-            {row.original.phone || '-'} &bull; {row.original.email || '-'}
+            {row.original.phone || '—'} &bull; {row.original.email || '—'}
           </p>
         </div>
       ),
     },
     {
       accessorKey: 'taxId',
-      header: 'NPWP / Tax ID',
+      header: 'NPWP',
       enableSorting: false,
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.taxId || '-'}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs">{row.original.taxId || '—'}</span>,
     },
     {
       accessorKey: 'isActive',
@@ -369,67 +370,63 @@ export default function PartnersPage() {
 
   if (!hasAnyPermission(['master.vendor:read', 'master.customer:read'])) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-        Anda tidak memiliki izin akses untuk melihat halaman Vendor & Customer.
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        Anda tidak memiliki akses ke halaman ini.
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Vendor & Customer</h1>
-          <p className="text-sm text-slate-600">
-            Kelola data pemasok (lokal/impor) serta pelanggan untuk transaksi pembelian & pengiriman.
-          </p>
-        </div>
+      <PageHeader
+        title="Vendor & Customer"
+        actions={
+          <>
+            {activeTab === 'vendors' && canCreateVendor ? (
+              <Button
+                onClick={() => {
+                  setEditingVendor(null);
+                  vendorForm.reset({
+                    code: '',
+                    name: '',
+                    taxId: '',
+                    phone: '',
+                    email: '',
+                    address: '',
+                    isImport: false,
+                    isActive: true,
+                  });
+                  setVDialogOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Tambah Vendor
+              </Button>
+            ) : null}
 
-        {activeTab === 'vendors' && canCreateVendor ? (
-          <Button
-            onClick={() => {
-              setEditingVendor(null);
-              vendorForm.reset({
-                code: '',
-                name: '',
-                taxId: '',
-                phone: '',
-                email: '',
-                address: '',
-                isImport: false,
-                isActive: true,
-              });
-              setVDialogOpen(true);
-            }}
-            className="min-h-[42px]"
-          >
-            <Plus className="h-4 w-4" />
-            Tambah Vendor
-          </Button>
-        ) : null}
-
-        {activeTab === 'customers' && canCreateCustomer ? (
-          <Button
-            onClick={() => {
-              setEditingCustomer(null);
-              customerForm.reset({
-                code: '',
-                name: '',
-                taxId: '',
-                phone: '',
-                email: '',
-                address: '',
-                isActive: true,
-              });
-              setCDialogOpen(true);
-            }}
-            className="min-h-[42px]"
-          >
-            <Plus className="h-4 w-4" />
-            Tambah Customer
-          </Button>
-        ) : null}
-      </div>
+            {activeTab === 'customers' && canCreateCustomer ? (
+              <Button
+                onClick={() => {
+                  setEditingCustomer(null);
+                  customerForm.reset({
+                    code: '',
+                    name: '',
+                    taxId: '',
+                    phone: '',
+                    email: '',
+                    address: '',
+                    isActive: true,
+                  });
+                  setCDialogOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Tambah Customer
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <div className="flex gap-2 border-b border-slate-200">
         {canReadVendor ? (
@@ -443,7 +440,7 @@ export default function PartnersPage() {
                 : 'border-transparent text-slate-500 hover:text-slate-800',
             )}
           >
-            Vendor / Pemasok
+            Vendor
           </button>
         ) : null}
         {canReadCustomer ? (
@@ -457,7 +454,7 @@ export default function PartnersPage() {
                 : 'border-transparent text-slate-500 hover:text-slate-800',
             )}
           >
-            Customer / Pelanggan
+            Customer
           </button>
         ) : null}
       </div>
@@ -477,7 +474,7 @@ export default function PartnersPage() {
             setVSearch(val);
             setVPage(1);
           }}
-          searchPlaceholder="Cari kode atau nama vendor..."
+          searchPlaceholder="Cari kode, nama…"
           page={vPage}
           onPageChange={setVPage}
           sortBy={vSortBy}
@@ -487,7 +484,7 @@ export default function PartnersPage() {
             setVSortOrder(order);
             setVPage(1);
           }}
-          emptyTitle="Belum ada data vendor"
+          emptyTitle="Belum ada vendor."
         />
       ) : null}
 
@@ -506,7 +503,7 @@ export default function PartnersPage() {
             setCSearch(val);
             setCPage(1);
           }}
-          searchPlaceholder="Cari kode atau nama customer..."
+          searchPlaceholder="Cari kode, nama…"
           page={cPage}
           onPageChange={setCPage}
           sortBy={cSortBy}
@@ -516,7 +513,7 @@ export default function PartnersPage() {
             setCSortOrder(order);
             setCPage(1);
           }}
-          emptyTitle="Belum ada data customer"
+          emptyTitle="Belum ada customer."
         />
       ) : null}
 
@@ -527,7 +524,7 @@ export default function PartnersPage() {
           setVDialogOpen(open);
           if (!open) setEditingVendor(null);
         }}
-        title={editingVendor ? `Ubah Vendor: ${editingVendor.code}` : 'Tambah Vendor Baru'}
+        title={editingVendor ? `Ubah Vendor ${editingVendor.code}` : 'Tambah Vendor'}
       >
         <form
           onSubmit={vendorForm.handleSubmit((vals) => {
@@ -549,19 +546,19 @@ export default function PartnersPage() {
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="v-code">Kode Vendor</Label>
+              <Label htmlFor="v-code">Kode</Label>
               <Input id="v-code" placeholder="VND-001" {...vendorForm.register('code')} />
               {vendorForm.formState.errors.code ? (
                 <p className="mt-1 text-xs text-red-600">{vendorForm.formState.errors.code.message}</p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="v-tax">NPWP / Tax ID</Label>
+              <Label htmlFor="v-tax">NPWP</Label>
               <Input id="v-tax" {...vendorForm.register('taxId')} />
             </div>
           </div>
           <div>
-            <Label htmlFor="v-name">Nama Vendor</Label>
+            <Label htmlFor="v-name">Nama</Label>
             <Input id="v-name" placeholder="PT Pemasok Jaya" {...vendorForm.register('name')} />
             {vendorForm.formState.errors.name ? (
               <p className="mt-1 text-xs text-red-600">{vendorForm.formState.errors.name.message}</p>
@@ -587,11 +584,11 @@ export default function PartnersPage() {
           <div className="flex flex-wrap gap-4">
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" className="h-4 w-4 rounded border-slate-300" {...vendorForm.register('isImport')} />
-              Vendor Impor (Bea Cukai)
+              Impor (Bea Cukai)
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" className="h-4 w-4 rounded border-slate-300" {...vendorForm.register('isActive')} />
-              Vendor Aktif
+              Aktif
             </label>
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -615,7 +612,7 @@ export default function PartnersPage() {
           setCDialogOpen(open);
           if (!open) setEditingCustomer(null);
         }}
-        title={editingCustomer ? `Ubah Customer: ${editingCustomer.code}` : 'Tambah Customer Baru'}
+        title={editingCustomer ? `Ubah Customer ${editingCustomer.code}` : 'Tambah Customer'}
       >
         <form
           onSubmit={customerForm.handleSubmit((vals) => {
@@ -637,19 +634,19 @@ export default function PartnersPage() {
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="c-code">Kode Customer</Label>
+              <Label htmlFor="c-code">Kode</Label>
               <Input id="c-code" placeholder="CUST-001" {...customerForm.register('code')} />
               {customerForm.formState.errors.code ? (
                 <p className="mt-1 text-xs text-red-600">{customerForm.formState.errors.code.message}</p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="c-tax">NPWP / Tax ID</Label>
+              <Label htmlFor="c-tax">NPWP</Label>
               <Input id="c-tax" {...customerForm.register('taxId')} />
             </div>
           </div>
           <div>
-            <Label htmlFor="c-name">Nama Customer</Label>
+            <Label htmlFor="c-name">Nama</Label>
             <Input id="c-name" placeholder="PT Pelanggan Sejahtera" {...customerForm.register('name')} />
             {customerForm.formState.errors.name ? (
               <p className="mt-1 text-xs text-red-600">{customerForm.formState.errors.name.message}</p>
@@ -674,7 +671,7 @@ export default function PartnersPage() {
           </div>
           <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" className="h-4 w-4 rounded border-slate-300" {...customerForm.register('isActive')} />
-            Customer Aktif
+            Aktif
           </label>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setCDialogOpen(false)}>

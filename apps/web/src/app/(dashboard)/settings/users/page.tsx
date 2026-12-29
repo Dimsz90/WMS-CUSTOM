@@ -14,6 +14,7 @@ import {
   type UpdateUserInput,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -93,8 +94,8 @@ export default function UsersSettingsPage() {
     onSuccess: (res) => {
       toast.success(
         res.barrackShowPrice
-          ? 'Harga item kini DITAMPILKAN untuk PIC Lokasi.'
-          : 'Harga item kini DISEMBUNYIKAN dari PIC Lokasi.',
+          ? 'Harga ditampilkan untuk PIC Lokasi.'
+          : 'Harga disembunyikan dari PIC Lokasi.',
       );
       queryClient.setQueryData(['system-settings'], res);
     },
@@ -127,7 +128,7 @@ export default function UsersSettingsPage() {
   const createMutation = useMutation({
     mutationFn: (payload: CreateUserInput) => apiClient.post<UserRecord>('/users', payload),
     onSuccess: () => {
-      toast.success('Pengguna baru berhasil ditambahkan.');
+      toast.success('Pengguna ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['users'] });
       setDialogOpen(false);
     },
@@ -140,7 +141,7 @@ export default function UsersSettingsPage() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateUserInput }) =>
       apiClient.put<UserRecord>(`/users/${id}`, payload),
     onSuccess: () => {
-      toast.success('Data pengguna berhasil diperbarui.');
+      toast.success('Pengguna disimpan.');
       queryClient.invalidateQueries({ queryKey: ['users'] });
       setDialogOpen(false);
       setEditingUser(null);
@@ -153,7 +154,7 @@ export default function UsersSettingsPage() {
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/users/${id}`),
     onSuccess: () => {
-      toast.success('Pengguna berhasil dinonaktifkan.');
+      toast.success('Pengguna dinonaktifkan.');
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (err) => {
@@ -199,11 +200,11 @@ export default function UsersSettingsPage() {
     {
       accessorKey: 'username',
       header: 'Username',
-      cell: ({ row }) => <span className="font-mono text-xs font-semibold">{row.original.username}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.username}</span>,
     },
     {
       accessorKey: 'fullName',
-      header: 'Nama Lengkap',
+      header: 'Nama',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.fullName}</p>
@@ -216,11 +217,11 @@ export default function UsersSettingsPage() {
       header: 'Role & Lokasi',
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           <Badge variant="outline">{row.original.role?.name}</Badge>
           {row.original.customer ? (
-            <p className="flex items-center gap-1 text-[11px] font-medium text-blue-700">
-              <Building2 className="h-3 w-3 shrink-0" />
+            <p className="flex items-center gap-1 text-xs text-slate-500">
+              <Building2 className="h-3 w-3 shrink-0 text-slate-400" />
               {row.original.customer.name}
             </p>
           ) : null}
@@ -240,7 +241,9 @@ export default function UsersSettingsPage() {
     {
       accessorKey: 'createdAt',
       header: 'Dibuat',
-      cell: ({ row }) => <span className="text-xs text-slate-500">{formatDateTimeID(row.original.createdAt)}</span>,
+      cell: ({ row }) => (
+        <span className="text-xs tabular-nums text-slate-500">{formatDateTimeID(row.original.createdAt)}</span>
+      ),
     },
     {
       id: 'actions',
@@ -276,47 +279,33 @@ export default function UsersSettingsPage() {
 
   if (!hasPermission('rbac:read')) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-        Anda tidak memiliki izin akses untuk melihat halaman Manajemen Pengguna.
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        Anda tidak memiliki akses ke halaman ini.
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Manajemen Pengguna</h1>
-          <p className="text-sm text-slate-600">
-            Kelola akun staf gudang, mekanik, purchasing, finance, dan penetapan role.
-          </p>
-        </div>
-        {canCreate ? (
-          <Button onClick={openCreateDialog} className="min-h-[42px]">
-            <Plus className="h-4 w-4" />
-            Tambah Pengguna
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Pengguna"
+        actions={
+          canCreate ? (
+            <Button onClick={openCreateDialog}>
+              <Plus className="h-4 w-4" />
+              Tambah Pengguna
+            </Button>
+          ) : null
+        }
+      />
 
       {isSuperAdmin ? (
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              {sysSettingsQuery.data?.barrackShowPrice ? (
-                <Eye className="h-4 w-4" />
-              ) : (
-                <EyeOff className="h-4 w-4" />
-              )}
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-900">
-                Visibilitas Harga Item untuk PIC Lokasi
-              </p>
-              <p className="text-xs text-slate-500">
-                Semua staf internal (Super Admin, Manager, Admin, Gudang, Mekanik) tetap melihat harga. Atur apakah akun <strong>PIC Lokasi</strong> diperbolehkan melihat harga sparepart/WO.
-              </p>
-            </div>
+        <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Tampilkan Harga untuk PIC Lokasi</p>
+            <p className="text-xs text-slate-500">
+              Izinkan role PIC Lokasi melihat harga sparepart dan work order.
+            </p>
           </div>
           <Button
             type="button"
@@ -334,7 +323,7 @@ export default function UsersSettingsPage() {
             ) : (
               <EyeOff className="h-3.5 w-3.5" />
             )}
-            {sysSettingsQuery.data?.barrackShowPrice ? 'Harga Tampil di Lokasi (ON)' : 'Harga Disembunyikan (OFF)'}
+            {sysSettingsQuery.data?.barrackShowPrice ? 'Ditampilkan' : 'Disembunyikan'}
           </Button>
         </div>
       ) : null}
@@ -353,7 +342,7 @@ export default function UsersSettingsPage() {
           setSearch(val);
           setPage(1);
         }}
-        searchPlaceholder="Cari username, nama, atau email..."
+        searchPlaceholder="Cari username, nama, email…"
         page={page}
         onPageChange={setPage}
         sortBy={sortBy}
@@ -363,7 +352,7 @@ export default function UsersSettingsPage() {
           setSortOrder(order);
           setPage(1);
         }}
-        emptyTitle="Belum ada data pengguna"
+        emptyTitle="Belum ada pengguna."
       />
 
       <Dialog
@@ -372,12 +361,7 @@ export default function UsersSettingsPage() {
           setDialogOpen(open);
           if (!open) setEditingUser(null);
         }}
-        title={editingUser ? `Ubah Pengguna: ${editingUser.username}` : 'Tambah Pengguna Baru'}
-        description={
-          editingUser
-            ? 'Perbarui profil, role, atau status aktif pengguna.'
-            : 'Isi data akun pengguna baru sesuai standar akses RBAC.'
-        }
+        title={editingUser ? `Ubah Pengguna ${editingUser.username}` : 'Tambah Pengguna'}
       >
         {editingUser ? (
           <form
@@ -407,11 +391,10 @@ export default function UsersSettingsPage() {
             </div>
 
             <div>
-              <Label htmlFor="edit-password">Kata Sandi Baru (Opsional)</Label>
+              <Label htmlFor="edit-password">Kata Sandi Baru</Label>
               <Input
                 id="edit-password"
                 type="password"
-                placeholder="Kosongkan jika tidak ingin mengganti"
                 {...updateForm.register('password')}
               />
               {updateForm.formState.errors.password ? (
@@ -422,7 +405,7 @@ export default function UsersSettingsPage() {
             <div>
               <Label htmlFor="edit-roleId">Role</Label>
               <Select id="edit-roleId" {...updateForm.register('roleId')}>
-                <option value="">Pilih Role...</option>
+                <option value="">Pilih role</option>
                 {(rolesQuery.data?.data ?? []).map((role) => (
                   <option key={role.id} value={role.id}>
                     {role.name} ({role.code})
@@ -436,7 +419,7 @@ export default function UsersSettingsPage() {
 
             {selectedEditRole?.code === 'BARRACK_PIC' ? (
               <div>
-                <Label>Lokasi / Site Terkait *</Label>
+                <Label>Lokasi / Site *</Label>
                 <AsyncSearchableSelect<{ id: string; code: string; name: string }>
                   value={updateForm.watch('customerId') ?? ''}
                   initialLabel={
@@ -446,14 +429,11 @@ export default function UsersSettingsPage() {
                   }
                   onChange={(val) => updateForm.setValue('customerId', val || null, { shouldDirty: true })}
                   endpoint="/customers"
-                  placeholder="Pilih Lokasi / Site..."
-                  searchPlaceholder="Cari kode atau nama lokasi/customer..."
+                  placeholder="Pilih lokasi…"
+                  searchPlaceholder="Cari kode, nama…"
                   required
                   mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Akun PIC Lokasi hanya dapat melihat unit &amp; Work Order milik lokasi ini.
-                </p>
               </div>
             ) : null}
 
@@ -463,7 +443,7 @@ export default function UsersSettingsPage() {
                 className="h-4 w-4 rounded border-slate-300"
                 {...updateForm.register('isActive')}
               />
-              Akun Aktif
+              Aktif
             </label>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -472,7 +452,7 @@ export default function UsersSettingsPage() {
               </Button>
               <Button type="submit" disabled={updateMutation.isPending}>
                 {updateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Simpan Perubahan
+                Simpan
               </Button>
             </div>
           </form>
@@ -483,7 +463,7 @@ export default function UsersSettingsPage() {
           >
             <div>
               <Label htmlFor="create-username">Username</Label>
-              <Input id="create-username" placeholder="contoh: budi.gudang" {...createForm.register('username')} />
+              <Input id="create-username" placeholder="budi.gudang" {...createForm.register('username')} />
               {createForm.formState.errors.username ? (
                 <p className="mt-1 text-xs text-red-600">{createForm.formState.errors.username.message}</p>
               ) : null}
@@ -507,7 +487,7 @@ export default function UsersSettingsPage() {
 
             <div>
               <Label htmlFor="create-password">Kata Sandi</Label>
-              <Input id="create-password" type="password" placeholder="Minimal 6 karakter" {...createForm.register('password')} />
+              <Input id="create-password" type="password" {...createForm.register('password')} />
               {createForm.formState.errors.password ? (
                 <p className="mt-1 text-xs text-red-600">{createForm.formState.errors.password.message}</p>
               ) : null}
@@ -516,7 +496,7 @@ export default function UsersSettingsPage() {
             <div>
               <Label htmlFor="create-roleId">Role</Label>
               <Select id="create-roleId" {...createForm.register('roleId')}>
-                <option value="">Pilih Role...</option>
+                <option value="">Pilih role</option>
                 {(rolesQuery.data?.data ?? []).map((role) => (
                   <option key={role.id} value={role.id}>
                     {role.name} ({role.code})
@@ -530,19 +510,16 @@ export default function UsersSettingsPage() {
 
             {selectedCreateRole?.code === 'BARRACK_PIC' ? (
               <div>
-                <Label>Lokasi / Site Terkait *</Label>
+                <Label>Lokasi / Site *</Label>
                 <AsyncSearchableSelect<{ id: string; code: string; name: string }>
                   value={createForm.watch('customerId') ?? ''}
                   onChange={(val) => createForm.setValue('customerId', val || null, { shouldDirty: true })}
                   endpoint="/customers"
-                  placeholder="Pilih Lokasi / Site..."
-                  searchPlaceholder="Cari kode atau nama lokasi/customer..."
+                  placeholder="Pilih lokasi…"
+                  searchPlaceholder="Cari kode, nama…"
                   required
                   mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Akun PIC Lokasi hanya dapat melihat unit &amp; Work Order milik lokasi ini.
-                </p>
               </div>
             ) : null}
 
@@ -552,7 +529,7 @@ export default function UsersSettingsPage() {
                 className="h-4 w-4 rounded border-slate-300"
                 {...createForm.register('isActive')}
               />
-              Aktifkan akun segera
+              Aktif
             </label>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -561,7 +538,7 @@ export default function UsersSettingsPage() {
               </Button>
               <Button type="submit" disabled={createMutation.isPending}>
                 {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Simpan Pengguna
+                Simpan
               </Button>
             </div>
           </form>

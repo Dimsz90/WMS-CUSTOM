@@ -14,7 +14,7 @@ export const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn('border-b border-slate-200 bg-slate-100/75', className)} {...props} />
+  <thead ref={ref} className={cn('border-b border-slate-200 bg-slate-50', className)} {...props} />
 ));
 TableHeader.displayName = 'TableHeader';
 
@@ -22,7 +22,7 @@ export const TableBody = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <tbody ref={ref} className={cn('divide-y divide-slate-200/70 bg-white', className)} {...props} />
+  <tbody ref={ref} className={cn('divide-y divide-slate-200 bg-white', className)} {...props} />
 ));
 TableBody.displayName = 'TableBody';
 
@@ -30,7 +30,7 @@ export const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttribut
   ({ className, ...props }, ref) => (
     <tr
       ref={ref}
-      className={cn('transition-colors hover:bg-blue-50/50', className)}
+      className={cn('transition-colors hover:bg-slate-50/80', className)}
       {...props}
     />
   ),
@@ -44,7 +44,7 @@ export const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      'h-11 px-4 text-left align-middle text-xs font-semibold tracking-wide text-slate-700 whitespace-nowrap',
+      'h-9 px-3.5 text-left align-middle text-xs font-medium text-slate-600 whitespace-nowrap',
       className,
     )}
     {...props}
@@ -56,6 +56,6 @@ export const TableCell = React.forwardRef<
   HTMLTableCellElement,
   React.TdHTMLAttributes<HTMLTableCellElement>
 >(({ className, ...props }, ref) => (
-  <td ref={ref} className={cn('px-4 py-3 align-middle text-[13.5px] text-slate-900', className)} {...props} />
+  <td ref={ref} className={cn('px-3.5 py-2.5 align-middle text-sm text-slate-800', className)} {...props} />
 ));
 TableCell.displayName = 'TableCell';

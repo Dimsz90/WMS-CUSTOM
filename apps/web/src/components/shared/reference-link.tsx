@@ -67,10 +67,10 @@ export function ReferenceLink({
   const [resolving, setResolving] = React.useState(false);
 
   const cleanRef = (referenceId ?? '').trim();
-  const displayLabel = label ?? (cleanRef || '-');
+  const displayLabel = label ?? (cleanRef || '—');
 
   if (!cleanRef && !targetId) {
-    return <span className={cn('text-slate-400', className)}>-</span>;
+    return <span className={cn('text-slate-400', className)}>—</span>;
   }
 
   const kind = detectKind(referenceType, cleanRef);
@@ -199,10 +199,10 @@ export function ReferenceLink({
       type="button"
       onClick={(e) => void handleClick(e)}
       className={cn(
-        'inline-flex items-center gap-1 font-mono font-semibold text-blue-600 transition-colors hover:text-blue-700 hover:underline cursor-pointer text-left',
+        'inline-flex items-center gap-1 font-mono font-medium text-blue-600 transition-colors hover:text-blue-700 hover:underline cursor-pointer text-left',
         className,
       )}
-      title={`Buka referensi ${displayLabel}`}
+      title={`Buka ${displayLabel}`}
     >
       <span>{displayLabel}</span>
       {resolving ? (

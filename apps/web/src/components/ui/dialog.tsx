@@ -41,7 +41,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] transition-opacity sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 p-0 transition-opacity sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="dialog-title"
@@ -53,40 +53,37 @@ export function Dialog({
     >
       <div
         className={cn(
-          'relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] sm:max-h-[88dvh] sm:rounded-2xl',
+          'relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-lg border border-slate-200 bg-white shadow-lg sm:max-h-[88dvh] sm:rounded-lg',
           maxWidthClassName,
         )}
       >
-        {/* Mobile Bottom-Sheet Handle */}
-        <div className="flex justify-center pt-2.5 sm:hidden">
-          <div className="h-1 w-9 rounded-full bg-slate-200" />
+        <div className="flex justify-center pt-2 sm:hidden">
+          <div className="h-1 w-8 rounded-full bg-slate-200" />
         </div>
 
-        {/* Clean Architectural Modal Header */}
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 bg-white px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <h2
               id="dialog-title"
-              className="truncate text-[15px] font-semibold tracking-tight text-slate-900"
+              className="truncate text-sm font-semibold text-slate-900"
             >
               {title}
             </h2>
             {description ? (
-              <p className="mt-1 text-xs leading-relaxed text-slate-500">{description}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{description}</p>
             ) : null}
           </div>
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-            aria-label="Tutup dialog"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            aria-label="Tutup"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
           {children}
         </div>
       </div>

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { PageHeader } from '@/components/shared/page-header';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -102,7 +103,6 @@ function OutboundReturnRowEditor({
     enabled: Boolean(row.itemId),
   });
 
-  // Include QUARANTINE bins so damaged/rejected items can be returned to Vendor / Kemenhan
   const available = React.useMemo(
     () =>
       (balancesQuery.data?.data ?? []).filter(
@@ -114,7 +114,6 @@ function OutboundReturnRowEditor({
   React.useEffect(() => {
     if (!row.itemId || balancesQuery.isLoading) return;
     if (row.balanceId && available.some((b) => b.id === row.balanceId)) return;
-    // Prefer QUARANTINE bin first for outbound returns
     const preferred =
       available.find((b) => b.bin.warehouse.warehouseType === 'QUARANTINE') ?? available[0];
     if (preferred) {
@@ -124,9 +123,9 @@ function OutboundReturnRowEditor({
   }, [row.itemId, available, balancesQuery.isLoading]);
 
   return (
-    <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200/70 bg-slate-50/60 p-3 sm:grid-cols-12 sm:items-end">
+    <div className="grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-12 sm:items-end">
       <div className="sm:col-span-4">
-        <Label className="text-[11px]">Item / SKU *</Label>
+        <Label className="text-xs">Item *</Label>
         <AsyncSearchableSelect<ItemOption>
           value={row.itemId}
           initialLabel={row.itemLabel || undefined}
@@ -140,8 +139,8 @@ function OutboundReturnRowEditor({
             })
           }
           endpoint="/items"
-          placeholder="Cari & Pilih Item..."
-          searchPlaceholder="Ketik SKU atau nama barang..."
+          placeholder="Pilih item..."
+          searchPlaceholder="Cari SKU atau nama..."
           required
           mapOption={(it) => ({
             value: it.id,
@@ -151,7 +150,7 @@ function OutboundReturnRowEditor({
         />
       </div>
       <div className="sm:col-span-3">
-        <Label className="text-[11px]">Bin Sumber (Normal / Karantina) *</Label>
+        <Label className="text-xs">Bin Sumber *</Label>
         <SearchableSelect
           value={row.balanceId}
           onChange={(balId) => {
@@ -169,7 +168,7 @@ function OutboundReturnRowEditor({
                 ? 'Memuat bin...'
                 : available.length === 0
                   ? 'Stok kosong'
-                  : 'Pilih Bin Sumber...'
+                  : 'Pilih bin...'
           }
           searchPlaceholder="Cari bin atau karantina..."
           required
@@ -185,7 +184,7 @@ function OutboundReturnRowEditor({
         />
       </div>
       <div className="sm:col-span-2">
-        <Label className="text-[11px]">Alasan Retur *</Label>
+        <Label className="text-xs">Alasan *</Label>
         <Select
           value={row.reason}
           onChange={(e) => onChange({ reason: e.target.value })}
@@ -199,7 +198,7 @@ function OutboundReturnRowEditor({
         </Select>
       </div>
       <div className="sm:col-span-1">
-        <Label className="text-[11px]">Qty *</Label>
+        <Label className="text-xs">Qty *</Label>
         <Input
           type="number"
           min="0.001"
@@ -212,11 +211,10 @@ function OutboundReturnRowEditor({
       </div>
       <div className="flex items-end gap-1.5 sm:col-span-2">
         <div className="flex-1">
-          <Label className="text-[11px]">Catatan</Label>
+          <Label className="text-xs">Catatan</Label>
           <Input
             value={row.notes}
             onChange={(e) => onChange({ notes: e.target.value })}
-            placeholder="Detail..."
             className="h-9 text-xs"
           />
         </div>
@@ -224,7 +222,7 @@ function OutboundReturnRowEditor({
           <button
             type="button"
             onClick={onRemove}
-            className="mb-1 p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+            className="mb-1 cursor-pointer p-1.5 text-slate-400 hover:text-rose-600"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -252,7 +250,7 @@ export default function CreateOutboundReturnPage() {
     mutationFn: () => {
       const valid = rows.filter((r) => r.itemId && r.binId && r.qty > 0);
       if (valid.length === 0) {
-        throw new Error('Lengkapi minimal 1 baris barang retur dan Bin sumber.');
+        throw new Error('Lengkapi minimal 1 baris barang retur dan bin sumber.');
       }
       return apiClient.post('/outbound-movements', {
         movementKind: 'RETURN',
@@ -272,7 +270,7 @@ export default function CreateOutboundReturnPage() {
       });
     },
     onSuccess: () => {
-      toast.success('Retur Keluar berhasil dicatat & stok telah dipotong.');
+      toast.success('Retur keluar disimpan.');
       queryClient.invalidateQueries({ queryKey: ['outbound-movements'] });
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
@@ -284,34 +282,33 @@ export default function CreateOutboundReturnPage() {
           ? err.message
           : err instanceof Error
             ? err.message
-            : 'Gagal menyimpan Retur Keluar.',
+            : 'Gagal menyimpan retur keluar.',
       ),
   });
 
   return (
-    <div className="space-y-5">
-      <div>
-        <Link
-          href="/outbound/list"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Kembali ke Daftar Barang Keluar
-        </Link>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Buat Retur Keluar (Outbound Return)</h1>
-        <p className="text-sm text-slate-500">
-          Kembalikan barang rusak, cacat, atau salah kirim (termasuk dari Bin Karantina) keluar dari Gudang Kudus ke Vendor / Kemenhan.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        back={
+          <Link
+            href="/outbound/list"
+            className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Barang Keluar
+          </Link>
+        }
+        title="Buat Retur Keluar"
+      />
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submitMutation.mutate();
         }}
-        className="space-y-5"
+        className="space-y-4"
       >
-        <div className="grid gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Label>Tujuan Retur *</Label>
             <Select
@@ -334,7 +331,7 @@ export default function CreateOutboundReturnPage() {
           {destinationType === 'VENDOR' ? (
             <>
               <div>
-                <Label>Pilih Vendor</Label>
+                <Label>Vendor</Label>
                 <AsyncSearchableSelect<VendorOption>
                   value={vendorId}
                   initialLabel={vendorLabel || undefined}
@@ -346,8 +343,8 @@ export default function CreateOutboundReturnPage() {
                     setDestinationRef('');
                   }}
                   endpoint="/vendors"
-                  placeholder="Cari & Pilih Vendor..."
-                  searchPlaceholder="Ketik kode atau nama vendor..."
+                  placeholder="Pilih vendor..."
+                  searchPlaceholder="Cari vendor..."
                   mapOption={(v) => ({ value: v.id, label: `${v.code} — ${v.name}` })}
                 />
               </div>
@@ -374,18 +371,18 @@ export default function CreateOutboundReturnPage() {
                   }}
                   endpoint="/goods-receipts"
                   extraParams={vendorId ? { supplierId: vendorId } : undefined}
-                  placeholder={vendorId ? 'Cari & Pilih GRN vendor ini...' : 'Cari & Pilih GRN...'}
-                  searchPlaceholder="Ketik nomor GRN atau PO..."
+                  placeholder="Pilih GRN..."
+                  searchPlaceholder="Cari GRN atau PO..."
                   emptyMessage={
                     vendorId
-                      ? 'Belum ada data GRN untuk vendor ini.'
-                      : 'Data GRN tidak ditemukan.'
+                      ? 'Belum ada GRN untuk vendor ini.'
+                      : 'GRN tidak ditemukan.'
                   }
                   mapOption={(g) => ({
                     value: g.id,
                     label: g.grnNumber,
                     sublabel: [
-                      g.purchase?.poNumber ? `PO: ${g.purchase.poNumber}` : null,
+                      g.purchase?.poNumber ?? null,
                       g.purchase?.supplier?.name ?? null,
                       g.inspectionStatus,
                     ]
@@ -397,16 +394,16 @@ export default function CreateOutboundReturnPage() {
             </>
           ) : (
             <div>
-              <Label>No. Referensi (BA Retur / Surat Jalan)</Label>
+              <Label>No. Referensi</Label>
               <Input
                 value={destinationRef}
                 onChange={(e) => setDestinationRef(e.target.value)}
-                placeholder="Contoh: BA-RTO-01"
+                placeholder="BA-RTO-01"
               />
             </div>
           )}
           <div>
-            <Label>Tanggal Retur Keluar *</Label>
+            <Label>Tanggal Retur *</Label>
             <Input
               type="date"
               value={shippedDate}
@@ -415,24 +412,18 @@ export default function CreateOutboundReturnPage() {
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-4">
-            <Label>Keterangan / Berita Acara Retur</Label>
+            <Label>Catatan</Label>
             <Textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Contoh: Pengembalian 3 pcs filter rusak dari Bin Karantina sesuai Berita Acara QC..."
             />
           </div>
         </div>
 
-        <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5">
+        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Barang yang Diretur Keluar ({rows.length} baris)</h2>
-              <p className="text-xs text-slate-500">
-                Stok dari <strong>Bin Karantina</strong> otomatis diprioritaskan agar barang reject mudah dikeluarkan.
-              </p>
-            </div>
+            <h2 className="text-sm font-semibold text-slate-900">Item Retur ({rows.length})</h2>
             <Button
               type="button"
               variant="outline"
@@ -458,7 +449,7 @@ export default function CreateOutboundReturnPage() {
             ))}
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
             <Link href="/outbound/list">
               <Button type="button" variant="outline">
                 Batal
@@ -470,7 +461,7 @@ export default function CreateOutboundReturnPage() {
               ) : (
                 <RotateCw className="h-4 w-4" />
               )}
-              Simpan Retur Keluar
+              Simpan Retur
             </Button>
           </div>
         </div>

@@ -20,14 +20,13 @@ interface WarehouseDonutChartProps {
   loading?: boolean;
 }
 
-// Palette matching the reference Mologiz dashboard donut
 const SLICE_COLORS = [
-  '#18181B', // Deep Charcoal
-  '#EF4444', // Red
-  '#F97316', // Orange
-  '#3B82F6', // Blue
-  '#FACC15', // Warm Yellow
-  '#94A3B8', // Neutral Gray (Lainnya)
+  '#18181B',
+  '#EF4444',
+  '#F97316',
+  '#3B82F6',
+  '#FACC15',
+  '#94A3B8',
 ];
 
 export function WarehouseDonutChart({
@@ -41,7 +40,7 @@ export function WarehouseDonutChart({
   const [hoveredId, setHoveredId] = React.useState<string | null>(null);
 
   const size = 180;
-  const strokeWidth = 28;
+  const strokeWidth = 26;
   const center = size / 2;
   const radius = (size - strokeWidth) / 2 - 4;
   const circumference = 2 * Math.PI * radius;
@@ -68,26 +67,22 @@ export function WarehouseDonutChart({
   const hoveredSlice = segments.find((s) => s.id === hoveredId) ?? null;
 
   return (
-    <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-[14px] font-bold tracking-tight text-slate-900">{title}</h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
-            {formatNumberID(occupiedBins)} dari {formatNumberID(totalBins)} rak/bin terisi stok aktif
-          </p>
-        </div>
+    <div className="flex h-full flex-col justify-between rounded-lg border border-slate-200 bg-white p-4">
+      <div>
+        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        <p className="mt-0.5 text-xs text-slate-500">
+          {formatNumberID(occupiedBins)} / {formatNumberID(totalBins)} bin terisi
+        </p>
       </div>
 
       {loading ? (
-        <div className="my-6 flex h-[180px] items-center justify-center rounded-xl bg-slate-50/70 text-xs text-slate-400">
-          Memuat distribusi gudang...
+        <div className="my-6 flex h-[180px] items-center justify-center text-xs text-slate-500">
+          Memuat…
         </div>
       ) : (
         <div className="my-auto flex flex-col items-center gap-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-          {/* Donut SVG */}
           <div className="relative flex shrink-0 items-center justify-center">
             <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-              {/* Background Track */}
               <circle
                 cx={center}
                 cy={center}
@@ -107,10 +102,10 @@ export function WarehouseDonutChart({
                     r={radius}
                     fill="none"
                     stroke={seg.color}
-                    strokeWidth={isHovered ? strokeWidth + 4 : strokeWidth}
+                    strokeWidth={isHovered ? strokeWidth + 3 : strokeWidth}
                     strokeDasharray={seg.dashArray}
                     strokeDashoffset={seg.dashOffset}
-                    className="transition-all duration-200 cursor-pointer"
+                    className="cursor-pointer transition-all duration-150"
                     onMouseEnter={() => setHoveredId(seg.id)}
                     onMouseLeave={() => setHoveredId(null)}
                   />
@@ -118,22 +113,20 @@ export function WarehouseDonutChart({
               })}
             </svg>
 
-            {/* Center Label */}
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="font-mono text-2xl font-extrabold tracking-tight text-slate-900">
+              <span className="text-xl font-semibold tabular-nums tracking-tight text-slate-900">
                 {hoveredSlice ? `${hoveredSlice.percentage}%` : `${occupancyPercent}%`}
               </span>
-              <span className="mt-0.5 max-w-[92px] truncate text-[10px] font-medium text-slate-500">
-                {hoveredSlice ? hoveredSlice.name : 'Lokasi Terpakai'}
+              <span className="mt-0.5 max-w-[96px] truncate text-xs text-slate-500">
+                {hoveredSlice ? hoveredSlice.name : 'Terpakai'}
               </span>
             </div>
           </div>
 
-          {/* Right Legend */}
-          <div className="w-full flex-1 space-y-2.5">
+          <div className="w-full flex-1 space-y-1.5">
             {segments.length === 0 ? (
-              <p className="text-center text-xs text-slate-400 sm:text-left">
-                Belum ada stok tersimpan di bin.
+              <p className="text-center text-xs text-slate-500 sm:text-left">
+                Belum ada stok di bin.
               </p>
             ) : (
               segments.map((seg) => {
@@ -143,24 +136,22 @@ export function WarehouseDonutChart({
                     key={seg.id}
                     onMouseEnter={() => setHoveredId(seg.id)}
                     onMouseLeave={() => setHoveredId(null)}
-                    className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 transition-colors cursor-pointer ${
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors ${
                       isHovered ? 'bg-slate-50' : ''
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: seg.color }}
                       />
-                      <span className="truncate text-xs font-medium text-slate-700">
-                        {seg.name}
-                      </span>
+                      <span className="truncate text-xs text-slate-700">{seg.name}</span>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="hidden font-mono text-[10px] text-slate-400 xl:inline">
-                        ({formatNumberID(seg.qty)})
+                      <span className="hidden text-xs tabular-nums text-slate-500 xl:inline">
+                        {formatNumberID(seg.qty)}
                       </span>
-                      <span className="w-9 text-right font-mono text-xs font-bold text-slate-800">
+                      <span className="w-9 text-right text-xs font-semibold tabular-nums text-slate-900">
                         {seg.percentage}%
                       </span>
                     </div>
@@ -172,10 +163,11 @@ export function WarehouseDonutChart({
         </div>
       )}
 
-      {/* Subtle footer bar showing total stock unit */}
-      <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-        <span>Total Unit Tersimpan</span>
-        <span className="font-mono font-bold text-slate-900">{formatNumberID(totalQty)} unit</span>
+      <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-xs text-slate-500">
+        <span>Total stok</span>
+        <span className="font-semibold tabular-nums text-slate-900">
+          {formatNumberID(totalQty)} unit
+        </span>
       </div>
     </div>
   );

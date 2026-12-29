@@ -83,8 +83,7 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Quick Scan — Cek Stok, VIN & Lokasi Bin"
-      description="Scan barcode SKU, nomor VIN, nomor Batch, atau kode Bin via USB scanner atau kamera."
+      title="Quick Scan"
       maxWidthClassName="max-w-2xl"
     >
       <div className="space-y-4">
@@ -94,21 +93,21 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
           allowSoftKeyboardToggle
           scanStatusText={scanStatusText}
           onScan={handleScan}
-          placeholder="Pindai barcode scanner USB atau ketik SKU / VIN / Bin lalu tekan Enter..."
+          placeholder="Scan atau ketik SKU, VIN, Batch, Bin…"
         />
 
         {recentCodes.length > 1 ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-slate-500">Riwayat scan:</span>
+            <span className="text-xs text-slate-500">Riwayat:</span>
             {recentCodes.map((code) => (
               <button
                 key={code}
                 type="button"
                 onClick={() => setScannedCode(code)}
-                className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`rounded-md px-2 py-0.5 font-mono text-xs font-medium transition-colors cursor-pointer ${
                   scannedCode === code
                     ? 'bg-blue-600 text-white'
-                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 {code}
@@ -118,34 +117,31 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
         ) : null}
 
         {!scannedCode ? (
-          <div className="rounded-md border border-dashed border-zinc-300 bg-zinc-50 p-6 text-center text-xs text-zinc-600">
-            Menunggu hasil scan. Contoh kode yang bisa dicoba: <span className="font-mono font-semibold">SP-FLT-001</span>,{' '}
-            <span className="font-mono font-semibold">MHRMTIEV126000001</span>, atau{' '}
-            <span className="font-mono font-semibold">MAIN-A1</span>.
+          <div className="rounded-lg border border-dashed border-slate-200 py-6 text-center text-xs text-slate-500">
+            Scan atau ketik kode untuk mengecek stok.
           </div>
         ) : lookupQuery.isLoading ? (
-          <div className="flex items-center justify-center gap-2 py-8 text-xs text-zinc-600">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Mencari data untuk <span className="font-mono font-semibold">{scannedCode}</span>...
+          <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+            Mencari <span className="font-mono font-medium text-slate-700">{scannedCode}</span>…
           </div>
         ) : (lookupQuery.data?.data ?? []).length === 0 ? (
-          <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-center text-xs text-amber-900">
-            Tidak ditemukan saldo stok yang cocok dengan kode{' '}
-            <span className="font-mono font-bold">{scannedCode}</span>.
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-center text-xs text-amber-900">
+            Stok tidak ditemukan untuk <span className="font-mono font-semibold">{scannedCode}</span>.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-md border border-zinc-200">
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-bold uppercase text-zinc-700">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">SKU &amp; Nama Item</th>
+                  <th className="px-3 py-2">Item</th>
                   <th className="px-3 py-2">Gudang / Bin</th>
                   <th className="px-3 py-2">Batch / VIN</th>
                   <th className="px-3 py-2 text-right">On Hand</th>
                   <th className="px-3 py-2 text-right">Tersedia</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200">
+              <tbody className="divide-y divide-slate-100">
                 {(lookupQuery.data?.data ?? []).map((row) => {
                   const onHand = Number(row.qtyOnHand);
                   const reserved = Number(row.qtyReserved);
@@ -153,12 +149,12 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
                   return (
                     <tr key={row.id}>
                       <td className="px-3 py-2">
-                        <p className="font-mono font-bold text-zinc-950">{row.item.sku}</p>
-                        <p className="text-[11px] text-zinc-600">{row.item.name}</p>
+                        <p className="font-mono font-semibold text-slate-900">{row.item.sku}</p>
+                        <p className="text-[11px] text-slate-500">{row.item.name}</p>
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-semibold text-zinc-900">
+                          <span className="font-mono font-medium text-slate-900">
                             {row.bin.warehouse.code}/{row.bin.code}
                           </span>
                           {row.bin.isFrozen ? (
@@ -169,13 +165,13 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
                           ) : null}
                         </div>
                       </td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-zinc-700">
-                        {row.vinNo ? `VIN: ${row.vinNo}` : row.batchNo ? `Batch: ${row.batchNo}` : '-'}
+                      <td className="px-3 py-2 font-mono text-xs text-slate-700">
+                        {row.vinNo || row.batchNo || '—'}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">
+                      <td className="px-3 py-2 text-right font-mono font-medium tabular-nums text-slate-700">
                         {formatNumberID(onHand)} {row.item.uom.code}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono font-bold text-emerald-700">
+                      <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-emerald-700">
                         {formatNumberID(available)}
                       </td>
                     </tr>
@@ -190,7 +186,7 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
           <Link href="/inventory" onClick={() => onOpenChange(false)}>
             <Button variant="outline" size="sm">
               <Boxes className="h-3.5 w-3.5" />
-              Buka Halaman Saldo Stok
+              Saldo Stok
             </Button>
           </Link>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>

@@ -103,19 +103,21 @@ export function SignaturePad({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-700">{label}</span>
+        <span className="text-xs font-medium text-slate-700">{label}</span>
         {!disabled ? (
           <button
             type="button"
             onClick={handleClear}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-rose-600 cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
             Ulangi
           </button>
-        ) : null}
+        ) : (
+          <span className="text-xs text-slate-400">Terkunci</span>
+        )}
       </div>
-      <div className="overflow-hidden rounded-xl border border-dashed border-slate-300 bg-white">
+      <div className="overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
@@ -125,9 +127,6 @@ export function SignaturePad({
           className="h-[135px] w-full touch-none select-none cursor-crosshair"
         />
       </div>
-      <p className="text-[10px] text-slate-400">
-        {disabled ? 'Tanda tangan tersimpan (terkunci).' : 'Tanda tangan langsung di kotak di atas dengan jari / mouse.'}
-      </p>
     </div>
   );
 }

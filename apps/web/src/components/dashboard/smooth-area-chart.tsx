@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Download } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { formatNumberID } from '@/lib/utils';
 
 export interface TrendPoint {
@@ -87,7 +88,6 @@ export function SmoothAreaChart({
   csvFilename = 'trend-data.csv',
 }: SmoothAreaChartProps) {
   const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
-  const gradientId = React.useId();
 
   const totalQty = React.useMemo(() => data.reduce((s, d) => s + d.qty, 0), [data]);
   const totalOrders = React.useMemo(() => data.reduce((s, d) => s + d.orders, 0), [data]);
@@ -119,7 +119,6 @@ export function SmoothAreaChart({
     [coords, baselineY],
   );
 
-  // Pick evenly spaced X-axis labels (around 6-7 labels like 1, 5, 10, 15, 20, 25, 30)
   const xTickIndices = React.useMemo(() => {
     if (data.length <= 7) return data.map((_, i) => i);
     const step = Math.max(1, Math.round((data.length - 1) / 6));
@@ -147,24 +146,22 @@ export function SmoothAreaChart({
 
   const isOrange = variant === 'orange';
   const strokeColor = isOrange ? '#EA580C' : '#2563EB';
-  const dotFill = isOrange ? '#F97316' : '#2563EB';
   const hoveredPoint = hoveredIdx !== null ? data[hoveredIdx] : null;
   const hoveredCoord = hoveredIdx !== null ? coords[hoveredIdx] : null;
 
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+    <div className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-4">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
-          <h3 className="text-[15px] font-bold tracking-tight text-slate-900">{title}</h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+          <p className="mt-0.5 text-xs text-slate-500">
             {subtitle ?? (
               <>
-                Total{' '}
-                <span className="font-mono font-semibold text-slate-800">
+                <span className="font-medium tabular-nums text-slate-700">
                   {formatNumberID(totalQty)}
                 </span>{' '}
                 unit ·{' '}
-                <span className="font-mono font-semibold text-slate-800">
+                <span className="font-medium tabular-nums text-slate-700">
                   {formatNumberID(totalOrders)}
                 </span>{' '}
                 {orderLabel.toLowerCase()}
@@ -173,25 +170,26 @@ export function SmoothAreaChart({
           </p>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
           onClick={handleExportCsv}
           disabled={data.length === 0}
-          title="Unduh data CSV"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 cursor-pointer"
+          title="Unduh CSV"
+          aria-label="Unduh CSV"
         >
           <Download className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       <div className="relative flex-1">
         {loading ? (
-          <div className="flex h-[220px] items-center justify-center rounded-xl bg-slate-50/70 text-xs text-slate-400">
-            Memuat grafik {title.toLowerCase()}...
+          <div className="flex h-[220px] items-center justify-center text-xs text-slate-500">
+            Memuat…
           </div>
         ) : data.length === 0 ? (
-          <div className="flex h-[220px] items-center justify-center rounded-xl bg-slate-50/70 text-xs text-slate-400">
-            Belum ada data pada periode ini.
+          <div className="flex h-[220px] items-center justify-center text-xs text-slate-500">
+            Belum ada data.
           </div>
         ) : (
           <div className="relative w-full">
@@ -200,23 +198,6 @@ export function SmoothAreaChart({
               className="h-[220px] w-full overflow-visible"
               onMouseLeave={() => setHoveredIdx(null)}
             >
-              <defs>
-                {isOrange ? (
-                  <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#FB923C" stopOpacity="0.95" />
-                    <stop offset="55%" stopColor="#F97316" stopOpacity="0.92" />
-                    <stop offset="100%" stopColor="#DC2626" stopOpacity="0.95" />
-                  </linearGradient>
-                ) : (
-                  <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.95" />
-                    <stop offset="55%" stopColor="#2563EB" stopOpacity="0.92" />
-                    <stop offset="100%" stopColor="#1E40AF" stopOpacity="0.95" />
-                  </linearGradient>
-                )}
-              </defs>
-
-              {/* Horizontal Gridlines & Y-axis labels */}
               {ticks.map((tick) => {
                 const y = baselineY - (tick / maxTick) * plotH;
                 return (
@@ -234,7 +215,7 @@ export function SmoothAreaChart({
                       x={padLeft - 8}
                       y={y + 3.5}
                       textAnchor="end"
-                      className="fill-slate-400 text-[10px] font-medium"
+                      className="fill-slate-500 text-[11px]"
                     >
                       {tick >= 1000 ? `${(tick / 1000).toFixed(1)}k` : tick}
                     </text>
@@ -242,10 +223,10 @@ export function SmoothAreaChart({
                 );
               })}
 
-              {/* Area Fill */}
-              {areaPath ? <path d={areaPath} fill={`url(#${gradientId})`} /> : null}
+              {areaPath ? (
+                <path d={areaPath} fill={strokeColor} fillOpacity="0.08" />
+              ) : null}
 
-              {/* Top Curve Line */}
               {linePath ? (
                 <path
                   d={linePath}
@@ -256,7 +237,6 @@ export function SmoothAreaChart({
                 />
               ) : null}
 
-              {/* X-Axis Labels */}
               {xTickIndices.map((idx) => {
                 const coord = coords[idx];
                 const pt = data[idx];
@@ -267,14 +247,13 @@ export function SmoothAreaChart({
                     x={coord.x}
                     y={height - 6}
                     textAnchor="middle"
-                    className="fill-slate-400 text-[10px] font-medium"
+                    className="fill-slate-500 text-[11px]"
                   >
                     {pt.label}
                   </text>
                 );
               })}
 
-              {/* Hover Indicator */}
               {hoveredCoord ? (
                 <g>
                   <line
@@ -289,15 +268,14 @@ export function SmoothAreaChart({
                   <circle
                     cx={hoveredCoord.x}
                     cy={hoveredCoord.y}
-                    r="5"
+                    r="4.5"
                     fill="#FFFFFF"
-                    stroke={dotFill}
-                    strokeWidth="2.5"
+                    stroke={strokeColor}
+                    strokeWidth="2"
                   />
                 </g>
               ) : null}
 
-              {/* Invisible Hit Areas for smooth hover */}
               {coords.map((c, idx) => {
                 const sliceW = data.length > 1 ? plotW / (data.length - 1) : plotW;
                 return (
@@ -314,20 +292,19 @@ export function SmoothAreaChart({
               })}
             </svg>
 
-            {/* Floating Tooltip */}
             {hoveredPoint && hoveredCoord ? (
               <div
-                className="pointer-events-none absolute top-2 z-20 rounded-xl border border-slate-200 bg-slate-900/95 px-3 py-2 text-[11px] text-white shadow-lg"
+                className="pointer-events-none absolute top-2 z-20 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 shadow-md"
                 style={{
                   left: `${Math.min(72, Math.max(8, (hoveredCoord.x / width) * 100))}%`,
                   transform: 'translateX(-50%)',
                 }}
               >
-                <p className="font-semibold text-slate-200">{hoveredPoint.date}</p>
-                <p className="mt-0.5 font-mono font-bold text-white">
+                <p className="font-medium text-slate-500">{hoveredPoint.date}</p>
+                <p className="mt-0.5 font-semibold tabular-nums text-slate-900">
                   {formatNumberID(hoveredPoint.qty)} unit
                 </p>
-                <p className="text-[10px] text-slate-300">
+                <p className="tabular-nums text-slate-500">
                   {formatNumberID(hoveredPoint.orders)} {orderLabel.toLowerCase()}
                 </p>
               </div>

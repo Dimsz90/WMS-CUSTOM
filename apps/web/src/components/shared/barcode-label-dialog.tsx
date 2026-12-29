@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import QRCode from 'qrcode';
-import { Layers, Loader2, Plus, Printer, QrCode, ScanBarcode, Trash2 } from 'lucide-react';
+import { Layers, Loader2, Printer, QrCode, ScanBarcode, Trash2 } from 'lucide-react';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -328,23 +328,22 @@ export function BarcodeLabelDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Cetak Label Barcode / QR"
-      description="Pilih format, ukuran stiker printer thermal/A4, dan jumlah kopi label yang ingin dicetak."
+      title="Cetak Label"
       maxWidthClassName="max-w-lg"
     >
       <div className="space-y-4">
         {/* Format & Paper Size Controls */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label className="text-[11px] text-slate-500">Format Label</Label>
-            <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+            <Label className="text-xs text-slate-500">Format</Label>
+            <div className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
               <button
                 type="button"
                 onClick={() => setFormat('qr')}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  'inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer',
                   format === 'qr'
-                    ? 'bg-white text-blue-700 shadow-2xs'
+                    ? 'bg-white text-blue-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900',
                 )}
               >
@@ -355,9 +354,9 @@ export function BarcodeLabelDialog({
                 type="button"
                 onClick={() => setFormat('barcode')}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  'inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer',
                   format === 'barcode'
-                    ? 'bg-white text-blue-700 shadow-2xs'
+                    ? 'bg-white text-blue-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900',
                 )}
               >
@@ -368,7 +367,7 @@ export function BarcodeLabelDialog({
           </div>
 
           <div>
-            <Label className="text-[11px] text-slate-500">Jumlah Cetak (Stiker)</Label>
+            <Label className="text-xs text-slate-500">Jumlah Stiker</Label>
             <div className="mt-1 flex items-center gap-1.5">
               <Input
                 type="number"
@@ -380,7 +379,7 @@ export function BarcodeLabelDialog({
                   const v = Math.min(200, Math.max(1, Number(e.target.value) || 1));
                   setCopies(v);
                 }}
-                className="h-9 w-20 text-center font-mono text-xs font-bold"
+                className="h-9 w-20 text-center font-mono text-xs font-semibold"
               />
               <div className="flex flex-1 gap-1">
                 {[1, 5, 10, 20].map((n) => (
@@ -389,7 +388,7 @@ export function BarcodeLabelDialog({
                     type="button"
                     onClick={() => setCopies(n)}
                     className={cn(
-                      'flex-1 rounded-lg border py-1.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer',
+                      'flex-1 rounded-md border py-1.5 font-mono text-xs font-medium transition-colors cursor-pointer',
                       copies === n
                         ? 'border-blue-600 bg-blue-50 text-blue-700'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
@@ -405,7 +404,7 @@ export function BarcodeLabelDialog({
 
         {/* Paper Size Presets */}
         <div>
-          <Label className="text-[11px] text-slate-500">Ukuran Kertas / Printer</Label>
+          <Label className="text-xs text-slate-500">Ukuran Kertas</Label>
           <div className="mt-1 grid grid-cols-3 gap-2">
             {(Object.keys(PAPER_SIZE_META) as LabelPaperSize[]).map((key) => {
               const meta = PAPER_SIZE_META[key];
@@ -416,16 +415,16 @@ export function BarcodeLabelDialog({
                   type="button"
                   onClick={() => setPaperSize(key)}
                   className={cn(
-                    'rounded-xl border p-2 text-left transition-colors cursor-pointer',
+                    'rounded-lg border p-2 text-left transition-colors cursor-pointer',
                     active
                       ? 'border-blue-600 bg-blue-50/70'
                       : 'border-slate-200 bg-white hover:bg-slate-50',
                   )}
                 >
-                  <p className={cn('text-xs font-bold', active ? 'text-blue-700' : 'text-slate-800')}>
+                  <p className={cn('text-xs font-semibold', active ? 'text-blue-700' : 'text-slate-800')}>
                     {meta.label}
                   </p>
-                  <p className="mt-0.5 text-[10px] leading-tight text-slate-500">{meta.hint}</p>
+                  <p className="mt-0.5 text-[11px] leading-tight text-slate-500">{meta.hint}</p>
                 </button>
               );
             })}
@@ -435,15 +434,15 @@ export function BarcodeLabelDialog({
         {/* Editable Subtitle + Sequence Toggle */}
         <div className="grid gap-2.5 sm:grid-cols-12 sm:items-end">
           <div className="sm:col-span-7">
-            <Label className="text-[11px] text-slate-500">Info Tambahan di Label (Opsional)</Label>
+            <Label className="text-xs text-slate-500">Catatan Label (Opsional)</Label>
             <Input
               value={customSubtitle}
               onChange={(e) => setCustomSubtitle(e.target.value)}
-              placeholder="Contoh: Bin MAIN-A1 · Batch PO-002"
+              placeholder="Contoh: MAIN-A1 · PO-002"
               className="mt-1 h-8 text-xs"
             />
           </div>
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-700 sm:col-span-5">
+          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 sm:col-span-5">
             <input
               type="checkbox"
               checked={showSequence}
@@ -455,30 +454,30 @@ export function BarcodeLabelDialog({
         </div>
 
         {/* Live Label Preview */}
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-4 text-center">
-          <p className="text-xs font-bold text-slate-900">
+        <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center">
+          <p className="text-xs font-semibold text-slate-900">
             {title}
             {showSequence && copies > 1 ? (
-              <span className="ml-1.5 rounded border border-slate-400 px-1 py-0.5 font-mono text-[10px]">
+              <span className="ml-1.5 rounded border border-slate-300 px-1 py-0.5 font-mono text-[11px]">
                 1/{copies}
               </span>
             ) : null}
           </p>
-          {customSubtitle ? <p className="mt-0.5 text-[11px] text-slate-500">{customSubtitle}</p> : null}
+          {customSubtitle ? <p className="mt-0.5 text-xs text-slate-500">{customSubtitle}</p> : null}
           <div className="my-3 flex justify-center">
             {format === 'qr' ? (
               qrDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={qrDataUrl} alt={`QR ${code}`} className="h-32 w-32 rounded-lg border border-slate-200 bg-white p-1" />
+                <img src={qrDataUrl} alt={`QR ${code}`} className="h-32 w-32 rounded-md border border-slate-200 bg-white p-1" />
               ) : (
-                <div className="flex h-32 w-32 items-center justify-center rounded-lg border border-slate-200 bg-white text-xs text-slate-400">
-                  Generating QR...
+                <div className="flex h-32 w-32 items-center justify-center rounded-md border border-slate-200 bg-white text-xs text-slate-400">
+                  Memuat QR…
                 </div>
               )
             ) : (
               <svg
                 viewBox={`0 0 ${totalWidth} 72`}
-                className="h-14 w-full max-w-xs rounded bg-white px-2 py-1"
+                className="h-14 w-full max-w-xs rounded-md bg-white px-2 py-1"
                 role="img"
                 aria-label={`Barcode ${code}`}
               >
@@ -489,7 +488,7 @@ export function BarcodeLabelDialog({
               </svg>
             )}
           </div>
-          <p className="font-mono text-xs font-bold tracking-wider text-slate-900">{code}</p>
+          <p className="font-mono text-xs font-semibold tracking-wider text-slate-900">{code}</p>
         </div>
 
         <div className="flex justify-end gap-2">
@@ -579,33 +578,32 @@ export function BatchGrnLabelDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={`Cetak Label Massal · ${grnNumber}`}
-      description="Atur jumlah stiker per item (isi 0 jika barang sudah punya barcode pabrik), pilih ukuran printer, lalu cetak sekaligus."
+      title={`Cetak Label · ${grnNumber}`}
       maxWidthClassName="max-w-2xl"
     >
       <div className="space-y-4">
         {/* Format & Paper Presets */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label className="text-[11px] text-slate-500">Format Label</Label>
-            <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+            <Label className="text-xs text-slate-500">Format</Label>
+            <div className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
               <button
                 type="button"
                 onClick={() => setFormat('qr')}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-                  format === 'qr' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600',
+                  'inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                  format === 'qr' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600',
                 )}
               >
                 <QrCode className="h-3.5 w-3.5" />
-                QR Code (Disarankan)
+                QR Code
               </button>
               <button
                 type="button"
                 onClick={() => setFormat('barcode')}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-                  format === 'barcode' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600',
+                  'inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                  format === 'barcode' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600',
                 )}
               >
                 <ScanBarcode className="h-3.5 w-3.5" />
@@ -615,7 +613,7 @@ export function BatchGrnLabelDialog({
           </div>
 
           <div>
-            <Label className="text-[11px] text-slate-500">Ukuran Printer</Label>
+            <Label className="text-xs text-slate-500">Ukuran Kertas</Label>
             <div className="mt-1 grid grid-cols-3 gap-1">
               {(Object.keys(PAPER_SIZE_META) as LabelPaperSize[]).map((key) => (
                 <button
@@ -623,7 +621,7 @@ export function BatchGrnLabelDialog({
                   type="button"
                   onClick={() => setPaperSize(key)}
                   className={cn(
-                    'rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer',
+                    'rounded-md border px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer',
                     paperSize === key
                       ? 'border-blue-600 bg-blue-50 text-blue-700'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
@@ -637,17 +635,17 @@ export function BatchGrnLabelDialog({
         </div>
 
         {/* Quick Fill Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-200 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold text-slate-600">Isi Cepat Qty Stiker:</span>
-            <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={setAllToOne}>
-              1 per Baris (Dus / Bin)
+            <span className="font-medium text-slate-600">Isi cepat:</span>
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={setAllToOne}>
+              1 / Baris
             </Button>
-            <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={setAllToQty}>
-              Sesuai Qty Diterima
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={setAllToQty}>
+              Sesuai Qty
             </Button>
           </div>
-          <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-700">
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-700">
             <input
               type="checkbox"
               checked={showSequence}
@@ -659,11 +657,11 @@ export function BatchGrnLabelDialog({
         </div>
 
         {/* Item List with Editable Sticker Count */}
-        <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200">
+        <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+            <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
               <tr>
-                <th className="px-3 py-2">Item &amp; Info Stiker</th>
+                <th className="px-3 py-2">Item</th>
                 <th className="px-3 py-2 text-right">Qty Masuk</th>
                 <th className="w-28 px-3 py-2 text-right">Jml Stiker</th>
               </tr>
@@ -672,11 +670,11 @@ export function BatchGrnLabelDialog({
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-3 py-2">
-                    <p className="font-mono font-bold text-slate-900">{r.code}</p>
-                    <p className="text-[11px] text-slate-700">{r.title}</p>
-                    <p className="text-[10px] text-slate-400">{r.subtitle}</p>
+                    <p className="font-mono font-semibold text-slate-900">{r.code}</p>
+                    <p className="text-xs text-slate-700">{r.title}</p>
+                    <p className="text-[11px] text-slate-500">{r.subtitle}</p>
                   </td>
-                  <td className="px-3 py-2 text-right font-mono text-slate-600">{r.qtyReceived}</td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-600">{r.qtyReceived}</td>
                   <td className="px-3 py-2 text-right">
                     <Input
                       type="number"
@@ -690,7 +688,7 @@ export function BatchGrnLabelDialog({
                           [r.id]: Math.min(200, Math.max(0, Number(e.target.value) || 0)),
                         }))
                       }
-                      className="ml-auto h-8 w-20 text-center font-mono text-xs font-bold"
+                      className="ml-auto h-8 w-20 text-center font-mono text-xs font-semibold"
                     />
                   </td>
                 </tr>
@@ -701,7 +699,7 @@ export function BatchGrnLabelDialog({
 
         <div className="flex items-center justify-between gap-2 pt-1">
           <p className="text-xs text-slate-500">
-            Total akan dicetak: <strong className="font-mono text-slate-900">{totalStickers} stiker</strong>
+            Total: <strong className="font-mono text-slate-900">{totalStickers} stiker</strong>
           </p>
           <div className="flex items-center gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -822,22 +820,21 @@ export function MultiItemLabelDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Cetak Banyak Label Item Sekaligus"
-      description="Cari & tambahkan beberapa item berbeda, atur jumlah stiker tiap item, lalu cetak dalam satu kali print."
+      title="Cetak Label Massal"
       maxWidthClassName="max-w-2xl"
     >
       <div className="space-y-4">
         {/* Format & Paper Controls */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label className="text-[11px] text-slate-500">Format Label</Label>
-            <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+            <Label className="text-xs text-slate-500">Format</Label>
+            <div className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
               <button
                 type="button"
                 onClick={() => setFormat('qr')}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-                  format === 'qr' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600',
+                  'inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                  format === 'qr' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600',
                 )}
               >
                 <QrCode className="h-3.5 w-3.5" />
@@ -847,8 +844,8 @@ export function MultiItemLabelDialog({
                 type="button"
                 onClick={() => setFormat('barcode')}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-                  format === 'barcode' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600',
+                  'inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                  format === 'barcode' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600',
                 )}
               >
                 <ScanBarcode className="h-3.5 w-3.5" />
@@ -858,7 +855,7 @@ export function MultiItemLabelDialog({
           </div>
 
           <div>
-            <Label className="text-[11px] text-slate-500">Ukuran Printer</Label>
+            <Label className="text-xs text-slate-500">Ukuran Kertas</Label>
             <div className="mt-1 grid grid-cols-3 gap-1">
               {(Object.keys(PAPER_SIZE_META) as LabelPaperSize[]).map((key) => (
                 <button
@@ -866,7 +863,7 @@ export function MultiItemLabelDialog({
                   type="button"
                   onClick={() => setPaperSize(key)}
                   className={cn(
-                    'rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer',
+                    'rounded-md border px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer',
                     paperSize === key
                       ? 'border-blue-600 bg-blue-50 text-blue-700'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
@@ -880,43 +877,33 @@ export function MultiItemLabelDialog({
         </div>
 
         {/* Search & Add Item */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <Label className="text-[11px] font-semibold text-slate-700">
-            Tambah Item ke Antrean Cetak
-          </Label>
-          <div className="mt-1.5 flex items-center gap-2">
-            <div className="flex-1">
-              <AsyncSearchableSelect<SearchItemForLabel>
-                value={pickerValue}
-                onChange={handleAddItem}
-                endpoint="/items"
-                placeholder="Cari SKU / Barcode / Nama item untuk ditambahkan..."
-                searchPlaceholder="Ketik SKU atau nama barang..."
-                mapOption={(it) => ({
-                  value: it.id,
-                  label: `${it.sku} — ${it.name}`,
-                  sublabel: it.barcode ? `Barcode: ${it.barcode}` : it.category?.name,
-                })}
-              />
-            </div>
-            <span className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-500 sm:inline-flex">
-              <Plus className="h-3.5 w-3.5" />
-              Otomatis masuk
-            </span>
-          </div>
+        <div className="space-y-1.5">
+          <Label className="text-xs text-slate-600">Tambah Item</Label>
+          <AsyncSearchableSelect<SearchItemForLabel>
+            value={pickerValue}
+            onChange={handleAddItem}
+            endpoint="/items"
+            placeholder="Cari SKU, barcode, atau nama item…"
+            searchPlaceholder="Cari SKU atau nama…"
+            mapOption={(it) => ({
+              value: it.id,
+              label: `${it.sku} — ${it.name}`,
+              sublabel: it.barcode ?? it.category?.name,
+            })}
+          />
         </div>
 
         {/* Queue Table */}
-        <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200">
+        <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
           {rows.length === 0 ? (
             <div className="px-4 py-8 text-center text-xs text-slate-500">
-              Belum ada item dipilih. Cari dan pilih item pada kolom di atas untuk mulai menyusun daftar cetak.
+              Belum ada item dipilih.
             </div>
           ) : (
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+              <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Item &amp; Kode Label</th>
+                  <th className="px-3 py-2">Item</th>
                   <th className="w-28 px-3 py-2 text-center">Jml Stiker</th>
                   <th className="w-12 px-2 py-2" />
                 </tr>
@@ -925,9 +912,9 @@ export function MultiItemLabelDialog({
                 {rows.map((r) => (
                   <tr key={r.key}>
                     <td className="px-3 py-2">
-                      <p className="font-mono font-bold text-slate-900">{r.code}</p>
-                      <p className="text-[11px] font-medium text-slate-700">{r.title}</p>
-                      <p className="text-[10px] text-slate-500">{r.subtitle}</p>
+                      <p className="font-mono font-semibold text-slate-900">{r.code}</p>
+                      <p className="text-xs text-slate-700">{r.title}</p>
+                      <p className="text-[11px] text-slate-500">{r.subtitle}</p>
                     </td>
                     <td className="px-3 py-2 text-center">
                       <Input
@@ -948,14 +935,14 @@ export function MultiItemLabelDialog({
                             ),
                           )
                         }
-                        className="mx-auto h-8 w-20 text-center font-mono text-xs font-bold"
+                        className="mx-auto h-8 w-20 text-center font-mono text-xs font-semibold"
                       />
                     </td>
                     <td className="px-2 py-2 text-right">
                       <button
                         type="button"
                         onClick={() => setRows((prev) => prev.filter((row) => row.key !== r.key))}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                         aria-label={`Hapus ${r.code}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -972,10 +959,10 @@ export function MultiItemLabelDialog({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
             <span>
-              <strong className="font-mono text-slate-900">{rows.length}</strong> jenis item ·{' '}
+              <strong className="font-mono text-slate-900">{rows.length}</strong> item ·{' '}
               <strong className="font-mono text-slate-900">{totalStickers}</strong> stiker
             </span>
-            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-700">
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-700">
               <input
                 type="checkbox"
                 checked={showSequence}

@@ -61,7 +61,7 @@ export function DocumentAttachmentsPanel({
   referenceId,
   categories,
   canUpload = true,
-  title = 'Lampiran Dokumen & Foto',
+  title = 'Lampiran',
 }: DocumentAttachmentsPanelProps) {
   const queryClient = useQueryClient();
   const [selectedCategory, setSelectedCategory] = React.useState<DocumentCategoryValue>(categories[0]);
@@ -88,7 +88,7 @@ export function DocumentAttachmentsPanel({
       return apiClient.post<DocumentRow>('/files/upload', formData);
     },
     onSuccess: () => {
-      toast.success('Dokumen berhasil diunggah.');
+      toast.success('Dokumen diunggah.');
       queryClient.invalidateQueries({ queryKey: ['documents', referenceType, referenceId] });
       if (fileInputRef.current) fileInputRef.current.value = '';
     },
@@ -102,7 +102,7 @@ export function DocumentAttachmentsPanel({
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) {
-        toast.error('Gagal mengunduh file (file tidak ditemukan atau akses ditolak).');
+        toast.error('Gagal mengunduh file.');
         return;
       }
       const blob = await res.blob();
@@ -114,9 +114,9 @@ export function DocumentAttachmentsPanel({
   };
 
   return (
-    <div className="space-y-2.5 rounded-md border border-zinc-200 bg-zinc-50 p-3">
+    <div className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-bold uppercase tracking-wider text-zinc-700">{title}</p>
+        <p className="text-sm font-semibold text-slate-900">{title}</p>
         {canUpload ? (
           <div className="flex items-center gap-1.5">
             {categories.length > 1 ? (
@@ -161,21 +161,21 @@ export function DocumentAttachmentsPanel({
       </div>
 
       {docsQuery.isLoading ? (
-        <p className="text-xs text-zinc-500">Memuat lampiran...</p>
+        <p className="text-xs text-slate-500">Memuat lampiran…</p>
       ) : (docsQuery.data ?? []).length === 0 ? (
-        <p className="text-xs text-zinc-500">Belum ada file terlampir.</p>
+        <p className="text-xs text-slate-500">Belum ada lampiran.</p>
       ) : (
-        <div className="divide-y divide-zinc-200 rounded border border-zinc-200 bg-white">
+        <div className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
           {(docsQuery.data ?? []).map((doc) => (
             <div key={doc.id} className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-2">
-                <FileText className="h-4 w-4 shrink-0 text-blue-600" />
+                <FileText className="h-4 w-4 shrink-0 text-slate-400" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <Badge variant="secondary">{doc.docCategory}</Badge>
-                    <span className="truncate font-medium text-zinc-950">{doc.originalName}</span>
+                    <span className="truncate font-medium text-slate-900">{doc.originalName}</span>
                   </div>
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-[11px] text-slate-500">
                     {(doc.fileSize / 1024).toFixed(1)} KB · {doc.uploader.fullName} ·{' '}
                     {formatDateTimeID(doc.createdAt)}
                   </p>

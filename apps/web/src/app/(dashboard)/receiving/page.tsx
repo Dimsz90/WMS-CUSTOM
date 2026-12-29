@@ -14,6 +14,7 @@ import { BarcodeLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { BarcodeScanInput } from '@/components/shared/barcode-scanner';
 import { DataTable } from '@/components/shared/data-table';
 import { DocumentAttachmentsPanel } from '@/components/shared/document-attachments';
+import { PageHeader } from '@/components/shared/page-header';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -209,7 +210,7 @@ export default function ReceivingPage() {
   const handleScanInReceiving = React.useCallback(
     (code: string) => {
       if (!selectedPo) {
-        toast.error('Pilih Vendor & PO aktif terlebih dahulu sebelum scan.');
+        toast.error('Pilih PO terlebih dahulu.');
         return;
       }
       const normalized = code.trim().toLowerCase();
@@ -228,14 +229,14 @@ export default function ReceivingPage() {
             const cur = prev[existingIdx];
             if (cur.qtyTally >= rem) {
               toast.warning(
-                `Qty tally ${matchedItem.item.sku} sudah mencapai batas sisa PO (${formatNumberID(rem)}).`,
+                `Qty ${matchedItem.item.sku} mencapai sisa PO (${formatNumberID(rem)}).`,
               );
               return prev;
             }
             const next = [...prev];
             next[existingIdx] = { ...cur, qtyTally: Math.min(rem, cur.qtyTally + 1) };
             toast.success(
-              `${matchedItem.item.sku} +1 (Tally: ${formatNumberID(next[existingIdx].qtyTally)} / Sisa PO: ${formatNumberID(rem)})`,
+              `${matchedItem.item.sku} +1 (${formatNumberID(next[existingIdx].qtyTally)}/${formatNumberID(rem)})`,
             );
             return next;
           }
@@ -247,9 +248,7 @@ export default function ReceivingPage() {
             vinNo: '',
             targetBinId: defaultBinId,
           };
-          toast.success(
-            `Masuk ke daftar tally: ${matchedItem.item.sku} (Sisa PO: ${formatNumberID(rem)})`,
-          );
+          toast.success(`Ditambahkan: ${matchedItem.item.sku}`);
           return [...prev, added];
         });
         return;
@@ -264,13 +263,11 @@ export default function ReceivingPage() {
         setTallyRows((prev) =>
           prev.map((r) => (r.targetBinId ? r : { ...r, targetBinId: matchedBin.id })),
         );
-        toast.success(`Bin putaway dipilih: ${matchedBin.code}`);
+        toast.success(`Bin dipilih: ${matchedBin.code}`);
         return;
       }
 
-      toast.error(
-        `Ditolak! Kode "${code}" tidak terdaftar di PO ${selectedPo.poNumber}. Hanya item pada PO ini yang dapat diterima.`,
-      );
+      toast.error(`Kode "${code}" tidak ada di PO ${selectedPo.poNumber}.`);
     },
     [selectedPo, remainingPoItems, binsQuery.data, defaultBinId],
   );
@@ -281,7 +278,7 @@ export default function ReceivingPage() {
       if (!warehouseId) throw new Error('Pilih Gudang penerima terlebih dahulu.');
       const validRows = tallyRows.filter((r) => r.purchaseItemId && r.qtyTally > 0);
       if (validRows.length === 0) {
-        throw new Error('Scan atau tambahkan minimal 1 item dari PO ini terlebih dahulu.');
+        throw new Error('Tambahkan minimal 1 item dari PO ini.');
       }
       for (const r of validRows) {
         const bin = r.targetBinId || defaultBinId;
@@ -300,7 +297,7 @@ export default function ReceivingPage() {
       });
     },
     onSuccess: () => {
-      toast.success('Draft Penerimaan Barang (GRN) berhasil dibuat. Silakan lanjut Inspeksi QC.');
+      toast.success('Draft GRN dibuat.');
       queryClient.invalidateQueries({ queryKey: ['goods-receipts'] });
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
       setCreateOpen(false);
@@ -329,7 +326,7 @@ export default function ReceivingPage() {
       }));
       const hasRejected = payloadItems.some((it) => it.qtyRejected > 0);
       if (hasRejected && !inspectNotes.trim()) {
-        throw new Error('Alasan penolakan wajib diisi jika ada barang yang ditolak.');
+        throw new Error('Alasan penolakan wajib diisi jika ada barang ditolak.');
       }
       return apiClient.post(`/goods-receipts/${id}/inspect`, {
         notes: inspectNotes.trim() || null,
@@ -337,7 +334,7 @@ export default function ReceivingPage() {
       });
     },
     onSuccess: () => {
-      toast.success('Inspeksi GRN selesai & stok gudang telah diperbarui.');
+      toast.success('Inspeksi GRN disimpan.');
       queryClient.invalidateQueries({ queryKey: ['goods-receipts'] });
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
@@ -345,7 +342,7 @@ export default function ReceivingPage() {
       setInspectNotes('');
     },
     onError: (err) =>
-      toast.error(err instanceof ApiError || err instanceof Error ? err.message : 'Gagal memproses inspeksi GRN.'),
+      toast.error(err instanceof ApiError || err instanceof Error ? err.message : 'Gagal menyimpan inspeksi GRN.'),
   });
 
   const openInspectModal = (grn: GrnRecord) => {
@@ -397,27 +394,27 @@ export default function ReceivingPage() {
   const poColumns: ColumnDef<(typeof groupedByPo)[number]>[] = [
     {
       id: 'po',
-      header: 'No. PO & Vendor',
+      header: 'PO & Vendor',
       cell: ({ row }) => (
         <div>
-          <p className="font-mono font-bold text-zinc-950">{row.original.purchase.poNumber}</p>
-          <p className="text-xs text-zinc-600">{row.original.purchase.supplier.name}</p>
+          <p className="font-mono font-semibold text-slate-900">{row.original.purchase.poNumber}</p>
+          <p className="text-xs text-slate-500">{row.original.purchase.supplier.name}</p>
         </div>
       ),
     },
     {
       id: 'warehouse',
-      header: 'Gudang Tujuan',
+      header: 'Gudang',
       cell: ({ row }) => (
         <div>
-          <p className="font-medium text-zinc-900">{row.original.warehouseName}</p>
-          <p className="text-[11px] text-zinc-500">Update: {formatDateTimeID(row.original.latestDate)}</p>
+          <p className="font-medium text-slate-900">{row.original.warehouseName}</p>
+          <p className="text-xs text-slate-500">{formatDateTimeID(row.original.latestDate)}</p>
         </div>
       ),
     },
     {
       id: 'progress',
-      header: 'Progres Penerimaan',
+      header: 'Progres',
       cell: ({ row }) => {
         const poItems = row.original.purchase.items ?? [];
         if (poItems.length === 0) {
@@ -432,13 +429,13 @@ export default function ReceivingPage() {
               return (
                 <span
                   key={pi.id}
-                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] ${
+                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] ${
                     rem === 0
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                      : 'border-amber-200 bg-amber-50 text-amber-950'
+                      : 'border-amber-200 bg-amber-50 text-amber-900'
                   }`}
                 >
-                  <span className="font-bold">{pi.item.sku}</span>
+                  <span className="font-semibold">{pi.item.sku}</span>
                   <span>
                     {formatNumberID(rec)}/{formatNumberID(ord)}
                   </span>
@@ -451,7 +448,7 @@ export default function ReceivingPage() {
     },
     {
       id: 'status',
-      header: 'Status PO & GRN',
+      header: 'Status',
       cell: ({ row }) => {
         const pendingCount = row.original.grns.filter((g) => g.inspectionStatus === 'PENDING').length;
         return (
@@ -476,7 +473,7 @@ export default function ReceivingPage() {
             <Link href={`/receiving/detail?poId=${row.original.purchase.id}`}>
               <Button variant="outline" size="sm">
                 <Eye className="h-3.5 w-3.5" />
-                Detail &amp; Log
+                Detail
               </Button>
             </Link>
             {canCreate && hasRemaining ? (
@@ -500,20 +497,17 @@ export default function ReceivingPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-zinc-950">Receiving &amp; Inspeksi (GRN / LPB)</h1>
-          <p className="text-xs text-zinc-600">
-            Ringkasan penerimaan per PO. Klik <strong>Detail &amp; Log</strong> untuk melihat riwayat GRN, inspeksi QC, dan cetak QR.
-          </p>
-        </div>
-        {canCreate ? (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Terima Barang (GRN)
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Penerimaan Barang (GRN)"
+        actions={
+          canCreate ? (
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Buat GRN
+            </Button>
+          ) : null
+        }
+      />
 
       <DataTable
         columns={poColumns}
@@ -532,7 +526,7 @@ export default function ReceivingPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari No. PO atau No. GRN..."
+        searchPlaceholder="Cari PO atau GRN..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -560,7 +554,7 @@ export default function ReceivingPage() {
         onOpenChange={(open) => {
           if (!open) setDetailPoId(null);
         }}
-        title={`Detail & Log Penerimaan — ${activePoGroup?.purchase.poNumber ?? ''}`}
+        title={`Penerimaan · ${activePoGroup?.purchase.poNumber ?? ''}`}
         description={
           activePoGroup
             ? `${activePoGroup.purchase.supplier.name} · ${activePoGroup.warehouseName}`
@@ -577,13 +571,11 @@ export default function ReceivingPage() {
             const hasRemaining = poItems.some((pi) => Number(pi.qtyOrdered) > Number(pi.qtyReceived));
 
             return (
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {/* 1. Ringkasan Progres PO */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-700">
-                      Ringkasan Progres Item PO
-                    </h3>
+                    <h3 className="text-sm font-medium text-slate-900">Progres Item</h3>
                     <div className="flex items-center gap-2">
                       <Badge variant={activePoGroup.purchase.status === 'COMPLETED' ? 'success' : 'warning'}>
                         {activePoGroup.purchase.status}
@@ -599,22 +591,22 @@ export default function ReceivingPage() {
                           }}
                         >
                           <Plus className="h-3.5 w-3.5" />
-                          Terima Sisa Barang
+                          Terima Sisa
                         </Button>
                       ) : null}
                     </div>
                   </div>
-                  <div className="overflow-x-auto rounded-md border border-zinc-200">
+                  <div className="overflow-x-auto rounded-lg border border-slate-200">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-bold uppercase text-zinc-700">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                         <tr>
-                          <th className="px-3 py-2">SKU &amp; Nama Item</th>
+                          <th className="px-3 py-2">Item</th>
                           <th className="px-3 py-2 text-right">Order</th>
                           <th className="px-3 py-2 text-right">Diterima</th>
                           <th className="px-3 py-2 text-right">Sisa</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-200 bg-white">
+                      <tbody className="divide-y divide-slate-200 bg-white">
                         {poItems.map((pi) => {
                           const ord = Number(pi.qtyOrdered);
                           const rec = Number(pi.qtyReceived);
@@ -622,11 +614,11 @@ export default function ReceivingPage() {
                           return (
                             <tr key={pi.id}>
                               <td className="px-3 py-2">
-                                <span className="font-mono font-bold text-zinc-950">{pi.item.sku}</span>
-                                <span className="ml-2 text-zinc-600">{pi.item.name}</span>
+                                <span className="font-mono font-semibold text-slate-900">{pi.item.sku}</span>
+                                <span className="ml-2 text-slate-600">{pi.item.name}</span>
                               </td>
-                              <td className="px-3 py-2 text-right font-mono">{formatNumberID(ord)}</td>
-                              <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-700">
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">{formatNumberID(ord)}</td>
+                              <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-emerald-700">
                                 {formatNumberID(rec)}
                               </td>
                               <td className="px-3 py-2 text-right">
@@ -646,10 +638,10 @@ export default function ReceivingPage() {
 
                 {/* 2. Timeline Log Penerimaan (GRN) */}
                 <div className="space-y-2.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-700">
-                    Log Riwayat Penerimaan ({activePoGroup.grns.length} GRN)
+                  <h3 className="text-sm font-medium text-slate-900">
+                    Riwayat GRN ({activePoGroup.grns.length})
                   </h3>
-                  <div className="relative space-y-3 pl-5 before:absolute before:bottom-2 before:left-1.5 before:top-2 before:w-0.5 before:bg-zinc-200">
+                  <div className="relative space-y-3 pl-5 before:absolute before:bottom-2 before:left-1.5 before:top-2 before:w-0.5 before:bg-slate-200">
                     {activePoGroup.grns.map((grn) => {
                       const rejectedItems = grn.items.filter((it) => Number(it.qtyRejected) > 0);
                       const allRejectsReplaced =
@@ -661,31 +653,30 @@ export default function ReceivingPage() {
                           ? 'bg-emerald-600'
                           : grn.inspectionStatus === 'PENDING'
                             ? 'bg-amber-500'
-                            : 'bg-red-600';
+                            : 'bg-rose-600';
 
                       return (
-                        <div key={grn.id} className="relative rounded-md border border-zinc-200 bg-white">
+                        <div key={grn.id} className="relative rounded-lg border border-slate-200 bg-white">
                           <span
                             className={`absolute -left-[21px] top-3.5 h-3 w-3 rounded-full ring-4 ring-white ${dotColor}`}
                           />
 
-                          {/* Log Entry Header */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50 px-3 py-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-xs font-bold text-zinc-950">{grn.grnNumber}</span>
-                              <span className="text-[11px] text-zinc-500">{formatDateTimeID(grn.createdAt)}</span>
+                              <span className="font-mono text-xs font-semibold text-slate-900">{grn.grnNumber}</span>
+                              <span className="text-xs text-slate-500">{formatDateTimeID(grn.createdAt)}</span>
                               <Badge variant={INSPECTION_BADGE[grn.inspectionStatus]}>
                                 {grn.inspectionStatus}
                               </Badge>
                               {allRejectsReplaced ? (
-                                <Badge variant="success">Reject Sudah Diganti</Badge>
+                                <Badge variant="success">Reject Diganti</Badge>
                               ) : null}
                             </div>
                             <div className="flex items-center gap-1.5">
                               {canUpdate && grn.inspectionStatus === 'PENDING' ? (
                                 <Button size="sm" onClick={() => openInspectModal(grn)}>
                                   <ClipboardCheck className="h-3.5 w-3.5" />
-                                  Inspeksi &amp; Putaway
+                                  Inspeksi QC
                                 </Button>
                               ) : (
                                 <Button variant="outline" size="sm" onClick={() => openInspectModal(grn)}>
@@ -695,31 +686,30 @@ export default function ReceivingPage() {
                             </div>
                           </div>
 
-                          {/* Log Entry Items Table */}
                           <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
-                              <tbody className="divide-y divide-zinc-100">
+                              <tbody className="divide-y divide-slate-100">
                                 {grn.items.map((it) => {
                                   const qrCodeValue = it.vinNo || it.batchNo || it.item.sku;
                                   return (
                                     <tr key={it.id}>
                                       <td className="px-3 py-2">
-                                        <span className="font-mono font-semibold text-zinc-950">{it.item.sku}</span>
-                                        <span className="ml-1.5 text-zinc-600">{it.item.name}</span>
+                                        <span className="font-mono font-semibold text-slate-900">{it.item.sku}</span>
+                                        <span className="ml-1.5 text-slate-600">{it.item.name}</span>
                                       </td>
-                                      <td className="px-2 py-2 font-mono text-[11px] text-zinc-600">
-                                        Bin {it.targetBin.code}
+                                      <td className="px-2 py-2 font-mono text-[11px] text-slate-600">
+                                        {it.targetBin.code}
                                       </td>
-                                      <td className="px-2 py-2 text-right font-mono text-emerald-700 font-semibold">
-                                        +{formatNumberID(it.qtyAccepted)} diterima
+                                      <td className="px-2 py-2 text-right font-mono font-semibold text-emerald-700">
+                                        +{formatNumberID(it.qtyAccepted)}
                                       </td>
                                       <td className="px-2 py-2 text-right font-mono">
                                         {Number(it.qtyRejected) > 0 ? (
-                                          <span className="font-semibold text-red-700">
-                                            {formatNumberID(it.qtyRejected)} ditolak
+                                          <span className="font-semibold text-rose-700">
+                                            -{formatNumberID(it.qtyRejected)} reject
                                           </span>
                                         ) : (
-                                          <span className="text-zinc-400">0 ditolak</span>
+                                          <span className="text-slate-400">—</span>
                                         )}
                                       </td>
                                       <td className="px-3 py-2 text-right">
@@ -731,7 +721,7 @@ export default function ReceivingPage() {
                                             setQrLabelTarget({
                                               code: qrCodeValue,
                                               title: `${it.item.sku} — ${it.item.name}`,
-                                              subtitle: `GRN: ${grn.grnNumber} • Bin: ${it.targetBin.code}`,
+                                              subtitle: `GRN: ${grn.grnNumber} · Bin: ${it.targetBin.code}`,
                                             })
                                           }
                                         >
@@ -747,8 +737,8 @@ export default function ReceivingPage() {
                           </div>
 
                           {grn.notes ? (
-                            <div className="border-t border-zinc-100 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-950">
-                              <span className="font-bold">Catatan / Alasan:</span> {grn.notes}
+                            <div className="border-t border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                              {grn.notes}
                             </div>
                           ) : null}
                         </div>
@@ -762,12 +752,11 @@ export default function ReceivingPage() {
         ) : null}
       </Dialog>
 
-      {/* Modal Buat GRN (Terpadu: Pilih Vendor -> PO Berjalan -> Scan Item Khusus PO) */}
+      {/* Modal Buat GRN */}
       <Dialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title="Buat Penerimaan Barang Masuk (GRN)"
-        description="Pilih Vendor & PO berjalan, lalu scan barcode barang — hanya item yang terdaftar di PO tersebut yang dapat diterima."
+        title="Buat GRN"
         maxWidthClassName="max-w-3xl"
       >
         <form
@@ -777,10 +766,9 @@ export default function ReceivingPage() {
           }}
           className="space-y-4"
         >
-          {/* Step 1: Vendor & PO Berjalan */}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>1. Pilih Vendor / Pengirim</Label>
+              <Label>Vendor</Label>
               <AsyncSearchableSelect<VendorOption>
                 value={selectedVendorId}
                 onChange={(val) => {
@@ -789,8 +777,8 @@ export default function ReceivingPage() {
                   setTallyRows([]);
                 }}
                 endpoint="/vendors"
-                placeholder="Semua Vendor (atau filter 1 vendor)..."
-                searchPlaceholder="Cari kode atau nama vendor..."
+                placeholder="Semua vendor..."
+                searchPlaceholder="Cari vendor..."
                 mapOption={(v) => ({
                   value: v.id,
                   label: `${v.code} — ${v.name}`,
@@ -798,7 +786,7 @@ export default function ReceivingPage() {
               />
             </div>
             <div>
-              <Label>2. Pilih PO Berjalan (Approved / Partial) *</Label>
+              <Label>Purchase Order *</Label>
               <SearchableSelect
                 value={selectedPoId}
                 onChange={(val) => {
@@ -807,26 +795,25 @@ export default function ReceivingPage() {
                 }}
                 placeholder={
                   posQuery.isLoading
-                    ? 'Memuat PO berjalan...'
+                    ? 'Memuat PO...'
                     : receivablePos.length === 0
-                      ? 'Tidak ada PO berjalan untuk vendor ini'
-                      : 'Pilih PO Berjalan...'
+                      ? 'Tidak ada PO aktif'
+                      : 'Pilih PO...'
                 }
-                searchPlaceholder="Cari nomor PO atau vendor..."
+                searchPlaceholder="Cari No. PO atau vendor..."
                 required
                 options={receivablePos.map((p) => ({
                   value: p.id,
                   label: `${p.poNumber} — ${p.supplier.name}`,
-                  sublabel: `Status: ${p.status} · ${p.items.filter((i) => Number(i.qtyOrdered) - Number(i.qtyReceived) > 0).length} item tersisa`,
+                  sublabel: `${p.status} · ${p.items.filter((i) => Number(i.qtyOrdered) - Number(i.qtyReceived) > 0).length} item tersisa`,
                 }))}
               />
             </div>
           </div>
 
-          {/* Step 2: Gudang & Bin Putaway Default */}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>3. Gudang Penerima *</Label>
+              <Label>Gudang *</Label>
               <Select
                 value={warehouseId}
                 onChange={(e) => {
@@ -836,7 +823,7 @@ export default function ReceivingPage() {
                 }}
                 required
               >
-                <option value="">Pilih Gudang...</option>
+                <option value="">Pilih gudang...</option>
                 {(warehousesQuery.data?.data ?? []).map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.code} — {w.name}
@@ -845,7 +832,7 @@ export default function ReceivingPage() {
               </Select>
             </div>
             <div>
-              <Label>Bin Putaway Default</Label>
+              <Label>Bin Default</Label>
               <SearchableSelect
                 value={defaultBinId}
                 onChange={(binId) => {
@@ -854,7 +841,7 @@ export default function ReceivingPage() {
                     prev.map((r) => (r.targetBinId ? r : { ...r, targetBinId: binId })),
                   );
                 }}
-                placeholder={!warehouseId ? 'Pilih gudang dulu...' : 'Pilih Bin default...'}
+                placeholder={!warehouseId ? 'Pilih gudang dulu...' : 'Pilih bin...'}
                 searchPlaceholder="Cari kode bin..."
                 options={(binsQuery.data?.data ?? []).map((b) => ({
                   value: b.id,
@@ -864,18 +851,12 @@ export default function ReceivingPage() {
             </div>
           </div>
 
-          {/* Step 3: Strict PO-Only Barcode Scan & Multi-Item Tally */}
           {selectedPo ? (
-            <div className="space-y-3 rounded-2xl border border-blue-200/80 bg-[#EFF6FF]/50 p-4">
+            <div className="space-y-3 border-t border-slate-200 pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-slate-900">
-                    Scan &amp; Tally Barang Masuk ({selectedPo.poNumber})
-                  </p>
-                  <p className="text-[11px] text-slate-600">
-                    Hanya {remainingPoItems.length} item sisa pada PO ini yang dapat di-scan atau dimasukkan.
-                  </p>
-                </div>
+                <p className="text-sm font-medium text-slate-900">
+                  Item Tally · {selectedPo.poNumber}
+                </p>
                 <div className="flex items-center gap-1.5">
                   <Button
                     type="button"
@@ -897,7 +878,7 @@ export default function ReceivingPage() {
                       );
                     }}
                   >
-                    Muat Semua Sisa PO
+                    Muat Sisa PO
                   </Button>
                   <Button
                     type="button"
@@ -924,16 +905,16 @@ export default function ReceivingPage() {
               </div>
 
               <BarcodeScanInput
-                label="Scan Barcode SKU / EAN (Terkunci ke Item PO Ini)"
+                label="Scan Barcode"
                 onScan={handleScanInReceiving}
-                placeholder={`Scan SKU atau barcode item yang ada di ${selectedPo.poNumber}...`}
+                placeholder="Scan SKU, barcode, atau bin..."
                 compact
               />
 
               {tallyRows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-blue-200 bg-white px-4 py-5 text-center text-xs text-slate-500">
-                  Scan barcode barang di atas atau klik <strong>Muat Semua Sisa PO</strong> / <strong>+ Baris</strong> untuk memulai tally.
-                </div>
+                <p className="rounded-lg border border-dashed border-slate-200 py-4 text-center text-xs text-slate-500">
+                  Belum ada item tally.
+                </p>
               ) : (
                 <div className="space-y-2.5">
                   {tallyRows.map((row, idx) => {
@@ -946,10 +927,10 @@ export default function ReceivingPage() {
                     return (
                       <div
                         key={row.key}
-                        className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200/80 bg-white p-3 sm:grid-cols-12 sm:items-end"
+                        className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-12 sm:items-end"
                       >
                         <div className="sm:col-span-5">
-                          <Label className="text-[11px]">Item PO *</Label>
+                          <Label className="text-xs">Item PO *</Label>
                           <SearchableSelect
                             value={row.purchaseItemId}
                             onChange={(id) => {
@@ -969,21 +950,21 @@ export default function ReceivingPage() {
                                 ),
                               );
                             }}
-                            placeholder="Pilih Sisa Item PO..."
-                            searchPlaceholder="Cari SKU di PO ini..."
+                            placeholder="Pilih item..."
+                            searchPlaceholder="Cari SKU..."
                             required
                             options={remainingPoItems.map((pi) => {
                               const rem = Number(pi.qtyOrdered) - Number(pi.qtyReceived);
                               return {
                                 value: pi.id,
                                 label: `${pi.item.sku} — ${pi.item.name}`,
-                                sublabel: `Sisa PO: ${formatNumberID(rem)}`,
+                                sublabel: `Sisa: ${formatNumberID(rem)}`,
                               };
                             })}
                           />
                         </div>
                         <div className="sm:col-span-3">
-                          <Label className="text-[11px]">Bin Putaway *</Label>
+                          <Label className="text-xs">Bin Putaway *</Label>
                           <SearchableSelect
                             value={row.targetBinId}
                             onChange={(val) =>
@@ -991,8 +972,8 @@ export default function ReceivingPage() {
                                 prev.map((r) => (r.key === row.key ? { ...r, targetBinId: val } : r)),
                               )
                             }
-                            placeholder="Pilih Bin..."
-                            searchPlaceholder="Cari kode bin..."
+                            placeholder="Pilih bin..."
+                            searchPlaceholder="Cari bin..."
                             required
                             options={(binsQuery.data?.data ?? []).map((b) => ({
                               value: b.id,
@@ -1001,8 +982,8 @@ export default function ReceivingPage() {
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <Label className="text-[11px]">
-                            Qty {maxRem !== undefined ? `(≤${formatNumberID(maxRem)})` : ''}
+                          <Label className="text-xs">
+                            Qty {maxRem !== undefined ? `(≤${formatNumberID(maxRem)})` : '*'}
                           </Label>
                           <Input
                             type="number"
@@ -1024,7 +1005,7 @@ export default function ReceivingPage() {
                         <div className="flex items-end gap-1.5 sm:col-span-2">
                           {mode === 'BATCH' ? (
                             <div className="flex-1">
-                              <Label className="text-[11px]">Batch *</Label>
+                              <Label className="text-xs">Batch *</Label>
                               <Input
                                 value={row.batchNo}
                                 onChange={(e) =>
@@ -1041,7 +1022,7 @@ export default function ReceivingPage() {
                             </div>
                           ) : mode === 'SERIAL_VIN' ? (
                             <div className="flex-1">
-                              <Label className="text-[11px]">VIN *</Label>
+                              <Label className="text-xs">VIN *</Label>
                               <Input
                                 value={row.vinNo}
                                 onChange={(e) =>
@@ -1057,14 +1038,14 @@ export default function ReceivingPage() {
                               />
                             </div>
                           ) : (
-                            <div className="flex-1 text-center text-[10px] text-slate-400 pb-2">
-                              Non-Batch
+                            <div className="flex-1 pb-2 text-center text-xs text-slate-400">
+                              —
                             </div>
                           )}
                           <button
                             type="button"
                             onClick={() => setTallyRows((prev) => prev.filter((_, i) => i !== idx))}
-                            className="mb-1 p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                            className="mb-1 cursor-pointer p-1.5 text-slate-400 hover:text-rose-600"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -1083,7 +1064,7 @@ export default function ReceivingPage() {
             </Button>
             <Button type="submit" disabled={createMutation.isPending || tallyRows.length === 0}>
               {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Simpan Draft GRN ({tallyRows.length} Item)
+              Simpan Draft ({tallyRows.length})
             </Button>
           </div>
         </form>
@@ -1095,27 +1076,26 @@ export default function ReceivingPage() {
         onOpenChange={(open) => {
           if (!open) setInspectGrn(null);
         }}
-        title={`Inspeksi GRN ${inspectGrn?.grnNumber ?? ''}`}
+        title={`Inspeksi GRN · ${inspectGrn?.grnNumber ?? ''}`}
         maxWidthClassName="max-w-2xl"
       >
         {inspectGrn ? (
           <div className="space-y-4">
             {inspectGrn.inspectionStatus !== 'PENDING' && inspectGrn.notes ? (
               <div
-                className={`rounded-md border p-3 text-xs ${
+                className={`rounded-lg border p-3 text-xs ${
                   inspectGrn.inspectionStatus === 'PARTIAL_REJECT' || inspectGrn.inspectionStatus === 'REJECTED'
-                    ? 'border-red-200 bg-red-50 text-red-900'
+                    ? 'border-rose-200 bg-rose-50 text-rose-900'
                     : 'border-emerald-200 bg-emerald-50 text-emerald-900'
                 }`}
               >
-                <p className="font-bold">Catatan / Alasan Inspeksi:</p>
-                <p className="mt-0.5">{inspectGrn.notes}</p>
+                <p>{inspectGrn.notes}</p>
               </div>
             ) : null}
 
-            <div className="overflow-x-auto rounded-md border border-zinc-200">
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="w-full text-left text-sm">
-                <thead className="bg-zinc-50 text-xs uppercase text-zinc-700">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                   <tr>
                     <th className="px-3 py-2">Item &amp; Bin</th>
                     <th className="px-3 py-2 text-right">Tally</th>
@@ -1124,7 +1104,7 @@ export default function ReceivingPage() {
                     <th className="px-3 py-2 text-right">Label</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200">
+                <tbody className="divide-y divide-slate-200">
                   {inspectGrn.items.map((it) => {
                     const rejCount =
                       inspectGrn.inspectionStatus === 'PENDING'
@@ -1132,20 +1112,20 @@ export default function ReceivingPage() {
                         : Number(it.qtyRejected);
                     const qrCodeValue = it.vinNo || it.batchNo || it.item.sku;
                     return (
-                      <tr key={it.id} className={rejCount > 0 ? 'bg-red-50/60' : ''}>
+                      <tr key={it.id} className={rejCount > 0 ? 'bg-rose-50/50' : ''}>
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2">
-                            <p className="font-medium text-zinc-950">{it.item.name}</p>
-                            {rejCount > 0 ? <Badge variant="destructive">Ada Reject</Badge> : null}
+                            <p className="font-medium text-slate-900">{it.item.name}</p>
+                            {rejCount > 0 ? <Badge variant="destructive">Reject</Badge> : null}
                           </div>
-                          <p className="font-mono text-xs text-zinc-600">
-                            {it.item.sku} → Bin {it.targetBin.code}
-                            {it.batchNo ? ` • Batch: ${it.batchNo}` : ''}
-                            {it.vinNo ? ` • VIN: ${it.vinNo}` : ''}
+                          <p className="font-mono text-xs text-slate-500">
+                            {it.item.sku} · {it.targetBin.code}
+                            {it.batchNo ? ` · Batch ${it.batchNo}` : ''}
+                            {it.vinNo ? ` · VIN ${it.vinNo}` : ''}
                           </p>
                         </td>
-                        <td className="px-3 py-2 text-right">{formatNumberID(it.qtyTally)}</td>
-                        <td className="px-3 py-2 text-right font-semibold text-emerald-700">
+                        <td className="px-3 py-2 text-right tabular-nums">{formatNumberID(it.qtyTally)}</td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">
                           {inspectGrn.inspectionStatus === 'PENDING' ? (
                             <Input
                               type="number"
@@ -1167,7 +1147,7 @@ export default function ReceivingPage() {
                             formatNumberID(it.qtyAccepted)
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right font-semibold text-red-700">
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums text-rose-700">
                           {formatNumberID(rejCount)}
                         </td>
                         <td className="px-3 py-2 text-right">
@@ -1179,12 +1159,12 @@ export default function ReceivingPage() {
                               setQrLabelTarget({
                                 code: qrCodeValue,
                                 title: `${it.item.sku} — ${it.item.name}`,
-                                subtitle: `GRN: ${inspectGrn.grnNumber} • Bin: ${it.targetBin.code}${
-                                  it.batchNo ? ` • Batch: ${it.batchNo}` : ''
-                                }${it.vinNo ? ` • VIN: ${it.vinNo}` : ''}`,
+                                subtitle: `GRN: ${inspectGrn.grnNumber} · Bin: ${it.targetBin.code}${
+                                  it.batchNo ? ` · Batch: ${it.batchNo}` : ''
+                                }${it.vinNo ? ` · VIN: ${it.vinNo}` : ''}`,
                               })
                             }
-                            title="Generate & Cetak QR / Barcode Putaway"
+                            title="Label QR"
                           >
                             <QrCode className="h-3.5 w-3.5" />
                             QR
@@ -1199,11 +1179,11 @@ export default function ReceivingPage() {
 
             {canUpdate && inspectGrn.inspectionStatus === 'PENDING' ? (
               <div>
-                <Label>Catatan / Alasan Inspeksi (Wajib jika ada Qty Ditolak)</Label>
+                <Label>Catatan Inspeksi (wajib jika ditolak)</Label>
                 <Textarea
                   value={inspectNotes}
                   onChange={(e) => setInspectNotes(e.target.value)}
-                  placeholder="Contoh: 5 set kampas rem kemasan penyok / rusak saat pengiriman..."
+                  placeholder="Alasan penolakan..."
                 />
               </div>
             ) : null}
@@ -1213,7 +1193,7 @@ export default function ReceivingPage() {
               referenceId={inspectGrn.id}
               categories={['PHOTO']}
               canUpload={canUpdate || canCreate}
-              title="Foto Bukti Inspeksi / Kerusakan (Kompresi Otomatis)"
+              title="Foto Inspeksi"
             />
 
             <div className="flex flex-wrap justify-between gap-2">
@@ -1247,18 +1227,18 @@ export default function ReceivingPage() {
                 }
               >
                 <Printer className="h-3.5 w-3.5" />
-                Cetak GRN / Report
+                Cetak GRN
               </Button>
               <div className="flex gap-2">
-              {canUpdate && inspectGrn.inspectionStatus === 'PENDING' ? (
-                <Button onClick={() => inspectMutation.mutate(inspectGrn.id)} disabled={inspectMutation.isPending}>
-                  {inspectMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Approve & Masuk Stok
+                {canUpdate && inspectGrn.inspectionStatus === 'PENDING' ? (
+                  <Button onClick={() => inspectMutation.mutate(inspectGrn.id)} disabled={inspectMutation.isPending}>
+                    {inspectMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    Setujui QC
+                  </Button>
+                ) : null}
+                <Button variant="outline" onClick={() => setInspectGrn(null)}>
+                  Tutup
                 </Button>
-              ) : null}
-              <Button variant="outline" onClick={() => setInspectGrn(null)}>
-                Tutup
-              </Button>
               </div>
             </div>
           </div>

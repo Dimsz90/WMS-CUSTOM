@@ -16,6 +16,7 @@ import {
   type UpdateRoleInput,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -99,7 +100,7 @@ export default function RolesSettingsPage() {
   const createMutation = useMutation({
     mutationFn: (payload: CreateRoleInput) => apiClient.post<RoleRecord>('/roles', payload),
     onSuccess: () => {
-      toast.success('Role baru berhasil dibuat.');
+      toast.success('Role dibuat.');
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       setRoleDialogOpen(false);
     },
@@ -112,7 +113,7 @@ export default function RolesSettingsPage() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateRoleInput }) =>
       apiClient.put<RoleRecord>(`/roles/${id}`, payload),
     onSuccess: () => {
-      toast.success('Role berhasil diperbarui.');
+      toast.success('Role disimpan.');
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       setRoleDialogOpen(false);
       setEditingRole(null);
@@ -126,20 +127,20 @@ export default function RolesSettingsPage() {
     mutationFn: ({ id, payload }: { id: string; payload: AssignRolePermissionsInput }) =>
       apiClient.put(`/roles/${id}/permissions`, payload),
     onSuccess: () => {
-      toast.success('Hak akses (permissions) role berhasil diperbarui.');
+      toast.success('Hak akses disimpan.');
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       setPermDialogOpen(false);
       setPermTargetRole(null);
     },
     onError: (err) => {
-      toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan hak akses role.');
+      toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan hak akses.');
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/roles/${id}`),
     onSuccess: () => {
-      toast.success('Role berhasil dihapus.');
+      toast.success('Role dihapus.');
       queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
     onError: (err) => {
@@ -182,17 +183,17 @@ export default function RolesSettingsPage() {
   const columns: ColumnDef<RoleRecord, unknown>[] = [
     {
       accessorKey: 'code',
-      header: 'Kode Role',
+      header: 'Kode',
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
-          <span className="font-mono text-xs font-semibold">{row.original.code}</span>
+          <span className="font-mono text-xs font-medium">{row.original.code}</span>
           {row.original.isSystem ? <Badge variant="secondary">Sistem</Badge> : null}
         </div>
       ),
     },
     {
       accessorKey: 'name',
-      header: 'Nama Role',
+      header: 'Nama',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.name}</p>
@@ -204,12 +205,12 @@ export default function RolesSettingsPage() {
     },
     {
       id: 'counts',
-      header: 'Pengguna & Izin',
+      header: 'Cakupan',
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex flex-wrap gap-1.5">
           <Badge variant="outline">{row.original._count?.users ?? 0} Pengguna</Badge>
-          <Badge variant="success">
+          <Badge variant="secondary">
             {row.original._count?.rolePermissions ?? row.original.rolePermissions?.length ?? 0} Izin
           </Badge>
         </div>
@@ -220,16 +221,23 @@ export default function RolesSettingsPage() {
       header: 'Aksi',
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {canUpdate ? (
             <>
-              <Button variant="outline" size="sm" onClick={() => openPermDialog(row.original)}>
-                <KeyRound className="h-3.5 w-3.5" />
-                Atur Izin
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Atur izin"
+                aria-label="Atur izin"
+                onClick={() => openPermDialog(row.original)}
+              >
+                <KeyRound className="h-4 w-4" />
               </Button>
               <Button
-                variant="outline"
-                size="sm"
+                variant="ghost"
+                size="icon"
+                title="Ubah"
+                aria-label="Ubah"
                 onClick={() => {
                   setEditingRole(row.original);
                   updateForm.reset({
@@ -239,23 +247,25 @@ export default function RolesSettingsPage() {
                   setRoleDialogOpen(true);
                 }}
               >
-                <Edit2 className="h-3.5 w-3.5" />
+                <Edit2 className="h-4 w-4" />
               </Button>
             </>
           ) : null}
           {canDelete && !row.original.isSystem ? (
             <Button
               variant="ghost"
-              size="sm"
-              className="text-red-600 hover:bg-red-50 hover:text-red-700"
+              size="icon"
+              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
               disabled={deleteMutation.isPending}
+              title="Hapus"
+              aria-label="Hapus"
               onClick={() => {
                 if (window.confirm(`Hapus role "${row.original.name}"?`)) {
                   deleteMutation.mutate(row.original.id);
                 }
               }}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
             </Button>
           ) : null}
         </div>
@@ -265,35 +275,31 @@ export default function RolesSettingsPage() {
 
   if (!hasPermission('rbac:read')) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-        Anda tidak memiliki izin akses untuk melihat halaman Role & Hak Akses.
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        Anda tidak memiliki akses ke halaman ini.
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Role & Hak Akses (RBAC)</h1>
-          <p className="text-sm text-slate-600">
-            Kelola peran pengguna dan tentukan izin akses per modul operasional.
-          </p>
-        </div>
-        {canCreate ? (
-          <Button
-            onClick={() => {
-              setEditingRole(null);
-              createForm.reset({ code: '', name: '', description: '' });
-              setRoleDialogOpen(true);
-            }}
-            className="min-h-[42px]"
-          >
-            <Plus className="h-4 w-4" />
-            Tambah Role
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Role & Hak Akses"
+        actions={
+          canCreate ? (
+            <Button
+              onClick={() => {
+                setEditingRole(null);
+                createForm.reset({ code: '', name: '', description: '' });
+                setRoleDialogOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Tambah Role
+            </Button>
+          ) : null
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -309,7 +315,7 @@ export default function RolesSettingsPage() {
           setSearch(val);
           setPage(1);
         }}
-        searchPlaceholder="Cari kode atau nama role..."
+        searchPlaceholder="Cari kode, nama…"
         page={page}
         onPageChange={setPage}
         sortBy={sortBy}
@@ -319,7 +325,7 @@ export default function RolesSettingsPage() {
           setSortOrder(order);
           setPage(1);
         }}
-        emptyTitle="Belum ada role"
+        emptyTitle="Belum ada role."
       />
 
       <Dialog
@@ -328,7 +334,7 @@ export default function RolesSettingsPage() {
           setRoleDialogOpen(open);
           if (!open) setEditingRole(null);
         }}
-        title={editingRole ? `Ubah Role: ${editingRole.code}` : 'Tambah Role Baru'}
+        title={editingRole ? `Ubah Role ${editingRole.code}` : 'Tambah Role'}
       >
         {editingRole ? (
           <form
@@ -338,7 +344,7 @@ export default function RolesSettingsPage() {
             className="space-y-4"
           >
             <div>
-              <Label htmlFor="edit-role-name">Nama Role</Label>
+              <Label htmlFor="edit-role-name">Nama</Label>
               <Input id="edit-role-name" {...updateForm.register('name')} />
               {updateForm.formState.errors.name ? (
                 <p className="mt-1 text-xs text-red-600">{updateForm.formState.errors.name.message}</p>
@@ -354,7 +360,7 @@ export default function RolesSettingsPage() {
               </Button>
               <Button type="submit" disabled={updateMutation.isPending}>
                 {updateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Simpan Perubahan
+                Simpan
               </Button>
             </div>
           </form>
@@ -364,10 +370,10 @@ export default function RolesSettingsPage() {
             className="space-y-4"
           >
             <div>
-              <Label htmlFor="create-role-code">Kode Role (Huruf Kapital & Underscore)</Label>
+              <Label htmlFor="create-role-code">Kode</Label>
               <Input
                 id="create-role-code"
-                placeholder="contoh: SUPERVISOR_GUDANG"
+                placeholder="SUPERVISOR_GUDANG"
                 {...createForm.register('code')}
               />
               {createForm.formState.errors.code ? (
@@ -375,7 +381,7 @@ export default function RolesSettingsPage() {
               ) : null}
             </div>
             <div>
-              <Label htmlFor="create-role-name">Nama Role</Label>
+              <Label htmlFor="create-role-name">Nama</Label>
               <Input id="create-role-name" placeholder="Supervisor Gudang" {...createForm.register('name')} />
               {createForm.formState.errors.name ? (
                 <p className="mt-1 text-xs text-red-600">{createForm.formState.errors.name.message}</p>
@@ -391,7 +397,7 @@ export default function RolesSettingsPage() {
               </Button>
               <Button type="submit" disabled={createMutation.isPending}>
                 {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Simpan Role
+                Simpan
               </Button>
             </div>
           </form>
@@ -404,22 +410,19 @@ export default function RolesSettingsPage() {
           setPermDialogOpen(open);
           if (!open) setPermTargetRole(null);
         }}
-        title={`Atur Hak Akses: ${permTargetRole?.name ?? ''}`}
-        description="Centang izin akses per modul yang diberikan untuk role ini."
+        title={`Hak Akses · ${permTargetRole?.name ?? ''}`}
         maxWidthClassName="max-w-2xl"
       >
         {permissionsQuery.isLoading ? (
           <div className="flex items-center justify-center py-8 text-sm text-slate-500">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Memuat daftar izin...
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Memuat…
           </div>
         ) : (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               {groupedPermissions.map(([moduleName, perms]) => (
                 <div key={moduleName} className="rounded-lg border border-slate-200 p-3">
-                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-700">
-                    {moduleName}
-                  </p>
+                  <p className="mb-2 text-sm font-semibold text-slate-900">{moduleName}</p>
                   <div className="space-y-2">
                     {perms.map((perm) => (
                       <label
@@ -433,7 +436,7 @@ export default function RolesSettingsPage() {
                           onChange={() => togglePermission(perm.id)}
                         />
                         <span>
-                          <span className="font-mono text-xs font-semibold text-slate-900">
+                          <span className="font-mono text-xs font-medium text-slate-900">
                             {perm.action}
                           </span>
                           {perm.description ? (
@@ -449,7 +452,7 @@ export default function RolesSettingsPage() {
 
             <div className="flex items-center justify-between border-t border-slate-200 pt-4">
               <p className="text-xs text-slate-500">
-                Terpilih: <span className="font-semibold text-slate-900">{selectedPermissionIds.length}</span> izin
+                <span className="font-semibold tabular-nums text-slate-900">{selectedPermissionIds.length}</span> izin dipilih
               </p>
               <div className="flex gap-2">
                 <Button variant="outline" onClick={() => setPermDialogOpen(false)}>
@@ -457,7 +460,7 @@ export default function RolesSettingsPage() {
                 </Button>
                 <Button onClick={handleSavePermissions} disabled={assignPermMutation.isPending}>
                   {assignPermMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Simpan Hak Akses
+                  Simpan
                 </Button>
               </div>
             </div>

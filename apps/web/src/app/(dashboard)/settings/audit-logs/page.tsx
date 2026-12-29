@@ -6,6 +6,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Eye } from 'lucide-react';
 import { AuditActionEnum, type AuditActionValue } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -53,7 +54,9 @@ export default function AuditLogsPage() {
       accessorKey: 'createdAt',
       header: 'Waktu',
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-zinc-700">{formatDateTimeID(row.original.createdAt)}</span>
+        <span className="font-mono text-xs tabular-nums text-slate-600">
+          {formatDateTimeID(row.original.createdAt)}
+        </span>
       ),
     },
     {
@@ -61,8 +64,8 @@ export default function AuditLogsPage() {
       header: 'Pengguna',
       cell: ({ row }) => (
         <div>
-          <p className="font-semibold text-zinc-950">{row.original.user?.fullName ?? 'System'}</p>
-          <p className="font-mono text-[11px] text-zinc-600">{row.original.user?.username ?? '-'}</p>
+          <p className="font-medium text-slate-900">{row.original.user?.fullName ?? 'Sistem'}</p>
+          <p className="font-mono text-[11px] text-slate-500">{row.original.user?.username ?? '—'}</p>
         </div>
       ),
     },
@@ -73,11 +76,11 @@ export default function AuditLogsPage() {
     },
     {
       accessorKey: 'tableName',
-      header: 'Tabel & Record ID',
+      header: 'Tabel & ID',
       cell: ({ row }) => (
         <div>
-          <p className="font-mono font-bold text-zinc-950">{row.original.tableName}</p>
-          <p className="max-w-[200px] truncate font-mono text-[11px] text-zinc-600">{row.original.recordId}</p>
+          <p className="font-mono text-xs font-medium text-slate-900">{row.original.tableName}</p>
+          <p className="max-w-[200px] truncate font-mono text-[11px] text-slate-500">{row.original.recordId}</p>
         </div>
       ),
     },
@@ -87,20 +90,15 @@ export default function AuditLogsPage() {
       cell: ({ row }) => (
         <Button variant="outline" size="sm" onClick={() => setSelectedLog(row.original)}>
           <Eye className="h-3.5 w-3.5" />
-          Lihat Diff
+          Diff
         </Button>
       ),
     },
   ];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-zinc-950">Audit Trail (Append-Only)</h1>
-        <p className="text-xs text-zinc-600">
-          Jejak digital permanen seluruh perubahan data (siapa, kapan, nilai lama vs nilai baru).
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader title="Log Audit" />
 
       <DataTable
         columns={columns}
@@ -115,7 +113,7 @@ export default function AuditLogsPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari nama tabel, record ID, atau username..."
+        searchPlaceholder="Cari tabel, ID, username…"
         page={page}
         onPageChange={setPage}
         filters={
@@ -135,6 +133,7 @@ export default function AuditLogsPage() {
             ))}
           </Select>
         }
+        emptyTitle="Belum ada log audit."
       />
 
       <Dialog
@@ -142,20 +141,20 @@ export default function AuditLogsPage() {
         onOpenChange={(open) => {
           if (!open) setSelectedLog(null);
         }}
-        title={`Detail Audit — ${selectedLog?.tableName ?? ''}`}
+        title={selectedLog ? `Diff · ${selectedLog.tableName}` : 'Detail Audit'}
         maxWidthClassName="max-w-3xl"
       >
         {selectedLog ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <p className="mb-1 text-xs font-bold uppercase text-zinc-700">Old Values (Sebelum)</p>
-              <pre className="max-h-80 overflow-auto rounded border border-zinc-200 bg-zinc-50 p-3 text-[11px] text-zinc-800">
+              <p className="mb-1.5 text-xs font-medium text-slate-600">Sebelum</p>
+              <pre className="max-h-80 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800">
                 {JSON.stringify(selectedLog.oldValues, null, 2)}
               </pre>
             </div>
             <div>
-              <p className="mb-1 text-xs font-bold uppercase text-zinc-700">New Values (Sesudah)</p>
-              <pre className="max-h-80 overflow-auto rounded border border-zinc-200 bg-zinc-50 p-3 text-[11px] text-zinc-800">
+              <p className="mb-1.5 text-xs font-medium text-slate-600">Sesudah</p>
+              <pre className="max-h-80 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800">
                 {JSON.stringify(selectedLog.newValues, null, 2)}
               </pre>
             </div>

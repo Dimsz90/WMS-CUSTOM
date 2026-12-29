@@ -11,6 +11,7 @@ import {
   type TrackingModeValue,
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { ReferenceLink } from '@/components/shared/reference-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -222,7 +223,7 @@ export default function InventoryMonitoringPage() {
         notes: trfNotes || undefined,
       }),
     onSuccess: () => {
-      toast.success('Transfer stok antar bin berhasil.');
+      toast.success('Transfer stok disimpan.');
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       queryClient.invalidateQueries({ queryKey: ['stock-ledger'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
@@ -245,14 +246,14 @@ export default function InventoryMonitoringPage() {
         notes: adjNotes || undefined,
       }),
     onSuccess: () => {
-      toast.success('Penyesuaian stok berhasil dicatat.');
+      toast.success('Penyesuaian stok disimpan.');
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       queryClient.invalidateQueries({ queryKey: ['stock-ledger'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-ledger'] });
       setAdjustOpen(false);
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal melakukan adjustment stok.'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyesuaikan stok.'),
   });
 
   // Balances state
@@ -314,24 +315,24 @@ export default function InventoryMonitoringPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <div>
-          <p className="font-mono text-xs font-bold text-slate-900">{row.original.item.sku}</p>
-          <p className="text-sm font-medium text-slate-800">{row.original.item.name}</p>
+          <p className="font-mono text-xs font-semibold text-slate-900">{row.original.item.sku}</p>
+          <p className="text-sm text-slate-700">{row.original.item.name}</p>
         </div>
       ),
     },
     {
       id: 'location',
-      header: 'Gudang & Rak/Bin',
+      header: 'Gudang / Bin',
       enableSorting: false,
       cell: ({ row }) => (
         <div className="space-y-1">
-          <p className="text-xs font-semibold text-slate-700">{row.original.bin.warehouse.name}</p>
+          <p className="text-xs font-medium text-slate-700">{row.original.bin.warehouse.name}</p>
           <div className="flex items-center gap-1.5">
-            <Badge variant="outline" className="font-mono text-[11px]">
+            <Badge variant="outline" className="font-mono text-xs">
               {row.original.bin.code}
             </Badge>
             {row.original.bin.isFrozen ? (
-              <Badge variant="warning" className="gap-1 text-[10px]">
+              <Badge variant="warning" className="gap-1">
                 <Snowflake className="h-3 w-3" /> Frozen
               </Badge>
             ) : null}
@@ -346,13 +347,13 @@ export default function InventoryMonitoringPage() {
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs">
           {row.original.batchNo ? (
-            <p className="font-mono text-slate-800">Batch: {row.original.batchNo}</p>
+            <p className="font-mono text-slate-800">{row.original.batchNo}</p>
           ) : null}
           {row.original.vinNo ? (
-            <p className="font-mono text-slate-800">VIN: {row.original.vinNo}</p>
+            <p className="font-mono text-slate-800">{row.original.vinNo}</p>
           ) : null}
           {!row.original.batchNo && !row.original.vinNo ? (
-            <span className="text-slate-400">-</span>
+            <span className="text-slate-400">—</span>
           ) : null}
         </div>
       ),
@@ -361,7 +362,7 @@ export default function InventoryMonitoringPage() {
       accessorKey: 'qtyOnHand',
       header: 'On Hand',
       cell: ({ row }) => (
-        <span className="font-semibold text-slate-900">
+        <span className="font-semibold tabular-nums text-slate-900">
           {formatNumberID(row.original.qtyOnHand)} {row.original.item.uom.code}
         </span>
       ),
@@ -370,7 +371,7 @@ export default function InventoryMonitoringPage() {
       accessorKey: 'qtyReserved',
       header: 'Reserved',
       cell: ({ row }) => (
-        <span className="text-amber-700 font-medium">
+        <span className="font-medium tabular-nums text-amber-700">
           {formatNumberID(row.original.qtyReserved)} {row.original.item.uom.code}
         </span>
       ),
@@ -382,7 +383,7 @@ export default function InventoryMonitoringPage() {
       cell: ({ row }) => {
         const available = Number(row.original.qtyOnHand) - Number(row.original.qtyReserved);
         return (
-          <Badge variant={available > 0 ? 'success' : 'secondary'}>
+          <Badge variant={available > 0 ? 'success' : 'secondary'} className="tabular-nums">
             {formatNumberID(available)} {row.original.item.uom.code}
           </Badge>
         );
@@ -398,7 +399,7 @@ export default function InventoryMonitoringPage() {
     },
     {
       accessorKey: 'movementType',
-      header: 'Tipe Mutasi',
+      header: 'Mutasi',
       cell: ({ row }) => {
         const t = row.original.movementType;
         const isPositive = t === 'IN' || t === 'TRANSFER_IN' || t === 'ADJUST_IN' || t === 'RELEASE';
@@ -411,7 +412,7 @@ export default function InventoryMonitoringPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <div>
-          <p className="font-mono text-xs font-bold">{row.original.item.sku}</p>
+          <p className="font-mono text-xs font-semibold text-slate-900">{row.original.item.sku}</p>
           <p className="text-xs text-slate-600">{row.original.item.name}</p>
         </div>
       ),
@@ -433,7 +434,7 @@ export default function InventoryMonitoringPage() {
       cell: ({ row }) => {
         const delta = Number(row.original.qtyDelta);
         return (
-          <span className={cn('font-mono text-sm font-bold', delta >= 0 ? 'text-emerald-700' : 'text-red-600')}>
+          <span className={cn('font-mono text-sm font-semibold tabular-nums', delta >= 0 ? 'text-emerald-700' : 'text-rose-600')}>
             {delta > 0 ? `+${formatNumberID(delta)}` : formatNumberID(delta)} {row.original.item.uom.code}
           </span>
         );
@@ -443,7 +444,7 @@ export default function InventoryMonitoringPage() {
       accessorKey: 'balanceAfter',
       header: 'Saldo Akhir',
       cell: ({ row }) => (
-        <span className="font-mono text-sm font-medium text-slate-900">
+        <span className="font-mono text-sm font-medium tabular-nums text-slate-900">
           {formatNumberID(row.original.balanceAfter)}
         </span>
       ),
@@ -459,7 +460,7 @@ export default function InventoryMonitoringPage() {
             referenceType={row.original.referenceType}
             className="text-xs"
           />
-          <p className="text-[10px] text-slate-400">{row.original.referenceType}</p>
+          <p className="text-[11px] text-slate-400">{row.original.referenceType}</p>
         </div>
       ),
     },
@@ -467,92 +468,89 @@ export default function InventoryMonitoringPage() {
 
   if (!canReadInventory) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-        Anda tidak memiliki izin akses untuk melihat halaman Saldo & Kartu Stok.
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        Anda tidak memiliki akses ke halaman ini.
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-zinc-950">Monitoring Saldo &amp; Kartu Stok</h1>
-          <p className="text-xs text-zinc-600">
-            Pantau saldo stok real-time (On Hand, Reserved, Tersedia), transfer antar bin, dan riwayat ledger.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const rows = balancesQuery.data?.data ?? [];
-              const header = 'SKU,Item,Gudang,Bin,Batch,VIN,OnHand,Reserved,Tersedia';
-              const lines = rows.map((r) =>
-                [
-                  r.item.sku,
-                  `"${r.item.name.replace(/"/g, '""')}"`,
-                  r.bin.warehouse.code,
-                  r.bin.code,
-                  r.batchNo,
-                  r.vinNo,
-                  r.qtyOnHand,
-                  r.qtyReserved,
-                  Number(r.qtyOnHand) - Number(r.qtyReserved),
-                ].join(','),
-              );
-              const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `saldo-stok-${new Date().toISOString().slice(0, 10)}.csv`;
-              a.click();
-              URL.revokeObjectURL(url);
-            }}
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
-          {canUpdate ? (
-            <>
-              <Button variant="outline" size="sm" onClick={() => setTransferOpen(true)}>
-                <ArrowLeftRight className="h-3.5 w-3.5" />
-                Transfer Bin
-              </Button>
-              <Button size="sm" onClick={() => setAdjustOpen(true)}>
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Adjustment
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Saldo & Kartu Stok"
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const rows = balancesQuery.data?.data ?? [];
+                const header = 'SKU,Item,Gudang,Bin,Batch,VIN,OnHand,Reserved,Tersedia';
+                const lines = rows.map((r) =>
+                  [
+                    r.item.sku,
+                    `"${r.item.name.replace(/"/g, '""')}"`,
+                    r.bin.warehouse.code,
+                    r.bin.code,
+                    r.batchNo,
+                    r.vinNo,
+                    r.qtyOnHand,
+                    r.qtyReserved,
+                    Number(r.qtyOnHand) - Number(r.qtyReserved),
+                  ].join(','),
+                );
+                const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `saldo-stok-${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </Button>
+            {canUpdate ? (
+              <>
+                <Button variant="outline" size="sm" onClick={() => setTransferOpen(true)}>
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  Transfer Bin
+                </Button>
+                <Button size="sm" onClick={() => setAdjustOpen(true)}>
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Penyesuaian
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
 
       <div className="flex gap-2 border-b border-slate-200">
         <button
           type="button"
           onClick={() => setActiveTab('balances')}
           className={cn(
-            'border-b-2 px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer',
+            'border-b-2 px-4 py-2 text-sm font-medium transition-colors cursor-pointer',
             activeTab === 'balances'
               ? 'border-slate-900 text-slate-900'
               : 'border-transparent text-slate-500 hover:text-slate-800',
           )}
         >
-          Saldo Stok (Balances)
+          Saldo Stok
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('ledger')}
           className={cn(
-            'border-b-2 px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer',
+            'border-b-2 px-4 py-2 text-sm font-medium transition-colors cursor-pointer',
             activeTab === 'ledger'
               ? 'border-slate-900 text-slate-900'
               : 'border-transparent text-slate-500 hover:text-slate-800',
           )}
         >
-          Kartu Stok (Stock Ledger)
+          Kartu Stok
         </button>
       </div>
 
@@ -571,7 +569,7 @@ export default function InventoryMonitoringPage() {
             setBSearch(val);
             setBPage(1);
           }}
-          searchPlaceholder="Cari SKU, nama item, bin, batch, atau VIN..."
+          searchPlaceholder="Cari SKU, item, bin, batch, VIN…"
           page={bPage}
           onPageChange={setBPage}
           sortBy={bSortBy}
@@ -599,7 +597,7 @@ export default function InventoryMonitoringPage() {
               ))}
             </Select>
           }
-          emptyTitle="Belum ada saldo stok"
+          emptyTitle="Belum ada saldo stok."
         />
       ) : (
         <DataTable
@@ -616,7 +614,7 @@ export default function InventoryMonitoringPage() {
             setLSearch(val);
             setLPage(1);
           }}
-          searchPlaceholder="Cari SKU, referensi, batch, atau VIN..."
+          searchPlaceholder="Cari SKU, referensi, batch, VIN…"
           page={lPage}
           onPageChange={setLPage}
           sortBy={lSortBy}
@@ -662,16 +660,14 @@ export default function InventoryMonitoringPage() {
               </Select>
             </>
           }
-          emptyTitle="Belum ada riwayat kartu stok"
+          emptyTitle="Belum ada riwayat mutasi."
         />
       )}
 
-      {/* Modal Transfer Antar Bin */}
       <Dialog
         open={transferOpen}
         onOpenChange={setTransferOpen}
-        title="Transfer Stok Antar Gudang / Bin"
-        description="Mutasi atomik keluar dari bin asal dan masuk ke bin tujuan dalam 1 transaksi."
+        title="Transfer Antar Bin"
       >
         <form
           onSubmit={(e) => {
@@ -686,8 +682,8 @@ export default function InventoryMonitoringPage() {
               value={trfItemId}
               onChange={(val) => setTrfItemId(val)}
               endpoint="/items"
-              placeholder="Cari & Pilih Item..."
-              searchPlaceholder="Ketik SKU, barcode, atau nama item..."
+              placeholder="Pilih item…"
+              searchPlaceholder="Cari SKU atau nama…"
               required
               mapOption={(it) => ({
                 value: it.id,
@@ -697,7 +693,7 @@ export default function InventoryMonitoringPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Bin Asal (Hanya Bin dengan Stok Tersedia)</Label>
+              <Label>Bin Asal</Label>
               <SearchableSelect
                 value={trfBalanceId}
                 onChange={(balId) => {
@@ -718,20 +714,18 @@ export default function InventoryMonitoringPage() {
                 }}
                 placeholder={
                   !trfItemId
-                    ? 'Pilih item terlebih dahulu...'
+                    ? 'Pilih item dulu'
                     : trfBalancesQuery.isLoading
-                      ? 'Memuat bin...'
+                      ? 'Memuat…'
                       : availableTrfBalances.length === 0
-                        ? 'Tidak ada stok tersedia'
-                        : 'Pilih Bin Asal...'
+                        ? 'Stok kosong'
+                        : 'Pilih bin asal…'
                 }
-                searchPlaceholder="Cari gudang, kode bin, batch, atau VIN..."
+                searchPlaceholder="Cari gudang, bin, batch, VIN…"
                 required
                 options={availableTrfBalances.map((r) => {
                   const avail = Math.max(0, Number(r.qtyOnHand) - Number(r.qtyReserved));
-                  const track = [r.batchNo ? `Batch: ${r.batchNo}` : '', r.vinNo ? `VIN: ${r.vinNo}` : '']
-                    .filter(Boolean)
-                    .join(' · ');
+                  const track = [r.batchNo, r.vinNo].filter(Boolean).join(' · ');
                   return {
                     value: r.id,
                     label: `${r.bin.warehouse.code} / ${r.bin.code}${track ? ` (${track})` : ''}`,
@@ -746,8 +740,8 @@ export default function InventoryMonitoringPage() {
                 value={trfToBinId}
                 onChange={(val) => setTrfToBinId(val)}
                 endpoint="/warehouse-bins"
-                placeholder="Cari & Pilih Bin Tujuan..."
-                searchPlaceholder="Ketik kode bin atau gudang..."
+                placeholder="Pilih bin tujuan…"
+                searchPlaceholder="Cari gudang atau bin…"
                 required
                 filterItems={(list) => list.filter((b) => b.id !== trfFromBinId)}
                 mapOption={(b) => ({
@@ -768,16 +762,16 @@ export default function InventoryMonitoringPage() {
               />
             </div>
             <div>
-              <Label>Batch No (Opsional)</Label>
+              <Label>No. Batch</Label>
               <Input value={trfBatch} onChange={(e) => setTrfBatch(e.target.value)} />
             </div>
             <div>
-              <Label>VIN No (Opsional)</Label>
+              <Label>VIN</Label>
               <Input value={trfVin} onChange={(e) => setTrfVin(e.target.value)} />
             </div>
             <div>
               <Label>Catatan</Label>
-              <Input value={trfNotes} onChange={(e) => setTrfNotes(e.target.value)} placeholder="Alasan transfer..." />
+              <Input value={trfNotes} onChange={(e) => setTrfNotes(e.target.value)} />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -785,18 +779,16 @@ export default function InventoryMonitoringPage() {
               Batal
             </Button>
             <Button type="submit" disabled={transferMutation.isPending}>
-              Proses Transfer
+              Transfer
             </Button>
           </div>
         </form>
       </Dialog>
 
-      {/* Modal Stock Adjustment */}
       <Dialog
         open={adjustOpen}
         onOpenChange={setAdjustOpen}
-        title="Penyesuaian Stok (Stock Adjustment)"
-        description="Memerlukan wewenang Approval Matrix STOCK_ADJUSTMENT (Warehouse Manager / Super Admin)."
+        title="Penyesuaian Stok"
       >
         <form
           onSubmit={(e) => {
@@ -811,8 +803,8 @@ export default function InventoryMonitoringPage() {
               value={adjItemId}
               onChange={(val) => setAdjItemId(val)}
               endpoint="/items"
-              placeholder="Cari & Pilih Item..."
-              searchPlaceholder="Ketik SKU, barcode, atau nama item..."
+              placeholder="Pilih item…"
+              searchPlaceholder="Cari SKU atau nama…"
               required
               mapOption={(it) => ({
                 value: it.id,
@@ -849,22 +841,20 @@ export default function InventoryMonitoringPage() {
                 }}
                 placeholder={
                   !adjItemId
-                    ? 'Pilih item terlebih dahulu...'
+                    ? 'Pilih item dulu'
                     : adjBalancesQuery.isLoading
-                      ? 'Memuat bin...'
-                      : 'Pilih Bin...'
+                      ? 'Memuat…'
+                      : 'Pilih bin…'
                 }
-                searchPlaceholder="Cari kode bin, batch, atau VIN..."
+                searchPlaceholder="Cari bin, batch, VIN…"
                 required
                 options={[
                   ...activeAdjBalances.map((r) => {
-                    const track = [r.batchNo ? `Batch: ${r.batchNo}` : '', r.vinNo ? `VIN: ${r.vinNo}` : '']
-                      .filter(Boolean)
-                      .join(' · ');
+                    const track = [r.batchNo, r.vinNo].filter(Boolean).join(' · ');
                     return {
                       value: `bal:${r.id}`,
                       label: `${r.bin.warehouse.code} / ${r.bin.code}${track ? ` (${track})` : ''}`,
-                      sublabel: `Stok OnHand: ${formatNumberID(r.qtyOnHand)}`,
+                      sublabel: `On Hand: ${formatNumberID(r.qtyOnHand)}`,
                     };
                   }),
                   ...(binsOptQuery.data?.data ?? [])
@@ -872,13 +862,13 @@ export default function InventoryMonitoringPage() {
                     .map((b) => ({
                       value: `bin:${b.id}`,
                       label: `${b.warehouse.code} / ${b.code}`,
-                      sublabel: 'Bin belum ada stok item ini (untuk tambah baru)',
+                      sublabel: 'Belum ada stok',
                     })),
                 ]}
               />
             </div>
             <div>
-              <Label>Qty Delta (+ tambah / - kurang)</Label>
+              <Label>Selisih Qty (+/-)</Label>
               <Input
                 type="number"
                 step="any"
@@ -888,20 +878,20 @@ export default function InventoryMonitoringPage() {
               />
             </div>
             <div>
-              <Label>Batch No (Opsional)</Label>
+              <Label>No. Batch</Label>
               <Input value={adjBatch} onChange={(e) => setAdjBatch(e.target.value)} />
             </div>
             <div>
-              <Label>VIN No (Opsional)</Label>
+              <Label>VIN</Label>
               <Input value={adjVin} onChange={(e) => setAdjVin(e.target.value)} />
             </div>
           </div>
           <div>
-            <Label>Alasan Penyesuaian</Label>
+            <Label>Alasan *</Label>
             <Input
               value={adjNotes}
               onChange={(e) => setAdjNotes(e.target.value)}
-              placeholder="Contoh: Koreksi selisih hitung..."
+              placeholder="Contoh: Selisih hitung fisik"
               required
             />
           </div>
@@ -910,7 +900,7 @@ export default function InventoryMonitoringPage() {
               Batal
             </Button>
             <Button type="submit" disabled={adjustMutation.isPending}>
-              Simpan Adjustment
+              Simpan
             </Button>
           </div>
         </form>

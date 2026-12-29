@@ -9,7 +9,6 @@ import {
   Keyboard,
   ScanBarcode,
   X,
-  Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -397,7 +396,7 @@ export function CameraScannerModal({
   open,
   onClose,
   onDetected,
-  title = 'Pemindai Kamera Barcode / QR',
+  title = 'Scan Barcode / QR',
   continuous = false,
   cooldownMs = 1200,
   scanStatusText = null,
@@ -764,8 +763,8 @@ export function CameraScannerModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 backdrop-blur-[2px] md:p-6">
-      <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-950 text-white shadow-2xl md:h-[520px] md:max-w-4xl md:flex-row md:rounded-3xl md:border md:border-white/10 md:bg-white md:text-slate-900">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 md:p-6">
+      <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-950 text-white md:h-[520px] md:max-w-4xl md:flex-row md:rounded-lg md:border md:border-slate-800 md:bg-white md:text-slate-900">
         {/* Offscreen full-resolution helper node for html5-qrcode ZXing (must NOT be display:none or clientWidth=0 squishes to 300px!) */}
         <div
           id={hiddenZxingContainerId}
@@ -775,24 +774,14 @@ export function CameraScannerModal({
 
         {/* LEFT (PC) / FULL (Mobile): Live Camera Viewport */}
         <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
-          {/* Top Floating Controls (Mobile full / PC minimal overlay) */}
-          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/35 to-transparent px-4 py-4">
-            <div className="flex items-center gap-2 md:hidden">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600/90 text-white shadow-sm">
-                <Camera className="h-3.5 w-3.5" />
-              </span>
-              <div className="leading-tight">
-                <h3 className="text-xs font-bold tracking-wide text-white drop-shadow">{title}</h3>
-                <p className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-300">
-                  <Zap className="h-2.5 w-2.5" />
-                  {engineLabel}
-                </p>
-              </div>
+          {/* Top Floating Controls */}
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-slate-950/75 px-4 py-3">
+            <div className="leading-tight md:hidden">
+              <h3 className="text-xs font-semibold text-white">{title}</h3>
+              <p className="text-[11px] text-slate-300">{engineLabel}</p>
             </div>
 
-            {/* PC Engine Status Pill */}
-            <div className="hidden items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[11px] font-semibold text-emerald-300 backdrop-blur-sm md:inline-flex">
-              <Zap className="h-3 w-3" />
+            <div className="hidden items-center gap-1.5 rounded-md bg-slate-900/80 px-2.5 py-1 text-xs font-medium text-slate-200 md:inline-flex">
               <span>{engineLabel}</span>
             </div>
 
@@ -802,7 +791,7 @@ export function CameraScannerModal({
                   type="button"
                   onClick={() => void handleToggleTorch()}
                   className={cn(
-                    'flex h-8 w-8 items-center justify-center rounded-full backdrop-blur transition-colors cursor-pointer',
+                    'flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer',
                     torchOn
                       ? 'bg-amber-400 text-slate-950'
                       : 'bg-white/15 text-white hover:bg-white/25',
@@ -816,7 +805,7 @@ export function CameraScannerModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur hover:bg-white/25 cursor-pointer md:hidden"
+                className="flex h-8 w-8 items-center justify-center rounded-md bg-white/15 text-white hover:bg-white/25 cursor-pointer md:hidden"
                 aria-label="Tutup pemindai kamera"
               >
                 <X className="h-4 w-4" />
@@ -838,75 +827,52 @@ export function CameraScannerModal({
               'pointer-events-none absolute inset-x-0 top-1/2 h-24 -translate-y-1/2 border-y transition-colors duration-150',
               flashActive
                 ? 'border-emerald-300 bg-emerald-400/35'
-                : 'border-emerald-400/35 bg-gradient-to-b from-emerald-400/5 via-emerald-400/20 to-emerald-400/5',
+                : 'border-emerald-400/35 bg-emerald-400/10',
             )}
           />
 
           {isStarting ? (
-            <p className="absolute top-20 rounded-full bg-black/65 px-3.5 py-1 text-[11px] font-medium text-white backdrop-blur">
-              Menyalakan kamera...
+            <p className="absolute top-16 rounded-md bg-slate-950/75 px-3 py-1 text-xs font-medium text-white">
+              Menyalakan kamera…
             </p>
           ) : null}
 
           {continuous && (lastScanInfo || scanStatusText) ? (
-            <div className="pointer-events-none absolute inset-x-4 bottom-12 z-20 flex flex-col items-center gap-1.5">
+            <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-col items-center gap-1.5">
               {scanStatusText ? (
-                <span className="rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+                <span className="rounded-md bg-slate-950/80 px-3 py-1 text-xs font-medium text-white">
                   {scanStatusText}
                 </span>
               ) : null}
               {lastScanInfo ? (
-                <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-emerald-600/95 px-3.5 py-1 text-xs font-bold text-white shadow-lg">
+                <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md bg-emerald-600 px-3 py-1 text-xs font-semibold text-white">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate font-mono">{lastScanInfo.code}</span>
-                  <span className="shrink-0 text-[10px] font-semibold text-emerald-100">
-                    ({lastScanInfo.count} scan)
+                  <span className="shrink-0 text-xs text-emerald-100">
+                    ({lastScanInfo.count}×)
                   </span>
                 </span>
               ) : null}
             </div>
           ) : null}
-
-          <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-[10px] font-semibold tracking-wide text-white/90 backdrop-blur-sm">
-            Powered by <span className="font-extrabold text-blue-500">WMS MTI</span>
-          </p>
         </div>
 
         {/* MOBILE Bottom Sheet (hidden on PC) */}
-        <div className="relative z-20 -mt-3 rounded-t-3xl bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 text-center text-slate-800 shadow-[0_-8px_30px_rgba(0,0,0,0.2)] md:hidden">
+        <div className="relative z-20 border-t border-slate-200 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-slate-800 md:hidden">
           {cameraError ? (
-            <div className="mb-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-left text-xs text-rose-700">
-              <p className="font-bold">Gagal mengakses kamera</p>
+            <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-left text-xs text-rose-700">
+              <p className="font-semibold">Gagal mengakses kamera</p>
               <p className="mt-1">{cameraError}</p>
             </div>
-          ) : (
-            <>
-              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-600/30 ring-4 ring-blue-50">
-                <ScanBarcode className="h-7 w-7 text-white" />
-              </div>
-              <p className="text-xs font-medium text-slate-600">
-                Arahkan kamera ke <span className="font-bold text-slate-900">QRCode / Barcode</span> dari sudut mana saja
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Deteksi penuh layar · Mendukung Code-128, QR, EAN-13, Code-39
-              </p>
-            </>
-          )}
+          ) : null}
 
-          <div className="mt-3.5 flex items-center gap-2">
-            {continuous ? (
-              <Button className="w-full" onClick={onClose}>
-                {lastScanInfo ? `Selesai (${lastScanInfo.count} scan)` : 'Selesai Memindai'}
-              </Button>
-            ) : null}
-          </div>
           {cameras.length > 1 ? (
-            <div className="mt-3.5 flex items-center gap-2">
+            <div className="flex items-center gap-2">
               <label
                 htmlFor={`cam-select-m-${containerId}`}
-                className="shrink-0 text-[11px] font-semibold text-slate-500"
+                className="shrink-0 text-xs font-medium text-slate-600"
               >
-                Kamera:
+                Kamera
               </label>
               <select
                 id={`cam-select-m-${containerId}`}
@@ -918,7 +884,7 @@ export function CameraScannerModal({
                     window.localStorage.setItem(CAMERA_PREF_KEY, nextId);
                   }
                 }}
-                className="h-8 flex-1 truncate rounded-full border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
+                className="h-8 flex-1 truncate rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
               >
                 {cameras.map((cam) => (
                   <option key={cam.id} value={cam.id}>
@@ -928,25 +894,25 @@ export function CameraScannerModal({
               </select>
             </div>
           ) : null}
+
+          {continuous ? (
+            <div className="mt-3">
+              <Button className="w-full" onClick={onClose}>
+                {lastScanInfo ? `Selesai (${lastScanInfo.count} scan)` : 'Selesai'}
+              </Button>
+            </div>
+          ) : null}
         </div>
 
         {/* DESKTOP Right Sidebar Control Panel (hidden on Mobile) */}
-        <div className="hidden w-80 shrink-0 flex-col justify-between border-l border-slate-100 bg-white p-6 md:flex">
-          <div className="space-y-5">
+        <div className="hidden w-72 shrink-0 flex-col justify-between border-l border-slate-200 bg-white p-5 md:flex">
+          <div className="space-y-4">
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-sm shadow-blue-600/25">
-                  <ScanBarcode className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold leading-tight text-slate-900">{title}</h3>
-                  <p className="text-[11px] text-slate-500">Mode Desktop Widescreen</p>
-                </div>
-              </div>
+              <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
                 aria-label="Tutup pemindai kamera"
               >
                 <X className="h-4 w-4" />
@@ -954,29 +920,19 @@ export function CameraScannerModal({
             </div>
 
             {cameraError ? (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700">
-                <p className="font-bold">Gagal mengakses kamera</p>
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                <p className="font-semibold">Gagal mengakses kamera</p>
                 <p className="mt-1 leading-relaxed">{cameraError}</p>
               </div>
-            ) : (
-              <div className="space-y-3 rounded-2xl border border-blue-100 bg-[#EFF6FF]/70 p-4 text-xs text-slate-700">
-                <p className="font-bold text-slate-900">Panduan Scan Cepat</p>
-                <ul className="space-y-1.5 text-[11px] leading-relaxed text-slate-600">
-                  <li>&bull; Deteksi aktif di <span className="font-semibold text-slate-800">seluruh layar</span> tanpa kotak sempit.</li>
-                  <li>&bull; Mendukung posisi <span className="font-semibold text-slate-800">lurus, vertikal 90&deg;, &amp; miring</span>.</li>
-                  <li>&bull; Format: Code-128, QR Code, EAN-13, Code-39.</li>
-                  <li>&bull; Pastikan cahaya cukup &amp; label tidak silau.</li>
-                </ul>
-              </div>
-            )}
+            ) : null}
 
             {cameras.length > 0 ? (
               <div className="space-y-1.5">
                 <label
                   htmlFor={`cam-select-d-${containerId}`}
-                  className="text-[11px] font-semibold text-slate-600"
+                  className="text-xs font-medium text-slate-600"
                 >
-                  Pilih Perangkat Kamera
+                  Kamera
                 </label>
                 <select
                   id={`cam-select-d-${containerId}`}
@@ -988,7 +944,7 @@ export function CameraScannerModal({
                       window.localStorage.setItem(CAMERA_PREF_KEY, nextId);
                     }
                   }}
-                  className="h-9 w-full truncate rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                  className="h-9 w-full truncate rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
                 >
                   {cameras.map((cam) => (
                     <option key={cam.id} value={cam.id}>
@@ -1000,13 +956,13 @@ export function CameraScannerModal({
             ) : null}
           </div>
 
-          <div className="space-y-2.5 border-t border-slate-100 pt-4">
+          <div className="border-t border-slate-200 pt-4">
             <Button variant={continuous ? 'default' : 'outline'} className="w-full" onClick={onClose}>
               {continuous
                 ? lastScanInfo
                   ? `Selesai (${lastScanInfo.count} scan)`
-                  : 'Selesai Memindai'
-                : 'Tutup Pemindai'}
+                  : 'Selesai'
+                : 'Tutup'}
             </Button>
           </div>
         </div>
@@ -1045,7 +1001,7 @@ export interface BarcodeScanInputProps {
 
 export function BarcodeScanInput({
   onScan,
-  placeholder = 'Scan barcode USB / ketik SKU, VIN, Bin lalu Enter...',
+  placeholder = 'Scan atau ketik SKU, VIN, Bin…',
   autoFocus = false,
   className,
   label,
@@ -1090,10 +1046,10 @@ export function BarcodeScanInput({
 
   return (
     <div className={cn('space-y-1.5', className)}>
-      {label ? <p className="text-xs font-bold text-zinc-900">{label}</p> : null}
+      {label ? <p className="text-xs font-medium text-slate-700">{label}</p> : null}
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-600" />
+          <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
             ref={inputRef}
             value={value}
@@ -1110,9 +1066,9 @@ export function BarcodeScanInput({
                 triggerScan(value);
               }
             }}
-            placeholder={hideSoftKb ? 'Siap scan (keyboard virtual disembunyikan)...' : placeholder}
+            placeholder={hideSoftKb ? 'Siap scan…' : placeholder}
             className={cn(
-              'rounded-full pl-9 font-mono',
+              'pl-9 font-mono',
               compact ? 'h-9 text-xs sm:h-8' : 'h-10 text-sm sm:h-9',
             )}
           />
@@ -1128,8 +1084,8 @@ export function BarcodeScanInput({
             }}
             title={
               hideSoftKb
-                ? 'Tampilkan keyboard layar untuk ketik manual'
-                : 'Sembunyikan keyboard layar (mode laser handheld)'
+                ? 'Tampilkan keyboard layar'
+                : 'Sembunyikan keyboard layar'
             }
             aria-label="Toggle keyboard layar"
             className="shrink-0 px-2.5"
@@ -1142,17 +1098,17 @@ export function BarcodeScanInput({
           variant="outline"
           size={compact ? 'sm' : 'md'}
           onClick={() => setCameraOpen(true)}
-          title="Scan menggunakan kamera HP / webcam"
+          title="Scan dengan kamera"
           className="shrink-0"
         >
-          <Camera className="h-3.5 w-3.5 text-blue-600" />
-          <span className="hidden sm:inline">Scan Kamera</span>
+          <Camera className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Kamera</span>
         </Button>
       </div>
       {lastScanned ? (
-        <p className="flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+        <p className="flex items-center gap-1 text-xs font-medium text-emerald-700">
           <CheckCircle2 className="h-3 w-3" />
-          Terakhir dipindai: <span className="font-mono font-bold">{lastScanned}</span>
+          Terakhir: <span className="font-mono font-semibold">{lastScanned}</span>
         </p>
       ) : null}
 

@@ -59,12 +59,11 @@ interface NavSection {
   id: string;
   label: string;
   icon: LucideIcon;
-  href?: string; // Standalone link if provided
+  href?: string;
   permissions?: string[];
-  children?: NavItem[]; // Collapsible accordion children
+  children?: NavItem[];
 }
 
-// Mologiz-style collapsible accordion sidebar tree
 const NAV_SECTIONS: NavSection[] = [
   {
     id: 'dashboard',
@@ -78,7 +77,7 @@ const NAV_SECTIONS: NavSection[] = [
     icon: Database,
     children: [
       {
-        label: 'Master Item & SKU',
+        label: 'Item & SKU',
         href: '/master/items',
         icon: Package,
         permissions: ['master.item:read'],
@@ -90,7 +89,7 @@ const NAV_SECTIONS: NavSection[] = [
         permissions: ['master.item:read'],
       },
       {
-        label: 'Gudang & Rak/Bin',
+        label: 'Gudang & Bin',
         href: '/master/warehouses',
         icon: Warehouse,
         permissions: ['master.warehouse:create', 'master.warehouse:update'],
@@ -102,7 +101,7 @@ const NAV_SECTIONS: NavSection[] = [
         permissions: ['master.vendor:read', 'master.customer:create'],
       },
       {
-        label: 'Import Data Master',
+        label: 'Import Master',
         href: '/master/import',
         icon: FileSpreadsheet,
         permissions: ['master.item:create'],
@@ -115,19 +114,19 @@ const NAV_SECTIONS: NavSection[] = [
     icon: ArrowRightToLine,
     children: [
       {
-        label: 'Pembelian (PO & Bea Cukai)',
+        label: 'Pembelian (PO)',
         href: '/purchasing',
         icon: ShoppingCart,
         permissions: ['purchasing:read'],
       },
       {
-        label: 'Penerimaan Barang (GRN)',
+        label: 'Penerimaan (GRN)',
         href: '/receiving',
         icon: PackageCheck,
         permissions: ['receiving:read'],
       },
       {
-        label: 'Daftar Retur Masuk',
+        label: 'Retur Masuk',
         href: '/inbound/list',
         icon: ListChecks,
         permissions: ['receiving:read'],
@@ -142,7 +141,7 @@ const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: 'inventory-mgmt',
-    label: 'Pengelolaan Barang',
+    label: 'Persediaan',
     icon: Boxes,
     children: [
       {
@@ -152,13 +151,13 @@ const NAV_SECTIONS: NavSection[] = [
         permissions: ['inventory:read'],
       },
       {
-        label: 'Stocktake (Audit Fisik)',
+        label: 'Stocktake',
         href: '/stocktake',
         icon: ClipboardList,
         permissions: ['stocktake:read'],
       },
       {
-        label: 'Mode Handheld',
+        label: 'Handheld',
         href: '/handheld',
         icon: Smartphone,
         permissions: ['inventory:read', 'receiving:read', 'stocktake:read', 'workshop:read'],
@@ -171,13 +170,13 @@ const NAV_SECTIONS: NavSection[] = [
     icon: ArrowLeftToLine,
     children: [
       {
-        label: 'Workshop & Work Order',
+        label: 'Work Order',
         href: '/workshop',
         icon: Wrench,
         permissions: ['workshop:read'],
       },
       {
-        label: 'Daftar Barang Keluar',
+        label: 'Daftar Keluar',
         href: '/outbound/list',
         icon: ListChecks,
         permissions: ['outbound:read'],
@@ -201,7 +200,7 @@ const NAV_SECTIONS: NavSection[] = [
         permissions: ['outbound:read'],
       },
       {
-        label: '3-Way Match Invoice',
+        label: 'Invoice (3-Way Match)',
         href: '/finance/invoices',
         icon: ReceiptText,
         permissions: ['finance.invoice:read'],
@@ -221,13 +220,13 @@ const NAV_SECTIONS: NavSection[] = [
     icon: Settings,
     children: [
       {
-        label: 'Manajemen Pengguna',
+        label: 'Pengguna',
         href: '/settings/users',
         icon: Users,
         permissions: ['rbac:read'],
       },
       {
-        label: 'Role & Hak Akses',
+        label: 'Role & Akses',
         href: '/settings/roles',
         icon: ShieldCheck,
         permissions: ['rbac:read'],
@@ -312,7 +311,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   });
   const warehouseSummaryLabel = React.useMemo(() => {
     const list = warehousesQuery.data?.data ?? [];
-    if (list.length === 0) return 'SEMUA GUDANG';
+    if (list.length === 0) return 'Semua gudang';
     if (list.length === 1) return list[0].name;
     return `${list[0].name} (+${list.length - 1})`;
   }, [warehousesQuery.data]);
@@ -327,7 +326,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     if (isBarrackPic) {
       return [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/' },
-        { id: 'barrack-units', label: 'Unit CBU Lokasi', icon: Car, href: '/master/units' },
+        { id: 'barrack-units', label: 'Unit CBU', icon: Car, href: '/master/units' },
         { id: 'barrack-wo', label: 'Work Order', icon: Wrench, href: '/workshop' },
       ];
     }
@@ -358,7 +357,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return { group: 'WMS MTI', label: 'Modul' };
   }, [pathname]);
 
-  // Auto-expand the section matching the current active route
   React.useEffect(() => {
     for (const section of NAV_SECTIONS) {
       if (section.children?.some((c) => pathname.startsWith(c.href))) {
@@ -389,19 +387,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
     return (
       <div className="flex h-full flex-col border-r border-slate-200 bg-white text-slate-800">
-        {/* Top Brand Header (Clean Stripe / Linear style) */}
         <div
           className={cn(
-            'flex h-16 shrink-0 items-center border-b border-slate-100 px-4',
+            'flex h-14 shrink-0 items-center border-b border-slate-200 px-3',
             collapsed ? 'justify-center' : 'justify-between',
           )}
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {!isMobileDrawer ? (
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed((prev) => !prev)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                 aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
               >
                 <Menu className="h-4 w-4" />
@@ -410,11 +407,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
             {!collapsed ? (
               <Link href="/" className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-blue-700 text-[10px] font-black tracking-wider text-white shadow-xs shadow-blue-600/20">
+                <span className="flex h-6 w-6 items-center justify-center rounded bg-blue-600 text-[10px] font-semibold text-white">
                   MTI
                 </span>
-                <span className="text-[15px] font-extrabold tracking-tight text-slate-900">
-                  WMS <span className="text-blue-600">MTI</span>
+                <span className="text-sm font-semibold tracking-tight text-slate-900">
+                  WMS MTI
                 </span>
               </Link>
             ) : null}
@@ -424,7 +421,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
               aria-label="Tutup menu"
             >
               <X className="h-4 w-4" />
@@ -432,37 +429,26 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           ) : null}
         </div>
 
-        {/* Clean Slate Warehouse Context Card */}
         {!collapsed ? (
-          <div className="px-3 pb-2 pt-3">
+          <div className="px-2.5 pt-2.5">
             <Link
               href={
                 hasAnyPermission(['master.warehouse:create', 'master.warehouse:update'])
                   ? '/master/warehouses'
                   : '/inventory'
               }
-              className="group flex items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 transition-colors hover:border-blue-200 hover:bg-blue-50/40"
+              className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 transition-colors hover:bg-slate-100"
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-blue-600 shadow-2xs">
-                <Warehouse className="h-3.5 w-3.5" />
-              </span>
-              <div className="min-w-0 flex-1 leading-tight">
-                <p className="text-[10px] font-medium text-slate-400">Gudang Aktif</p>
-                <p className="mt-0.5 truncate text-[11px] font-bold uppercase tracking-wide text-slate-800">
-                  {warehouseSummaryLabel}
-                </p>
-              </div>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-y-0.5 group-hover:text-blue-600" />
+              <Warehouse className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+              <span className="min-w-0 flex-1 truncate font-medium">{warehouseSummaryLabel}</span>
             </Link>
           </div>
         ) : null}
 
-        {/* Clean Light Navigation with Left Blue Accent Bar & Submenu Tree Line */}
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-2.5">
           {visibleSections.map((section) => {
             const Icon = section.icon;
 
-            // Standalone Item (Dashboard, Laporan)
             if (section.href) {
               const isActive =
                 section.href === '/' ? pathname === '/' : pathname.startsWith(section.href);
@@ -472,17 +458,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   href={section.href}
                   title={collapsed ? section.label : undefined}
                   className={cn(
-                    'relative flex min-h-[40px] items-center rounded-lg px-3 py-2 text-[13.5px] transition-colors',
-                    collapsed ? 'justify-center px-2' : 'gap-2.5',
+                    'flex h-9 items-center rounded-md px-2.5 text-[13px] transition-colors',
+                    collapsed ? 'justify-center px-0' : 'gap-2.5',
                     isActive
-                      ? 'bg-blue-50 font-semibold text-blue-700 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-r-full before:bg-blue-600'
-                      : 'font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+                      ? 'bg-blue-50 font-medium text-blue-700'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
                   )}
                 >
                   <Icon
                     className={cn(
-                      'h-[18px] w-[18px] shrink-0',
-                      isActive ? 'text-blue-600' : 'text-slate-500',
+                      'h-4 w-4 shrink-0',
+                      isActive ? 'text-blue-600' : 'text-slate-400',
                     )}
                   />
                   {!collapsed ? <span className="truncate">{section.label}</span> : null}
@@ -490,14 +476,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               );
             }
 
-            // Collapsible Accordion Group
             const children = section.children ?? [];
             const hasActiveChild = children.some((c) => pathname.startsWith(c.href));
             const isExpanded = !collapsed && Boolean(expandedGroups[section.id]);
             const groupBadgeCount = children.reduce((sum, c) => sum + getBadgeForHref(c.href), 0);
 
             return (
-              <div key={section.id} className="pt-0.5">
+              <div key={section.id}>
                 <button
                   type="button"
                   title={collapsed ? section.label : undefined}
@@ -510,18 +495,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     }
                   }}
                   className={cn(
-                    'relative flex min-h-[38px] w-full items-center rounded-lg px-3 py-2 text-[13px] transition-colors cursor-pointer',
-                    collapsed ? 'justify-center px-2' : 'justify-between',
+                    'relative flex h-9 w-full items-center rounded-md px-2.5 text-[13px] transition-colors cursor-pointer',
+                    collapsed ? 'justify-center px-0' : 'justify-between',
                     hasActiveChild
-                      ? 'font-semibold text-slate-900 hover:bg-slate-100/70'
-                      : 'font-medium text-slate-600 hover:bg-slate-100/70 hover:text-slate-900',
+                      ? 'font-medium text-slate-900 hover:bg-slate-100'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                   )}
                 >
                   <span className={cn('flex min-w-0 items-center', collapsed ? '' : 'gap-2.5')}>
                     <Icon
                       className={cn(
                         'h-4 w-4 shrink-0',
-                        hasActiveChild ? 'text-blue-600' : 'text-slate-400',
+                        hasActiveChild ? 'text-slate-700' : 'text-slate-400',
                       )}
                     />
                     {!collapsed ? <span className="truncate">{section.label}</span> : null}
@@ -532,13 +517,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   {!collapsed ? (
                     <span className="flex shrink-0 items-center gap-1.5">
                       {groupBadgeCount > 0 ? (
-                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 font-mono text-[10px] font-bold text-white">
+                        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 font-mono text-[10px] font-medium text-white">
                           {groupBadgeCount > 99 ? '99+' : groupBadgeCount}
                         </span>
                       ) : null}
                       <ChevronDown
                         className={cn(
-                          'h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200',
+                          'h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150',
                           isExpanded && 'rotate-180 text-slate-600',
                         )}
                       />
@@ -546,11 +531,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   ) : null}
                 </button>
 
-                {/* Indented Tree-Line Submenu */}
                 {isExpanded ? (
-                  <div className="ml-[19px] mt-0.5 space-y-0.5 border-l border-slate-200/90 py-0.5 pl-3">
+                  <div className="ml-4 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2.5">
                     {children.map((child) => {
-                      const ChildIcon = child.icon;
                       const isActive = pathname.startsWith(child.href);
                       const childBadge = getBadgeForHref(child.href);
                       return (
@@ -558,25 +541,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           key={child.href}
                           href={child.href}
                           className={cn(
-                            'relative flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors',
+                            'flex h-8 items-center justify-between gap-2 rounded-md px-2 text-[12.5px] transition-colors',
                             isActive
-                              ? 'bg-blue-50/90 font-semibold text-blue-700 before:absolute before:bottom-1 before:-left-[13px] before:top-1 before:w-[2px] before:rounded-full before:bg-blue-600'
-                              : 'font-medium text-slate-500 hover:bg-slate-100/70 hover:text-slate-900',
+                              ? 'bg-blue-50 font-medium text-blue-700'
+                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                           )}
                         >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <ChildIcon
-                              className={cn(
-                                'h-3.5 w-3.5 shrink-0',
-                                isActive ? 'text-blue-600' : 'text-slate-400',
-                              )}
-                            />
-                            <span className="truncate">{child.label}</span>
-                          </span>
+                          <span className="truncate">{child.label}</span>
                           {childBadge > 0 ? (
                             <span
                               className={cn(
-                                'inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[10px] font-bold',
+                                'inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-medium',
                                 isActive
                                   ? 'bg-blue-600 text-white'
                                   : 'bg-rose-100 text-rose-700',
@@ -595,39 +570,33 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        {/* Minimal Clean Footer */}
-        <div className="shrink-0 border-t border-slate-100 bg-slate-50/40 p-3">
+        <div className="shrink-0 border-t border-slate-200 p-2.5">
           {!collapsed ? (
-            <div className="rounded-xl border border-slate-200/70 bg-white p-2.5">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold uppercase text-white">
+            <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold uppercase text-slate-700">
                   {userInitials}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-bold text-slate-900">
-                    {user?.fullName || '-'}
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-slate-900">
+                    {user?.fullName || '—'}
                   </p>
-                  <p className="truncate text-[10px] font-medium text-slate-500">
+                  <p className="truncate text-[11px] text-slate-500">
                     {user?.role?.name || user?.role?.code || 'User'}
                   </p>
                 </div>
               </div>
               {isMobileDrawer ? (
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1.5 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 cursor-pointer"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Keluar
-                </button>
+                <Button variant="ghost" size="icon" onClick={logout} aria-label="Keluar" title="Keluar">
+                  <LogOut className="h-4 w-4" />
+                </Button>
               ) : null}
             </div>
           ) : (
             <div className="flex justify-center">
               <div
                 title={user?.fullName || 'User'}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold uppercase text-white"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold uppercase text-slate-700"
               >
                 {userInitials}
               </div>
@@ -639,90 +608,69 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-[#f1f5f9]">
-      {/* Desktop Docked Sidebar (Collapsible) */}
+    <div className="flex h-dvh w-full overflow-hidden bg-slate-50">
       <aside
         className={cn(
-          'hidden h-full shrink-0 transition-[width] duration-200 lg:block',
-          sidebarCollapsed ? 'w-[72px]' : 'w-64',
+          'hidden h-full shrink-0 transition-[width] duration-150 lg:block',
+          sidebarCollapsed ? 'w-16' : 'w-60',
         )}
       >
         {renderSidebarContent(false)}
       </aside>
 
-      {/* Mobile / Tablet Drawer */}
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-slate-950/40"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 h-full w-72 max-w-[85vw] shadow-2xl">
+          <aside className="relative z-10 h-full w-64 max-w-[85vw] shadow-lg">
             {renderSidebarContent(true)}
           </aside>
         </div>
       ) : null}
 
-      {/* Right Column: Fixed Topbar + Independently Scrollable Main */}
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:h-16 lg:px-7">
-          {/* Mobile Brand + Active Title */}
-          <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
-            <Link href="/" className="flex shrink-0 items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 text-[10px] font-extrabold tracking-wider text-white shadow-sm">
-                MTI
-              </div>
+        <header className="z-30 flex h-13 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:h-14 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
+            <Link href="/" className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-blue-600 text-[10px] font-semibold text-white">
+              MTI
             </Link>
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-[13px] font-bold tracking-tight text-slate-900">
-                {activeNavLabel.label}
-              </p>
-              <p className="truncate text-[10px] font-medium text-blue-600">
-                {activeNavLabel.group === activeNavLabel.label ? 'WMS MTI' : activeNavLabel.group}
-              </p>
-            </div>
+            <span className="truncate text-sm font-semibold text-slate-900">
+              {activeNavLabel.label}
+            </span>
           </div>
 
-          {/* Desktop Breadcrumb */}
-          <div className="hidden items-center gap-3 lg:flex">
-            <div className="flex items-center gap-2 text-sm">
-              {pathname === '/' ? (
-                <span className="font-bold tracking-tight text-slate-900">Dashboard</span>
-              ) : (
-                <>
-                  <Link
-                    href="/"
-                    className="font-semibold text-blue-600 transition-colors hover:text-blue-700"
-                  >
-                    Dashboard
-                  </Link>
-                  {activeNavLabel.group !== activeNavLabel.label ? (
-                    <>
-                      <span className="text-slate-300">&rsaquo;</span>
-                      <span className="font-medium text-slate-400">
-                        {activeNavLabel.group}
-                      </span>
-                    </>
-                  ) : null}
-                  <span className="text-slate-300">&rsaquo;</span>
-                  <span className="font-bold tracking-tight text-slate-900">
-                    {activeNavLabel.label}
-                  </span>
-                </>
-              )}
-            </div>
+          <div className="hidden items-center gap-1.5 text-xs lg:flex">
+            {pathname === '/' ? (
+              <span className="font-medium text-slate-900">Dashboard</span>
+            ) : (
+              <>
+                <Link href="/" className="text-slate-500 hover:text-slate-900">
+                  Dashboard
+                </Link>
+                {activeNavLabel.group !== activeNavLabel.label ? (
+                  <>
+                    <span className="text-slate-300">/</span>
+                    <span className="text-slate-500">{activeNavLabel.group}</span>
+                  </>
+                ) : null}
+                <span className="text-slate-300">/</span>
+                <span className="font-medium text-slate-900">{activeNavLabel.label}</span>
+              </>
+            )}
           </div>
 
-          <div className="flex items-center gap-2 lg:gap-2.5">
+          <div className="flex items-center gap-2">
             {hasAnyPermission(['inventory:read']) ? (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setQuickScanOpen(true)}
-                className="hidden rounded-xl border-slate-200 bg-slate-50/80 text-slate-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 lg:inline-flex"
+                className="hidden lg:inline-flex"
               >
-                <ScanBarcode className="h-4 w-4 text-blue-600" />
-                <span>Quick Scan</span>
+                <ScanBarcode className="h-3.5 w-3.5" />
+                <span>Scan</span>
               </Button>
             ) : null}
 
@@ -730,34 +678,34 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <Button
                 variant="outline"
                 size="icon"
-                className="relative h-9 w-9 rounded-xl border-slate-200 bg-white hover:bg-slate-50"
+                className="relative"
                 onClick={() => setNotifOpen((prev) => !prev)}
                 aria-label="Notifikasi"
               >
                 <Bell className="h-4 w-4 text-slate-600" />
                 {notifications.length > 0 ? (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-medium text-white ring-2 ring-white">
                     {notifications.length}
                   </span>
                 ) : null}
               </Button>
 
               {notifOpen ? (
-                <div className="fixed left-3 right-3 top-15 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10 sm:absolute sm:left-auto sm:right-0 sm:top-11 sm:w-80">
-                  <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-4 py-3">
-                    <span className="text-xs font-bold text-slate-900">Notifikasi Operasional</span>
+                <div className="fixed left-3 right-3 top-14 z-50 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:w-80">
+                  <div className="flex items-center justify-between border-b border-slate-200 px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-slate-900">Notifikasi</span>
                     <button
                       type="button"
                       onClick={() => setNotifOpen(false)}
-                      className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                      className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
                     >
                       Tutup
                     </button>
                   </div>
                   <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
                     {notifications.length === 0 ? (
-                      <p className="px-4 py-6 text-center text-xs text-slate-500">
-                        Tidak ada notifikasi tertunda.
+                      <p className="px-3.5 py-5 text-center text-xs text-slate-500">
+                        Tidak ada notifikasi.
                       </p>
                     ) : (
                       notifications.map((n) => (
@@ -765,20 +713,21 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           key={n.id}
                           href={n.href}
                           onClick={() => setNotifOpen(false)}
-                          className="block px-4 py-3 transition-colors hover:bg-blue-50/50"
+                          className="block px-3.5 py-2.5 transition-colors hover:bg-slate-50"
                         >
                           <p
-                            className={`text-xs font-semibold ${
+                            className={cn(
+                              'text-xs font-medium',
                               n.severity === 'danger'
                                 ? 'text-rose-700'
                                 : n.severity === 'warning'
                                   ? 'text-amber-700'
-                                  : 'text-blue-700'
-                            }`}
+                                  : 'text-slate-900',
+                            )}
                           >
                             {n.title}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-slate-600">{n.description}</p>
+                          <p className="mt-0.5 text-xs text-slate-500">{n.description}</p>
                         </Link>
                       ))
                     )}
@@ -787,21 +736,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               ) : null}
             </div>
 
-            <div className="hidden items-center gap-2.5 border-l border-slate-200 pl-3 sm:flex">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-bold uppercase text-slate-700 ring-1 ring-slate-200">
-                {userInitials}
-              </div>
-              <div className="leading-tight">
-                <p className="text-xs font-semibold text-slate-900">{user?.fullName}</p>
-                <p className="text-[10px] font-medium text-slate-500">{user?.role?.code}</p>
-              </div>
-            </div>
-
             <Button
               variant="ghost"
               size="sm"
               onClick={logout}
-              className="hidden rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:inline-flex"
+              className="hidden lg:inline-flex"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Keluar</span>
@@ -809,42 +748,39 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto px-3.5 pb-24 pt-4 lg:p-7 lg:pb-7">
+        <main className="flex-1 overflow-y-auto px-4 pb-24 pt-4 lg:px-6 lg:py-5">
           {isRouteAuthorized ? (
-            <div className="mx-auto max-w-[1440px]">{children}</div>
+            <div className="mx-auto max-w-[1400px]">{children}</div>
           ) : (
-            <div className="mx-auto mt-14 max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-                <ShieldAlert className="h-6 w-6" />
-              </div>
-              <h2 className="mt-4 text-lg font-bold text-slate-900">403 — Akses Ditolak</h2>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                Role Anda (<span className="font-semibold text-slate-900">{user?.role?.name}</span>) tidak memiliki hak akses
-                untuk membuka halaman <span className="font-mono font-semibold text-slate-900">{pathname}</span>.
+            <div className="mx-auto mt-12 max-w-sm rounded-lg border border-slate-200 bg-white p-6 text-center">
+              <ShieldAlert className="mx-auto h-6 w-6 text-rose-600" />
+              <h2 className="mt-2.5 text-sm font-semibold text-slate-900">Akses ditolak (403)</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Role <span className="font-medium text-slate-800">{user?.role?.name}</span> tidak memiliki izin ke{' '}
+                <span className="font-mono text-slate-800">{pathname}</span>.
               </p>
-              <div className="mt-6">
+              <div className="mt-4">
                 <Link href="/">
-                  <Button size="sm">Kembali ke Ringkasan Gudang</Button>
+                  <Button size="sm" variant="outline">Ke Dashboard</Button>
                 </Link>
               </div>
             </div>
           )}
         </main>
 
-        {/* Dedicated Mobile / Handheld Bottom App Navigation Bar (hidden on PC) */}
         <nav
-          aria-label="Navigasi bawah mobile"
-          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-end border-t border-slate-200/90 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.06)] lg:hidden"
+          aria-label="Navigasi mobile"
+          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-center border-t border-slate-200 bg-white px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 lg:hidden"
         >
           <Link
             href="/"
             className={cn(
-              'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+              'flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium',
               pathname === '/' ? 'text-blue-600' : 'text-slate-500',
             )}
           >
-            <LayoutDashboard className="h-5 w-5" />
-            <span>Dashboard</span>
+            <LayoutDashboard className="h-4.5 w-4.5" />
+            <span>Home</span>
           </Link>
 
           <Link
@@ -856,7 +792,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   : '/master/items'
             }
             className={cn(
-              'flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+              'flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium',
               pathname.startsWith('/inventory') ||
                 pathname.startsWith('/master/items') ||
                 pathname.startsWith('/master/units')
@@ -864,35 +800,28 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 : 'text-slate-500',
             )}
           >
-            {isBarrackPic ? <Car className="h-5 w-5" /> : <Boxes className="h-5 w-5" />}
+            {isBarrackPic ? <Car className="h-4.5 w-4.5" /> : <Boxes className="h-4.5 w-4.5" />}
             <span>{isBarrackPic ? 'Unit' : 'Stok'}</span>
           </Link>
 
-          {/* Floating Center Scan / Action FAB */}
           <div className="flex flex-col items-center justify-center">
             {hasAnyPermission(['inventory:read']) && !isBarrackPic ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setQuickScanOpen(true)}
-                  aria-label="Quick Scan Barcode"
-                  className="-mt-6 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-600/35 ring-4 ring-white active:scale-95 transition-transform cursor-pointer"
-                >
-                  <ScanBarcode className="h-6 w-6" />
-                </button>
-                <span className="mt-0.5 text-[10px] font-bold text-blue-600">Scan</span>
-              </>
+              <button
+                type="button"
+                onClick={() => setQuickScanOpen(true)}
+                aria-label="Scan Barcode"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white active:bg-blue-700 cursor-pointer"
+              >
+                <ScanBarcode className="h-5 w-5" />
+              </button>
             ) : (
-              <>
-                <Link
-                  href="/workshop"
-                  aria-label="Work Order"
-                  className="-mt-6 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-600/35 ring-4 ring-white active:scale-95 transition-transform"
-                >
-                  <Wrench className="h-6 w-6" />
-                </Link>
-                <span className="mt-0.5 text-[10px] font-bold text-blue-600">WO</span>
-              </>
+              <Link
+                href="/workshop"
+                aria-label="Work Order"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white active:bg-blue-700"
+              >
+                <Wrench className="h-5 w-5" />
+              </Link>
             )}
           </div>
 
@@ -900,7 +829,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <Link
               href={hasAnyPermission(['workshop:read']) ? '/workshop' : '/purchasing'}
               className={cn(
-                'relative flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+                'relative flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium',
                 pathname.startsWith('/workshop') || pathname.startsWith('/purchasing')
                   ? 'text-blue-600'
                   : 'text-slate-500',
@@ -908,12 +837,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             >
               <span className="relative">
                 {hasAnyPermission(['workshop:read']) ? (
-                  <Wrench className="h-5 w-5" />
+                  <Wrench className="h-4.5 w-4.5" />
                 ) : (
-                  <ShoppingCart className="h-5 w-5" />
+                  <ShoppingCart className="h-4.5 w-4.5" />
                 )}
                 {taskBadges.workshop > 0 && hasAnyPermission(['workshop:read']) ? (
-                  <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white ring-2 ring-white">
+                  <span className="absolute -right-2 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-medium text-white">
                     {taskBadges.workshop}
                   </span>
                 ) : null}
@@ -924,31 +853,31 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/receiving"
               className={cn(
-                'relative flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold transition-colors',
+                'relative flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium',
                 pathname.startsWith('/receiving') ? 'text-blue-600' : 'text-slate-500',
               )}
             >
               <span className="relative">
-                <PackageCheck className="h-5 w-5" />
+                <PackageCheck className="h-4.5 w-4.5" />
                 {taskBadges.receiving > 0 ? (
-                  <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white ring-2 ring-white">
+                  <span className="absolute -right-2 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-medium text-white">
                     {taskBadges.receiving}
                   </span>
                 ) : null}
               </span>
-              <span>Masuk</span>
+              <span>GRN</span>
             </Link>
           )}
 
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="relative flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold text-slate-500 active:text-blue-600 cursor-pointer"
+            className="relative flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium text-slate-500 cursor-pointer"
           >
             <span className="relative">
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4.5 w-4.5" />
               {(myTasksQuery.data?.totalPending ?? 0) > 0 ? (
-                <span className="absolute -right-1.5 -top-0.5 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white" />
+                <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-rose-600" />
               ) : null}
             </span>
             <span>Menu</span>

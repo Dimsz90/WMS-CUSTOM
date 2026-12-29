@@ -9,7 +9,6 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import {
-  AlertCircle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -17,10 +16,10 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Inbox,
   Loader2,
   RefreshCw,
   Search,
+  X,
 } from 'lucide-react';
 import type { PaginationMeta } from '@wms/shared';
 import { Button } from '@/components/ui/button';
@@ -58,11 +57,11 @@ export function DataTable<TData>({
   isLoading = false,
   isFetching = false,
   isError = false,
-  errorMessage = 'Gagal memuat data dari server.',
+  errorMessage = 'Gagal memuat data.',
   onRetry,
   search = '',
   onSearchChange,
-  searchPlaceholder = 'Cari data...',
+  searchPlaceholder = 'Cari...',
   page = 1,
   onPageChange,
   sortBy,
@@ -70,8 +69,8 @@ export function DataTable<TData>({
   onSortChange,
   filters,
   actions,
-  emptyTitle = 'Belum ada data',
-  emptyDescription = 'Data yang Anda cari belum tersedia atau tidak cocok dengan filter.',
+  emptyTitle = 'Tidak ada data.',
+  emptyDescription,
 }: DataTableProps<TData>) {
   const [localSearch, setLocalSearch] = React.useState(search);
 
@@ -85,7 +84,7 @@ export function DataTable<TData>({
       if (localSearch !== search) {
         onSearchChange(localSearch);
       }
-    }, 350);
+    }, 300);
     return () => clearTimeout(timer);
   }, [localSearch, search, onSearchChange]);
 
@@ -131,61 +130,59 @@ export function DataTable<TData>({
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   }, [currentPage, totalPages]);
 
-  return (
-    <div className="space-y-4">
-      {/* Warm Peach Filter Panel (matches Mologiz Pembelian / Penjualan reference) */}
-      {filters ? (
-        <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-blue-100/90 bg-[#EFF6FF]/75 p-3.5 shadow-[0_1px_6px_rgba(234,88,12,0.03)]">
-          {filters}
-        </div>
-      ) : null}
+  const hasToolbar = Boolean(onSearchChange || filters || actions);
 
-      {/* Search + Actions Toolbar */}
-      {(onSearchChange || actions) && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  return (
+    <div className="space-y-3">
+      {hasToolbar ? (
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-1 flex-wrap items-center gap-2">
             {onSearchChange ? (
-              <div className="flex w-full items-center gap-2 sm:w-auto">
-                <div className="relative flex-1 sm:w-72">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    value={localSearch}
-                    onChange={(e) => setLocalSearch(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        onSearchChange(localSearch);
-                      }
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Input
+                  value={localSearch}
+                  onChange={(e) => setLocalSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      onSearchChange(localSearch);
+                    }
+                  }}
+                  placeholder={searchPlaceholder}
+                  className="pl-8.5 pr-7"
+                  aria-label={searchPlaceholder}
+                />
+                {localSearch ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocalSearch('');
+                      onSearchChange('');
                     }}
-                    placeholder={searchPlaceholder}
-                    className="rounded-full border-slate-200/80 bg-slate-100/80 pl-10 focus-visible:bg-white"
-                    aria-label={searchPlaceholder}
-                  />
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => onSearchChange(localSearch)}
-                  className="h-9 shrink-0 rounded-full px-4"
-                >
-                  Cari
-                </Button>
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Hapus pencarian"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
               </div>
             ) : null}
+            {filters}
           </div>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
-      )}
+      ) : null}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <div className="relative">
           {isFetching && !isLoading ? (
-            <div className="absolute right-3 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-blue-600/95 px-2.5 py-1 text-xs font-medium text-white shadow-sm">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Memperbarui...
+            <div className="absolute right-3 top-2 z-10 flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 shadow-xs">
+              <Loader2 className="h-3 w-3 animate-spin text-slate-500" />
+              Memuat
             </div>
           ) : null}
 
-          {/* DESKTOP VIEW: Full Horizontal Table (md and up) */}
+          {/* Desktop table */}
           <div className="hidden md:block">
             <Table>
               <TableHeader>
@@ -200,15 +197,15 @@ export function DataTable<TData>({
                             <button
                               type="button"
                               onClick={header.column.getToggleSortingHandler()}
-                              className="inline-flex items-center gap-1.5 font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                              className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
                             >
                               {flexRender(header.column.columnDef.header, header.getContext())}
                               {sorted === 'asc' ? (
-                                <ArrowUp className="h-3.5 w-3.5 text-blue-600" />
+                                <ArrowUp className="h-3.5 w-3.5 text-slate-900" />
                               ) : sorted === 'desc' ? (
-                                <ArrowDown className="h-3.5 w-3.5 text-blue-600" />
+                                <ArrowDown className="h-3.5 w-3.5 text-slate-900" />
                               ) : (
-                                <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
+                                <ArrowUpDown className="h-3 w-3 text-slate-400" />
                               )}
                             </button>
                           ) : (
@@ -227,43 +224,30 @@ export function DataTable<TData>({
                     <TableRow key={`skeleton-${idx}`}>
                       {columns.map((_col, colIdx) => (
                         <TableCell key={`skeleton-cell-${idx}-${colIdx}`}>
-                          <div className="h-4 w-full animate-pulse rounded bg-slate-200" />
+                          <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
                         </TableCell>
                       ))}
                     </TableRow>
                   ))
                 ) : isError ? (
                   <TableRow>
-                    <TableCell colSpan={columns.length} className="py-12 text-center">
-                      <div className="mx-auto flex max-w-md flex-col items-center gap-3">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600">
-                          <AlertCircle className="h-6 w-6" />
-                        </div>
-                        <div>
-                          <p className="font-medium text-slate-900">Terjadi Kesalahan</p>
-                          <p className="mt-1 text-sm text-slate-500">{errorMessage}</p>
-                        </div>
-                        {onRetry ? (
-                          <Button variant="outline" size="sm" onClick={onRetry}>
-                            <RefreshCw className="h-4 w-4" />
-                            Coba Lagi
-                          </Button>
-                        ) : null}
-                      </div>
+                    <TableCell colSpan={columns.length} className="py-10 text-center">
+                      <p className="text-sm text-rose-700">{errorMessage}</p>
+                      {onRetry ? (
+                        <Button variant="outline" size="sm" onClick={onRetry} className="mt-2.5">
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Coba lagi
+                        </Button>
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 ) : table.getRowModel().rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={columns.length} className="py-12 text-center">
-                      <div className="mx-auto flex max-w-md flex-col items-center gap-2.5">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                          <Inbox className="h-6 w-6" />
-                        </div>
-                        <div>
-                          <p className="font-medium text-slate-900">{emptyTitle}</p>
-                          <p className="mt-1 text-sm text-slate-500">{emptyDescription}</p>
-                        </div>
-                      </div>
+                    <TableCell colSpan={columns.length} className="py-10 text-center">
+                      <p className="text-sm text-slate-500">{emptyTitle}</p>
+                      {emptyDescription ? (
+                        <p className="mt-0.5 text-xs text-slate-400">{emptyDescription}</p>
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -281,37 +265,31 @@ export function DataTable<TData>({
             </Table>
           </div>
 
-          {/* MOBILE VIEW: Touch-Friendly Stacked Card List (below md) */}
-          <div className="divide-y divide-slate-100 md:hidden">
+          {/* Mobile stacked list */}
+          <div className="divide-y divide-slate-200 md:hidden">
             {isLoading ? (
               Array.from({ length: 4 }).map((_, idx) => (
-                <div key={`m-skel-${idx}`} className="space-y-2.5 p-4">
-                  <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200" />
+                <div key={`m-skel-${idx}`} className="space-y-2 p-3.5">
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" />
                   <div className="h-3.5 w-full animate-pulse rounded bg-slate-100" />
-                  <div className="h-3.5 w-1/2 animate-pulse rounded bg-slate-100" />
                 </div>
               ))
             ) : isError ? (
               <div className="p-6 text-center">
-                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-rose-50 text-rose-600">
-                  <AlertCircle className="h-5 w-5" />
-                </div>
-                <p className="mt-2 text-sm font-semibold text-slate-900">Terjadi Kesalahan</p>
-                <p className="mt-1 text-xs text-slate-500">{errorMessage}</p>
+                <p className="text-sm text-rose-700">{errorMessage}</p>
                 {onRetry ? (
-                  <Button variant="outline" size="sm" onClick={onRetry} className="mt-3">
+                  <Button variant="outline" size="sm" onClick={onRetry} className="mt-2.5">
                     <RefreshCw className="h-3.5 w-3.5" />
-                    Coba Lagi
+                    Coba lagi
                   </Button>
                 ) : null}
               </div>
             ) : table.getRowModel().rows.length === 0 ? (
               <div className="p-8 text-center">
-                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                  <Inbox className="h-5 w-5" />
-                </div>
-                <p className="mt-2 text-sm font-semibold text-slate-900">{emptyTitle}</p>
-                <p className="mt-1 text-xs text-slate-500">{emptyDescription}</p>
+                <p className="text-sm text-slate-500">{emptyTitle}</p>
+                {emptyDescription ? (
+                  <p className="mt-0.5 text-xs text-slate-400">{emptyDescription}</p>
+                ) : null}
               </div>
             ) : (
               table.getRowModel().rows.map((row) => {
@@ -324,10 +302,10 @@ export function DataTable<TData>({
                   typeof lastHeader === 'string' && /aksi|action|opsi/i.test(lastHeader);
 
                 return (
-                  <div key={row.id} className="space-y-2.5 bg-white p-4 transition-colors active:bg-blue-50/40">
+                  <div key={row.id} className="space-y-2 bg-white p-3.5">
                     {primaryCell ? (
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1 text-[13px] font-semibold text-slate-900">
+                        <div className="min-w-0 flex-1 text-sm font-medium text-slate-900">
                           {flexRender(primaryCell.column.columnDef.cell, primaryCell.getContext())}
                         </div>
                         {lastCell && lastIsAction ? (
@@ -338,18 +316,16 @@ export function DataTable<TData>({
                       </div>
                     ) : null}
 
-                    <div className="grid grid-cols-1 gap-1.5 rounded-xl bg-slate-50/80 p-3 text-xs">
+                    <div className="space-y-1 border-t border-slate-100 pt-2 text-xs">
                       {(lastCell && !lastIsAction ? [...detailCells, lastCell] : detailCells).map((cell) => {
                         const headerDef = cell.column.columnDef.header;
                         const label = typeof headerDef === 'string' ? headerDef : cell.column.id;
                         return (
                           <div
                             key={cell.id}
-                            className="flex items-start justify-between gap-3 border-b border-slate-100/90 pb-1.5 last:border-b-0 last:pb-0"
+                            className="flex items-start justify-between gap-3"
                           >
-                            <span className="shrink-0 text-[11px] font-medium text-slate-500">
-                              {label}
-                            </span>
+                            <span className="shrink-0 text-slate-500">{label}</span>
                             <div className="min-w-0 text-right text-slate-800">
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </div>
@@ -364,74 +340,75 @@ export function DataTable<TData>({
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-slate-100 bg-white px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-slate-500">
-            Menampilkan <span className="font-semibold text-slate-900">{data.length}</span> dari{' '}
-            <span className="font-semibold text-slate-900">{totalItems}</span> data
-          </p>
+        {(onPageChange || totalItems > 0) ? (
+          <div className="flex flex-col gap-2 border-t border-slate-200 bg-slate-50/50 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-slate-500">
+              {data.length} dari {totalItems}
+            </p>
 
-          {onPageChange ? (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => onPageChange(1)}
-                disabled={currentPage <= 1 || isLoading}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
-                aria-label="Halaman pertama"
-              >
-                <ChevronsLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-                disabled={currentPage <= 1 || isLoading}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
-                aria-label="Sebelumnya"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
+            {onPageChange && totalPages > 1 ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onPageChange(1)}
+                  disabled={currentPage <= 1 || isLoading}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                  aria-label="Halaman pertama"
+                >
+                  <ChevronsLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+                  disabled={currentPage <= 1 || isLoading}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                  aria-label="Sebelumnya"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
 
-              {pageNumbers.map((num) => {
-                const isActive = num === currentPage;
-                return (
-                  <button
-                    key={num}
-                    type="button"
-                    onClick={() => onPageChange(num)}
-                    disabled={isLoading}
-                    className={cn(
-                      'flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-semibold transition-all cursor-pointer',
-                      isActive
-                        ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-sm shadow-blue-600/30'
-                        : 'text-slate-600 hover:bg-blue-50 hover:text-blue-600',
-                    )}
-                  >
-                    {num}
-                  </button>
-                );
-              })}
+                {pageNumbers.map((num) => {
+                  const isActive = num === currentPage;
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => onPageChange(num)}
+                      disabled={isLoading}
+                      className={cn(
+                        'flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors cursor-pointer',
+                        isActive
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900',
+                      )}
+                    >
+                      {num}
+                    </button>
+                  );
+                })}
 
-              <button
-                type="button"
-                onClick={() => onPageChange(Math.min(totalPages || 1, currentPage + 1))}
-                disabled={currentPage >= totalPages || totalPages === 0 || isLoading}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
-                aria-label="Berikutnya"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onPageChange(Math.max(1, totalPages))}
-                disabled={currentPage >= totalPages || totalPages === 0 || isLoading}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
-                aria-label="Halaman terakhir"
-              >
-                <ChevronsRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : null}
-        </div>
+                <button
+                  type="button"
+                  onClick={() => onPageChange(Math.min(totalPages || 1, currentPage + 1))}
+                  disabled={currentPage >= totalPages || totalPages === 0 || isLoading}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                  aria-label="Berikutnya"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPageChange(Math.max(1, totalPages))}
+                  disabled={currentPage >= totalPages || totalPages === 0 || isLoading}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                  aria-label="Halaman terakhir"
+                >
+                  <ChevronsRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );

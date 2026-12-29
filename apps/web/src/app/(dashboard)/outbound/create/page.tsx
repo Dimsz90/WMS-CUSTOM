@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowUpFromLine, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BarcodeScanInput } from '@/components/shared/barcode-scanner';
+import { PageHeader } from '@/components/shared/page-header';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -112,9 +113,9 @@ function OutboundItemRowEditor({
   }, [row.itemId, available, balancesQuery.isLoading]);
 
   return (
-    <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200/70 bg-slate-50/60 p-3 sm:grid-cols-12 sm:items-end">
+    <div className="grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-12 sm:items-end">
       <div className="sm:col-span-4">
-        <Label className="text-[11px]">Item / SKU *</Label>
+        <Label className="text-xs">Item *</Label>
         <AsyncSearchableSelect<ItemOption>
           value={row.itemId}
           initialLabel={row.itemLabel || undefined}
@@ -128,8 +129,8 @@ function OutboundItemRowEditor({
             })
           }
           endpoint="/items"
-          placeholder="Cari & Pilih Item..."
-          searchPlaceholder="Ketik SKU, barcode, atau nama..."
+          placeholder="Pilih item..."
+          searchPlaceholder="Cari SKU atau nama..."
           required
           mapOption={(it) => ({
             value: it.id,
@@ -139,7 +140,7 @@ function OutboundItemRowEditor({
         />
       </div>
       <div className="sm:col-span-4">
-        <Label className="text-[11px]">Bin Sumber (Stok Tersedia) *</Label>
+        <Label className="text-xs">Bin Sumber *</Label>
         <SearchableSelect
           value={row.balanceId}
           onChange={(balId) => {
@@ -154,10 +155,10 @@ function OutboundItemRowEditor({
             !row.itemId
               ? 'Pilih item dulu...'
               : balancesQuery.isLoading
-                ? 'Memuat stok bin...'
+                ? 'Memuat bin...'
                 : available.length === 0
-                  ? 'Stok tersedia kosong'
-                  : 'Pilih Bin Sumber...'
+                  ? 'Stok kosong'
+                  : 'Pilih bin...'
           }
           searchPlaceholder="Cari bin atau batch..."
           required
@@ -172,7 +173,7 @@ function OutboundItemRowEditor({
         />
       </div>
       <div className="sm:col-span-1">
-        <Label className="text-[11px]">Qty *</Label>
+        <Label className="text-xs">Qty *</Label>
         <Input
           type="number"
           min="0.001"
@@ -185,11 +186,10 @@ function OutboundItemRowEditor({
       </div>
       <div className="flex items-end gap-1.5 sm:col-span-3">
         <div className="flex-1">
-          <Label className="text-[11px]">Catatan</Label>
+          <Label className="text-xs">Catatan</Label>
           <Input
             value={row.notes}
             onChange={(e) => onChange({ notes: e.target.value })}
-            placeholder="Opsional"
             className="h-9 text-xs"
           />
         </div>
@@ -197,7 +197,7 @@ function OutboundItemRowEditor({
           <button
             type="button"
             onClick={onRemove}
-            className="mb-1 p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+            className="mb-1 cursor-pointer p-1.5 text-slate-400 hover:text-rose-600"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -222,7 +222,7 @@ export default function CreateOutboundMovementPage() {
     mutationFn: () => {
       const valid = rows.filter((r) => r.itemId && r.binId && r.qty > 0);
       if (valid.length === 0) {
-        throw new Error('Lengkapi minimal 1 baris item dan Bin sumber.');
+        throw new Error('Lengkapi minimal 1 baris item dan bin sumber.');
       }
       return apiClient.post('/outbound-movements', {
         movementKind: 'DIRECT_OUTBOUND',
@@ -241,7 +241,7 @@ export default function CreateOutboundMovementPage() {
       });
     },
     onSuccess: () => {
-      toast.success('Barang Keluar berhasil dicatat & stok gudang telah dipotong.');
+      toast.success('Barang keluar disimpan.');
       queryClient.invalidateQueries({ queryKey: ['outbound-movements'] });
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
@@ -253,7 +253,7 @@ export default function CreateOutboundMovementPage() {
           ? err.message
           : err instanceof Error
             ? err.message
-            : 'Gagal menyimpan Barang Keluar.',
+            : 'Gagal menyimpan barang keluar.',
       ),
   });
 
@@ -269,7 +269,7 @@ export default function CreateOutboundMovementPage() {
       const exact =
         res.data.find((it) => it.sku.toLowerCase() === cleaned.toLowerCase()) ?? res.data[0];
       if (!exact) {
-        toast.error(`SKU / barcode "${cleaned}" tidak ditemukan.`);
+        toast.error(`SKU "${cleaned}" tidak ditemukan.`);
         return;
       }
       setRows((prev) => {
@@ -286,38 +286,37 @@ export default function CreateOutboundMovementPage() {
         }
         return [...prev, filled];
       });
-      toast.success(`Ditambahkan: ${exact.sku} — ${exact.name}`);
+      toast.success(`Ditambahkan: ${exact.sku}`);
     } catch {
-      toast.error('Gagal mencari SKU dari hasil scan.');
+      toast.error('Gagal mencari SKU.');
     }
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <Link
-          href="/outbound/list"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Kembali ke Daftar Barang Keluar
-        </Link>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Buat Barang Keluar (Outbound Movement)</h1>
-        <p className="text-sm text-slate-500">
-          Catat pengeluaran barang langsung dari Gudang Pusat Kudus (distribusi Non-SO / pengeluaran internal).
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        back={
+          <Link
+            href="/outbound/list"
+            className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Barang Keluar
+          </Link>
+        }
+        title="Buat Barang Keluar"
+      />
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submitMutation.mutate();
         }}
-        className="space-y-5"
+        className="space-y-4"
       >
-        <div className="grid gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <Label>Tujuan Pengeluaran *</Label>
+            <Label>Tujuan *</Label>
             <Select
               value={destinationType}
               onChange={(e) => setDestinationType(e.target.value as 'BARRACK' | 'KEMENHAN' | 'OTHER')}
@@ -329,13 +328,13 @@ export default function CreateOutboundMovementPage() {
           </div>
           {destinationType === 'BARRACK' ? (
             <div>
-              <Label>Pilih Lokasi / Site Tujuan</Label>
+              <Label>Lokasi / Site</Label>
               <AsyncSearchableSelect<CustomerOption>
                 value={customerId}
                 onChange={(val) => setCustomerId(val)}
                 endpoint="/customers"
-                placeholder="Cari & Pilih Lokasi / Site..."
-                searchPlaceholder="Ketik kode atau nama lokasi..."
+                placeholder="Pilih lokasi..."
+                searchPlaceholder="Cari lokasi..."
                 mapOption={(c) => ({ value: c.id, label: `${c.code} — ${c.name}` })}
               />
             </div>
@@ -345,7 +344,7 @@ export default function CreateOutboundMovementPage() {
             <Input
               value={destinationRef}
               onChange={(e) => setDestinationRef(e.target.value)}
-              placeholder="Contoh: SJ-DIST-2026-008"
+              placeholder="SJ-DIST-2026-008"
             />
           </div>
           <div>
@@ -358,24 +357,18 @@ export default function CreateOutboundMovementPage() {
             />
           </div>
           <div className={destinationType === 'BARRACK' ? 'sm:col-span-2 lg:col-span-4' : 'sm:col-span-2 lg:col-span-1'}>
-            <Label>Catatan Pengeluaran</Label>
+            <Label>Catatan</Label>
             <Textarea
               rows={1}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Catatan tambahan (opsional)..."
             />
           </div>
         </div>
 
-        <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5">
+        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Daftar Barang Keluar ({rows.length} baris)</h2>
-              <p className="text-xs text-slate-500">
-                Scan barcode SKU atau pilih manual — Bin dengan stok tersedia akan otomatis dipilih.
-              </p>
-            </div>
+            <h2 className="text-sm font-semibold text-slate-900">Item ({rows.length})</h2>
             <Button
               type="button"
               variant="outline"
@@ -389,7 +382,7 @@ export default function CreateOutboundMovementPage() {
 
           <BarcodeScanInput
             compact
-            placeholder="Scan barcode SKU barang keluar untuk langsung ditambahkan..."
+            placeholder="Scan SKU atau barcode..."
             onScan={(code) => void handleScanSku(code)}
           />
 
@@ -407,7 +400,7 @@ export default function CreateOutboundMovementPage() {
             ))}
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
             <Link href="/outbound/list">
               <Button type="button" variant="outline">
                 Batal
@@ -419,7 +412,7 @@ export default function CreateOutboundMovementPage() {
               ) : (
                 <ArrowUpFromLine className="h-4 w-4" />
               )}
-              Simpan Barang Keluar
+              Simpan
             </Button>
           </div>
         </div>

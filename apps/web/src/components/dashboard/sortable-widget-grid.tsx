@@ -76,7 +76,6 @@ export function SortableWidgetGrid({
   const [draggingId, setDraggingId] = React.useState<DashboardWidgetId | null>(null);
   const [dragOverId, setDragOverId] = React.useState<DashboardWidgetId | null>(null);
 
-  // Build ordered visible widget list
   const widgetMap = React.useMemo(() => {
     const map = new Map<DashboardWidgetId, DashboardWidgetDefinition>();
     for (const w of widgets) map.set(w.id, w);
@@ -96,7 +95,6 @@ export function SortableWidgetGrid({
         result.push(def);
       }
     }
-    // Append any newly added widgets not yet in saved order
     for (const w of widgets) {
       if (!seen.has(w.id) && !hiddenSet.has(w.id) && w.visible) {
         seen.add(w.id);
@@ -106,7 +104,6 @@ export function SortableWidgetGrid({
     return result;
   }, [layout.order, layout.hidden, widgetMap, widgets]);
 
-  // Capture current DOM rects right before any layout mutation (FLIP: First)
   const capturePositions = React.useCallback(() => {
     const nextMap = new Map<string, DOMRect>();
     itemRefs.current.forEach((el, id) => {
@@ -115,7 +112,6 @@ export function SortableWidgetGrid({
     prevRectsRef.current = nextMap;
   }, []);
 
-  // Animate position deltas smoothly after React re-renders (FLIP: Last -> Invert -> Play)
   React.useLayoutEffect(() => {
     const prevRects = prevRectsRef.current;
     if (prevRects.size === 0) return;
@@ -131,7 +127,6 @@ export function SortableWidgetGrid({
 
       el.style.transition = 'none';
       el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-      // Force browser reflow so the inverted transform commits before animating back
       void el.offsetWidth;
 
       el.style.transition = 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)';
@@ -194,7 +189,7 @@ export function SortableWidgetGrid({
   const wideSet = React.useMemo(() => new Set(layout.wide), [layout.wide]);
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {orderedVisibleWidgets.map((widget, idx) => {
         const isDragging = draggingId === widget.id;
         const isDragOver = dragOverId === widget.id && draggingId !== widget.id;
@@ -221,7 +216,6 @@ export function SortableWidgetGrid({
               e.dataTransfer.dropEffect = 'move';
               setDragOverId(widget.id);
 
-              // Throttle live swaps slightly so widgets slide smoothly without flickering
               const now = Date.now();
               const pairKey = `${draggingId}->${widget.id}`;
               if (lastSwapRef.current.pair !== pairKey || now - lastSwapRef.current.at > 260) {
@@ -246,17 +240,16 @@ export function SortableWidgetGrid({
               colSpanClass,
               'relative will-change-transform',
               isEditing &&
-                'rounded-2xl ring-2 ring-dashed ring-blue-300/80 bg-blue-50/20 p-1.5 transition-[box-shadow,opacity,background-color] duration-200',
-              isDragging && 'z-20 scale-[0.985] opacity-65 ring-blue-600 shadow-xl shadow-blue-600/15',
-              isDragOver && 'ring-blue-600 bg-blue-50/50',
+                'rounded-lg border border-dashed border-slate-300 p-1.5 transition-opacity duration-150',
+              isDragging && 'z-20 border-blue-600 opacity-60',
+              isDragOver && 'border-blue-600',
             )}
           >
-            {/* Edit Mode Control Handle Bar */}
             {isEditing ? (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-blue-50 to-amber-50/80 px-3 py-1.5 border border-blue-200/70">
-                <div className="flex min-w-0 items-center gap-2 cursor-grab active:cursor-grabbing">
-                  <GripVertical className="h-4 w-4 shrink-0 text-blue-600" />
-                  <span className="truncate text-[11px] font-bold text-slate-800">
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+                <div className="flex min-w-0 cursor-grab items-center gap-2 active:cursor-grabbing">
+                  <GripVertical className="h-4 w-4 shrink-0 text-slate-400" />
+                  <span className="truncate text-xs font-medium text-slate-700">
                     {widget.label}
                   </span>
                 </div>
@@ -266,8 +259,9 @@ export function SortableWidgetGrid({
                     type="button"
                     onClick={() => nudgeWidget(widget.id, -1)}
                     disabled={idx === 0}
-                    title="Pindah ke atas / kiri"
-                    className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs ring-1 ring-slate-200/80 transition-colors hover:bg-blue-600 hover:text-white disabled:opacity-35 cursor-pointer"
+                    title="Pindah ke atas"
+                    aria-label="Pindah ke atas"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-35"
                   >
                     <ArrowUp className="h-3 w-3" />
                   </button>
@@ -275,20 +269,22 @@ export function SortableWidgetGrid({
                     type="button"
                     onClick={() => nudgeWidget(widget.id, 1)}
                     disabled={idx === orderedVisibleWidgets.length - 1}
-                    title="Pindah ke bawah / kanan"
-                    className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs ring-1 ring-slate-200/80 transition-colors hover:bg-blue-600 hover:text-white disabled:opacity-35 cursor-pointer"
+                    title="Pindah ke bawah"
+                    aria-label="Pindah ke bawah"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-35"
                   >
                     <ArrowDown className="h-3 w-3" />
                   </button>
                   <button
                     type="button"
                     onClick={() => toggleWide(widget.id)}
-                    title={isWide ? 'Kembalikan lebar default' : 'Lebarkan penuh (1 baris)'}
+                    title={isWide ? 'Lebar standar' : 'Lebar penuh'}
+                    aria-label={isWide ? 'Lebar standar' : 'Lebar penuh'}
                     className={cn(
-                      'hidden h-6 w-6 items-center justify-center rounded-lg shadow-2xs ring-1 transition-colors lg:flex cursor-pointer',
+                      'hidden h-6 w-6 cursor-pointer items-center justify-center rounded-md border transition-colors lg:flex',
                       isWide
-                        ? 'bg-blue-600 text-white ring-blue-600'
-                        : 'bg-white text-slate-600 ring-slate-200/80 hover:bg-blue-600 hover:text-white',
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                     )}
                   >
                     {isWide ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
@@ -296,8 +292,9 @@ export function SortableWidgetGrid({
                   <button
                     type="button"
                     onClick={() => toggleHide(widget.id)}
-                    title="Sembunyikan widget ini"
-                    className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-slate-500 shadow-2xs ring-1 ring-slate-200/80 transition-colors hover:bg-rose-500 hover:text-white cursor-pointer"
+                    title="Sembunyikan"
+                    aria-label="Sembunyikan"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-rose-600"
                   >
                     <EyeOff className="h-3 w-3" />
                   </button>
@@ -305,7 +302,6 @@ export function SortableWidgetGrid({
               </div>
             ) : null}
 
-            {/* Widget Content */}
             <div className={cn('h-full', isEditing && 'pointer-events-none select-none')}>
               {widget.render()}
             </div>

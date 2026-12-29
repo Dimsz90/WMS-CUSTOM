@@ -7,21 +7,18 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const variantClasses: Record<NonNullable<ButtonProps['variant']>, string> = {
-  default:
-    'bg-gradient-to-r from-blue-600 to-blue-700 text-white hover:from-blue-700 hover:to-blue-800 active:from-blue-800 active:to-blue-900 border border-blue-600/30 shadow-xs shadow-blue-600/20',
-  secondary:
-    'bg-blue-50 text-blue-700 hover:bg-blue-100/80 border border-blue-200/70',
-  outline:
-    'border border-slate-200/90 bg-white text-slate-700 hover:bg-blue-50/60 hover:border-blue-300 hover:text-blue-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
-  ghost: 'text-slate-700 hover:bg-blue-50/70 hover:text-blue-700',
-  destructive: 'bg-rose-600 text-white hover:bg-rose-700 shadow-xs border border-rose-600/30',
+  default: 'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800',
+  secondary: 'bg-slate-100 text-slate-900 hover:bg-slate-200',
+  outline: 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
+  ghost: 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+  destructive: 'bg-rose-600 text-white hover:bg-rose-700',
 };
 
 const sizeClasses: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'h-9 px-3.5 text-xs font-semibold rounded-full sm:h-8',
-  md: 'h-10 px-4 text-xs font-semibold rounded-full sm:h-9',
-  lg: 'h-11 px-5 text-sm font-semibold rounded-full',
-  icon: 'h-10 w-10 rounded-full sm:h-9 sm:w-9',
+  sm: 'h-9 px-3 text-xs sm:h-8',
+  md: 'h-10 px-3.5 text-sm sm:h-9',
+  lg: 'h-11 px-5 text-sm',
+  icon: 'h-10 w-10 sm:h-8 sm:w-8',
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -31,7 +28,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          'inline-flex touch-manipulation items-center justify-center gap-2 font-medium transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+          'inline-flex shrink-0 cursor-pointer touch-manipulation items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50',
           variantClasses[variant],
           sizeClasses[size],
           className,

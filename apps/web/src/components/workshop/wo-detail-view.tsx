@@ -10,20 +10,18 @@ import {
   Check,
   CheckCircle2,
   Circle,
-  ClipboardList,
   Loader2,
   PackageCheck,
-  PenTool,
   Plus,
   Printer,
   Send,
   Trash2,
-  Wrench,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ItemTypeValue, WorkOrderStatusValue } from '@wms/shared';
 import { BarcodeScanInput, triggerScanHaptic } from '@/components/shared/barcode-scanner';
+import { PageHeader } from '@/components/shared/page-header';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -243,14 +241,14 @@ function EvidenceThumb({
   }, [ev.documentId]);
 
   return (
-    <div className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <div className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white">
       {failed ? (
-        <div className="flex h-28 items-center justify-center bg-slate-50 text-[11px] text-slate-400">
-          Gambar tidak tersedia
+        <div className="flex h-28 items-center justify-center bg-slate-50 text-xs text-slate-400">
+          Tidak tersedia
         </div>
       ) : !src ? (
-        <div className="flex h-28 items-center justify-center bg-slate-50 text-[11px] text-slate-400">
-          Memuat...
+        <div className="flex h-28 items-center justify-center bg-slate-50 text-xs text-slate-400">
+          Memuat…
         </div>
       ) : (
         <button
@@ -266,7 +264,7 @@ function EvidenceThumb({
           />
         </button>
       )}
-      <div className="flex items-center justify-between gap-1 px-2 py-1 text-[10px] text-slate-500">
+      <div className="flex items-center justify-between gap-1 px-2 py-1 text-xs text-slate-500">
         <span className="truncate">{ev.uploadedByName}</span>
         {canDelete ? (
           <button
@@ -413,7 +411,7 @@ function WarehouseIssueRow({
     return (
       <div
         className={cn(
-          'space-y-3 rounded-xl border p-3.5 transition-colors',
+          'space-y-3 rounded-lg border p-3.5 transition-colors',
           justScanned
             ? 'border-emerald-400 bg-emerald-50/70'
             : isVerified
@@ -424,15 +422,15 @@ function WarehouseIssueRow({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <p className="font-mono text-sm font-bold text-slate-900">{reqItem.item.sku}</p>
+              <p className="font-mono text-sm font-semibold text-slate-900">{reqItem.item.sku}</p>
               {!isService ? (
                 isVerified ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
                     <Check className="h-2.5 w-2.5" />
                     Terverifikasi{verifiedCount > 1 ? ` (${verifiedCount}×)` : ''}
                   </span>
                 ) : (
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                  <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
                     Belum dipindai
                   </span>
                 )
@@ -440,29 +438,29 @@ function WarehouseIssueRow({
             </div>
             <p className="mt-0.5 text-xs font-medium text-slate-700">{reqItem.item.name}</p>
             {reqItem.notes ? (
-              <p className="mt-0.5 text-[11px] text-slate-500">Catatan: {reqItem.notes}</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">{reqItem.notes}</p>
             ) : null}
           </div>
-          <div className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-right">
-            <p className="text-[10px] font-medium text-slate-500">Diminta</p>
-            <p className="font-mono text-xs font-bold text-slate-900">
+          <div className="shrink-0 rounded-md border border-slate-200 px-2.5 py-1 text-right">
+            <p className="text-[11px] text-slate-500">Diminta</p>
+            <p className="font-mono text-xs font-semibold text-slate-900">
               {formatNumberID(reqItem.qtyRequested)} {reqItem.item.uomCode}
             </p>
           </div>
         </div>
 
         <div className="space-y-1">
-          <Label className="text-[11px] text-slate-600">Bin Sumber (Stok)</Label>
+          <Label className="text-xs text-slate-600">Bin Sumber</Label>
           {binControl}
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
           <div className="space-y-1">
-            <Label className="text-[11px] text-slate-600">Qty Serah ({reqItem.item.uomCode})</Label>
+            <Label className="text-xs text-slate-600">Qty Serah ({reqItem.item.uomCode})</Label>
             {qtyControl}
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px] text-slate-600">Harga (IDR)</Label>
+            <Label className="text-xs text-slate-600">Harga (IDR)</Label>
             {priceControl}
           </div>
         </div>
@@ -479,22 +477,22 @@ function WarehouseIssueRow({
     >
       <td className="py-3 pr-3 align-top">
         <div className="flex flex-wrap items-center gap-1.5">
-          <p className="font-mono text-xs font-bold text-slate-900">{reqItem.item.sku}</p>
+          <p className="font-mono text-xs font-semibold text-slate-900">{reqItem.item.sku}</p>
           {!isService ? (
             isVerified ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
                 <Check className="h-2.5 w-2.5" />
                 Terverifikasi{verifiedCount > 1 ? ` (${verifiedCount}×)` : ''}
               </span>
             ) : (
-              <span className="text-[10px] font-medium text-slate-400">Belum dipindai</span>
+              <span className="text-[11px] text-slate-400">Belum dipindai</span>
             )
           ) : null}
         </div>
         <p className="text-xs text-slate-600">{reqItem.item.name}</p>
-        {reqItem.notes ? <p className="mt-0.5 text-[11px] text-slate-400">Catatan: {reqItem.notes}</p> : null}
+        {reqItem.notes ? <p className="mt-0.5 text-[11px] text-slate-400">{reqItem.notes}</p> : null}
       </td>
-      <td className="py-3 pr-3 align-top font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
+      <td className="py-3 pr-3 align-top font-mono text-xs font-medium text-slate-800 whitespace-nowrap">
         {formatNumberID(reqItem.qtyRequested)} {reqItem.item.uomCode}
       </td>
       <td className="py-3 pr-3 align-top min-w-[220px]">{binControl}</td>
@@ -594,10 +592,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
 
       if (!matched) {
         triggerScanHaptic('error');
-        setScanError(
-          `Kode "${rawCode}" tidak terdaftar pada permintaan sparepart WO ini. Periksa kembali barang fisik di rak.`,
-        );
-        toast.error('Barang tidak sesuai daftar WO ini.');
+        setScanError(`Kode "${rawCode}" tidak ada dalam permintaan WO ini.`);
+        toast.error('Barang tidak sesuai WO.');
         return;
       }
 
@@ -716,7 +712,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
       });
     },
     onSuccess: (updated) => {
-      toast.success('Permintaan part dikirim ke Staff Gudang (Status: Menunggu Part).');
+      toast.success('Permintaan part dikirim.');
       setRequestRows([{ key: `${Date.now()}`, itemId: '', uomCode: '', qtyRequested: 1, notes: '' }]);
       invalidateAll(updated);
     },
@@ -731,7 +727,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
       );
       if (unscanned.length > 0) {
         throw new Error(
-          `Pindai barcode/QR semua sparepart fisik terlebih dahulu (${unscanned.map((u) => u.item.sku).join(', ')}).`,
+          `Pindai barcode semua sparepart fisik terlebih dahulu (${unscanned.map((u) => u.item.sku).join(', ')}).`,
         );
       }
       const items = pendingRequests.map((pr) => issueMap[pr.id]).filter(Boolean);
@@ -746,7 +742,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
       });
     },
     onSuccess: (updated) => {
-      toast.success('Sparepart berhasil diserahkan dan stok gudang telah dipotong. Status WO kini Dikerjakan (PIC: Mekanik).');
+      toast.success('Sparepart diserahkan.');
       invalidateAll(updated);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyerahkan part.'),
@@ -762,7 +758,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
         unitPrice: servicePrice,
       }),
     onSuccess: async () => {
-      toast.success('Jasa servis ditambahkan ke Work Order.');
+      toast.success('Jasa ditambahkan.');
       setServiceItemId('');
       setServiceQty(1);
       setServicePrice(0);
@@ -776,7 +772,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
     mutationFn: (evidenceId: string) =>
       apiClient.delete<WoDetailRecord>(`/work-orders/${wo.id}/evidences/${evidenceId}`),
     onSuccess: (updated) => {
-      toast.success('Foto dokumentasi dihapus.');
+      toast.success('Foto dihapus.');
       invalidateAll(updated);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menghapus foto.'),
@@ -791,7 +787,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
         barrackSignature: barrackSignature,
       }),
     onSuccess: (updated) => {
-      toast.success('Tanda tangan BAST (Mekanik & PIC Lokasi) berhasil disimpan.');
+      toast.success('Tanda tangan BAST disimpan.');
       invalidateAll(updated);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyimpan tanda tangan.'),
@@ -822,7 +818,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
         stage,
         caption: caption ?? null,
       });
-      toast.success(`Foto ${stage} berhasil diambil & disimpan.`);
+      toast.success(`Foto ${stage} disimpan.`);
       setCameraStage(null);
       invalidateAll(updated);
     } catch (err) {
@@ -857,96 +853,90 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
   return (
     <>
       <div className="space-y-5">
-        {/* Top Page Header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
+        <PageHeader
+          back={
             <Link
               href="/workshop"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition-colors hover:text-blue-600"
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Kembali ke Daftar Work Order
+              Work Order
             </Link>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-mono text-2xl font-bold text-slate-900">{wo.woNumber}</h1>
-              <Badge variant={WO_BADGE[wo.status]}>{currentMeta.label}</Badge>
-            </div>
-            <p className="text-xs text-slate-500">
-              Dibuat {formatDateTimeID(wo.createdAt)} · {wo.customer.name}
-              {wo.itemUnit?.plateNumber ? ` · Plat ${wo.itemUnit.plateNumber}` : ''}
-              {wo.itemUnit ? ` · VIN ${wo.itemUnit.vinNo}` : ''}
-            </p>
-          </div>
+          }
+          title={<span className="font-mono">{wo.woNumber}</span>}
+          meta={<Badge variant={WO_BADGE[wo.status]}>{currentMeta.label}</Badge>}
+          description={`${formatDateTimeID(wo.createdAt)} · ${wo.customer.name}`}
+          actions={
+            <>
+              {wo.status === 'OPEN' && canUpdate && isMechanicRole ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => statusMutation.mutate({ status: 'IN_PROGRESS' })}
+                  disabled={statusMutation.isPending}
+                >
+                  Mulai Tanpa Part
+                </Button>
+              ) : null}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {wo.status === 'OPEN' && canUpdate && isMechanicRole ? (
+              {wo.status === 'IN_PROGRESS' && canUpdate && isMechanicRole ? (
+                <Button
+                  size="sm"
+                  disabled={!canComplete || statusMutation.isPending}
+                  onClick={() => statusMutation.mutate({ status: 'COMPLETED' })}
+                  title={
+                    !canComplete
+                      ? 'Wajib Foto BEFORE, Foto AFTER, serta TTD Mekanik & PIC Lokasi'
+                      : 'Tandai Work Order selesai'
+                  }
+                >
+                  {statusMutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  Selesaikan WO
+                </Button>
+              ) : null}
+
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => statusMutation.mutate({ status: 'IN_PROGRESS' })}
-                disabled={statusMutation.isPending}
-              >
-                Mulai Tanpa Part
-              </Button>
-            ) : null}
-
-            {wo.status === 'IN_PROGRESS' && canUpdate && isMechanicRole ? (
-              <Button
-                size="sm"
-                disabled={!canComplete || statusMutation.isPending}
-                onClick={() => statusMutation.mutate({ status: 'COMPLETED' })}
-                title={
-                  !canComplete
-                    ? 'Wajib Foto BEFORE, Foto AFTER, serta TTD Mekanik & PIC Lokasi'
-                    : 'Tandai Work Order selesai'
+                onClick={() =>
+                  printWorkOrderDocument({
+                    woNumber: wo.woNumber,
+                    status: wo.status,
+                    createdAt: wo.createdAt,
+                    customerCode: wo.customer.code,
+                    customerName: wo.customer.name,
+                    plateNumber: wo.itemUnit?.plateNumber ?? null,
+                    vinNo: wo.itemUnit?.vinNo ?? null,
+                    unitColor: wo.itemUnit?.color ?? null,
+                    mechanicName: wo.mechanic?.fullName ?? null,
+                    complaintNotes: wo.complaintNotes,
+                    hidePrices,
+                    signatures: wo.signatures ?? null,
+                    items: wo.items.map((it) => ({
+                      sku: it.item.sku,
+                      name: it.item.name,
+                      itemType: it.item.itemType,
+                      binCode: it.bin?.code ?? null,
+                      batchNo: it.batchNo ?? '',
+                      qtyUsed: Number(it.qtyUsed),
+                      unitPrice: it.unitPrice !== null ? Number(it.unitPrice) : null,
+                    })),
+                  })
                 }
               >
-                {statusMutation.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                )}
-                Selesaikan WO
+                <Printer className="h-3.5 w-3.5" />
+                Cetak WO
               </Button>
-            ) : null}
+            </>
+          }
+        />
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                printWorkOrderDocument({
-                  woNumber: wo.woNumber,
-                  status: wo.status,
-                  createdAt: wo.createdAt,
-                  customerCode: wo.customer.code,
-                  customerName: wo.customer.name,
-                  plateNumber: wo.itemUnit?.plateNumber ?? null,
-                  vinNo: wo.itemUnit?.vinNo ?? null,
-                  unitColor: wo.itemUnit?.color ?? null,
-                  mechanicName: wo.mechanic?.fullName ?? null,
-                  complaintNotes: wo.complaintNotes,
-                  hidePrices,
-                  signatures: wo.signatures ?? null,
-                  items: wo.items.map((it) => ({
-                    sku: it.item.sku,
-                    name: it.item.name,
-                    itemType: it.item.itemType,
-                    binCode: it.bin?.code ?? null,
-                    batchNo: it.batchNo ?? '',
-                    qtyUsed: Number(it.qtyUsed),
-                    unitPrice: it.unitPrice !== null ? Number(it.unitPrice) : null,
-                  })),
-                })
-              }
-            >
-              <Printer className="h-3.5 w-3.5" />
-              Cetak WO
-            </Button>
-          </div>
-        </div>
-
-        {/* 1. 4-Step Progress Bar & Active Owner Strip */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5">
+        {/* 1. 4-Step Progress Bar */}
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
           <div className="grid grid-cols-4 gap-2">
             {STEPS.map((st, idx) => {
               const stepNum = idx + 1;
@@ -964,28 +954,28 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                   ) : null}
                   <div
                     className={cn(
-                      'relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-colors',
+                      'relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-colors',
                       isDone
                         ? 'bg-emerald-600 text-white'
                         : isActive
-                          ? 'bg-blue-600 text-white ring-4 ring-blue-100'
+                          ? 'bg-blue-600 text-white'
                           : 'border border-slate-300 bg-white text-slate-400',
                     )}
                   >
-                    {isDone ? <Check className="h-3.5 w-3.5 stroke-[2.75]" /> : stepNum}
+                    {isDone ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : stepNum}
                   </div>
                   <p
                     className={cn(
-                      'mt-1.5 text-xs font-bold leading-tight',
-                      isActive ? 'text-slate-950' : isDone ? 'text-emerald-700' : 'text-slate-400',
+                      'mt-1.5 text-xs font-semibold leading-tight',
+                      isActive ? 'text-slate-900' : isDone ? 'text-emerald-700' : 'text-slate-400',
                     )}
                   >
                     {st.title}
                   </p>
                   <p
                     className={cn(
-                      'text-[11px] font-medium',
-                      isActive ? 'text-blue-600' : 'text-slate-400',
+                      'text-[11px]',
+                      isActive ? 'font-medium text-blue-600' : 'text-slate-400',
                     )}
                   >
                     {st.owner}
@@ -995,33 +985,11 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
             })}
           </div>
 
-          <div
-            className={cn(
-              'mt-4 flex flex-col gap-2 rounded-xl border-l-4 px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
-              wo.status === 'COMPLETED'
-                ? 'border-l-emerald-600 bg-emerald-50/40'
-                : wo.status === 'WAITING_PARTS'
-                  ? 'border-l-amber-500 bg-amber-50/50'
-                  : 'border-l-blue-600 bg-blue-50/40',
-            )}
-          >
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-slate-900">
-                  Tahap Saat Ini: {currentMeta.label}
-                </span>
-                <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800 ring-1 ring-slate-200">
-                  {wo.status === 'COMPLETED' ? 'Selesai · Arsip' : `PIC Tahap: ${currentMeta.owner}`}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-slate-600">{currentMeta.description}</p>
+          {wo.status === 'IN_PROGRESS' && !canComplete ? (
+            <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Syarat selesai: Foto Before ({beforeEvidences.length}/1) · Foto After ({afterEvidences.length}/1) · TTD BAST ({hasDualSignatures ? 'Lengkap' : 'Belum'})
             </div>
-            {wo.status === 'IN_PROGRESS' && !canComplete ? (
-              <span className="shrink-0 text-[11px] font-semibold text-amber-700">
-                Wajib: Foto Before ({beforeEvidences.length}/1) · After ({afterEvidences.length}/1) · Dual TTD ({hasDualSignatures ? 'Lengkap' : 'Belum'})
-              </span>
-            ) : null}
-          </div>
+          ) : null}
         </div>
 
         {/* 2. Two-Column Main Workspace */}
@@ -1030,22 +998,12 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
           <div className="space-y-5 lg:col-span-8">
             {/* Warehouse Handover Panel (when pending part requests exist) */}
             {pendingRequests.length > 0 ? (
-              <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 bg-amber-50/70 px-5 py-3.5">
-                  <div className="flex items-center gap-2.5">
-                    <PackageCheck className="h-4 w-4 text-amber-700" />
-                    <div>
-                      <h2 className="text-sm font-bold text-slate-900">
-                        Permintaan Sparepart Menunggu Serah Terima ({pendingRequests.length})
-                      </h2>
-                      <p className="text-xs text-slate-600">
-                        {isWarehouseRole
-                          ? 'Pilih Bin Sumber untuk tiap part lalu klik Serahkan Part agar stok terpotong & WO lanjut ke Mekanik.'
-                          : 'Menunggu Staff Gudang menyiapkan dan menyerahkan part di bawah ini.'}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge variant="warning">Tugas: Staff Gudang</Badge>
+              <div className="overflow-hidden rounded-lg border border-amber-200 bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-3">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Permintaan Sparepart ({pendingRequests.length})
+                  </h2>
+                  <Badge variant="warning">PIC: Gudang</Badge>
                 </div>
 
                 {isWarehouseRole && canUpdate ? (
@@ -1054,31 +1012,24 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       e.preventDefault();
                       issuePartsMutation.mutate();
                     }}
-                    className="p-5"
+                    className="p-4"
                   >
                     {physicalPendingRequests.length > 0 ? (
-                      <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-semibold text-slate-900">
-                              Verifikasi Scan Pengambilan Barang (Picking)
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              Pindai barcode/QR barang dari rak untuk memastikan kecocokan dengan permintaan WO ini.
-                            </p>
-                          </div>
+                      <div className="mb-4 space-y-2 border-b border-slate-200 pb-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-slate-900">Verifikasi Scan Picking</p>
                           <span
                             className={cn(
-                              'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+                              'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium',
                               verifiedPhysicalCount === physicalPendingRequests.length
-                                ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-                                : 'bg-white text-slate-600 ring-slate-200',
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'border-slate-200 bg-white text-slate-600',
                             )}
                           >
                             {verifiedPhysicalCount === physicalPendingRequests.length ? (
                               <Check className="h-3 w-3" />
                             ) : null}
-                            Terverifikasi: {verifiedPhysicalCount} / {physicalPendingRequests.length} item
+                            {verifiedPhysicalCount} / {physicalPendingRequests.length} terverifikasi
                           </span>
                         </div>
                         <BarcodeScanInput
@@ -1086,11 +1037,11 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                           continuous
                           allowSoftKeyboardToggle
                           scanStatusText={`Terverifikasi: ${verifiedPhysicalCount} / ${physicalPendingRequests.length} item`}
-                          placeholder="Pindai barcode/QR SKU barang dari rak (USB / kamera / handheld)..."
+                          placeholder="Scan atau ketik SKU / barcode…"
                           onScan={handlePickingScan}
                         />
                         {scanError ? (
-                          <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                          <div className="flex items-start justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                             <div className="flex items-start gap-2">
                               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                               <span>{scanError}</span>
@@ -1150,11 +1101,11 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     {/* Desktop / Tablet Table View */}
                     <div className="hidden overflow-x-auto md:block">
                       <table className="w-full text-left">
-                        <thead className="border-b border-slate-200 text-[11px] font-bold text-slate-500">
+                        <thead className="border-b border-slate-200 text-xs font-medium text-slate-500">
                           <tr>
-                            <th className="pb-2.5 pr-3">Sparepart Diminta</th>
+                            <th className="pb-2.5 pr-3">Sparepart</th>
                             <th className="pb-2.5 pr-3">Diminta</th>
-                            <th className="pb-2.5 pr-3">Bin Sumber (Stok)</th>
+                            <th className="pb-2.5 pr-3">Bin Sumber</th>
                             <th className="pb-2.5 pr-2">Qty Serah</th>
                             <th className="pb-2.5">Harga (IDR)</th>
                           </tr>
@@ -1197,20 +1148,16 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                         </tbody>
                       </table>
                     </div>
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
                       {physicalPendingRequests.length > 0 ? (
                         <p className="text-xs text-slate-500">
                           {allPhysicalScanned ? (
                             <span className="font-medium text-emerald-700">
-                              Semua item fisik terverifikasi scan ({verifiedPhysicalCount}/{physicalPendingRequests.length}) — siap diserahkan.
+                              Scan lengkap ({verifiedPhysicalCount}/{physicalPendingRequests.length}).
                             </span>
                           ) : (
                             <span>
-                              Wajib pindai barcode/QR semua item fisik (
-                              <span className="font-semibold text-slate-800">
-                                {verifiedPhysicalCount}/{physicalPendingRequests.length}
-                              </span>
-                              ) sebelum menyerahkan part.
+                              Wajib scan fisik ({verifiedPhysicalCount}/{physicalPendingRequests.length}).
                             </span>
                           )}
                         </p>
@@ -1226,19 +1173,19 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                         ) : (
                           <PackageCheck className="h-4 w-4" />
                         )}
-                        Serahkan Part &amp; Mulai Kerja (Dikerjakan)
+                        Serahkan Part
                       </Button>
                     </div>
                   </form>
                 ) : (
-                  <div className="divide-y divide-slate-100 px-5 py-2 text-xs">
+                  <div className="divide-y divide-slate-100 px-4 py-2 text-xs">
                     {pendingRequests.map((pr) => (
                       <div key={pr.id} className="flex items-center justify-between py-2.5">
                         <div>
-                          <span className="font-mono font-bold text-slate-900">{pr.item.sku}</span>
+                          <span className="font-mono font-semibold text-slate-900">{pr.item.sku}</span>
                           <span className="ml-2 text-slate-600">{pr.item.name}</span>
                           {pr.notes ? (
-                            <p className="text-[11px] text-slate-400">Catatan: {pr.notes}</p>
+                            <p className="text-[11px] text-slate-400">{pr.notes}</p>
                           ) : null}
                         </div>
                         <span className="font-mono font-semibold text-amber-800">
@@ -1251,19 +1198,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
               </div>
             ) : null}
 
-            {/* Usulan Sparepart dari PIC Lokasi (untuk dianalisa Mekanik) */}
+            {/* Usulan Sparepart dari PIC Lokasi */}
             {suggestedParts.length > 0 ? (
-              <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4">
+              <div className="rounded-lg border border-slate-200 bg-white p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                      <ClipboardList className="h-4 w-4 text-blue-600" />
-                      Usulan Sparepart dari Pengajuan Lokasi ({suggestedParts.length})
-                    </h2>
-                    <p className="text-[11px] text-slate-600">
-                      Daftar ini diajukan saat pembuatan WO untuk dianalisa Mekanik sebelum diajukan resmi ke Gudang Kudus.
-                    </p>
-                  </div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Usulan Sparepart ({suggestedParts.length})
+                  </h2>
                   {(wo.status === 'OPEN' || wo.status === 'IN_PROGRESS') && canUpdate && isMechanicRole ? (
                     <Button
                       type="button"
@@ -1280,22 +1221,22 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                             notes: sp.notes ?? '',
                           })),
                         );
-                        toast.info('Usulan part dimuat ke form permintaan. Silakan tinjau atau sesuaikan.');
+                        toast.info('Usulan part dimuat.');
                       }}
                     >
-                      Muat ke Form Permintaan
+                      Muat ke Permintaan
                     </Button>
                   ) : null}
                 </div>
-                <div className="mt-2.5 divide-y divide-blue-100 rounded-xl border border-blue-100 bg-white px-3 text-xs">
+                <div className="mt-3 divide-y divide-slate-100 border-t border-slate-200 pt-1 text-xs">
                   {suggestedParts.map((sp) => (
                     <div key={sp.id} className="flex items-center justify-between gap-2 py-2">
                       <div>
-                        <span className="font-mono font-bold text-slate-900">{sp.item.sku}</span>
+                        <span className="font-mono font-semibold text-slate-900">{sp.item.sku}</span>
                         <span className="ml-2 text-slate-700">{sp.item.name}</span>
-                        {sp.notes ? <p className="text-[11px] text-slate-400">Catatan: {sp.notes}</p> : null}
+                        {sp.notes ? <p className="text-[11px] text-slate-400">{sp.notes}</p> : null}
                       </div>
-                      <span className="font-mono font-semibold text-blue-700 whitespace-nowrap">
+                      <span className="font-mono font-semibold text-slate-800 whitespace-nowrap">
                         {formatNumberID(sp.qtyRequested)} {sp.item.uomCode}
                       </span>
                     </div>
@@ -1311,20 +1252,12 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                   e.preventDefault();
                   requestPartsMutation.mutate();
                 }}
-                className="space-y-3.5 rounded-2xl border border-slate-200/80 bg-white p-5"
+                className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                      <Wrench className="h-4 w-4 text-blue-600" />
-                      {wo.status === 'OPEN'
-                        ? 'Ajukan Permintaan Sparepart ke Gudang'
-                        : 'Ajukan Permintaan Part Tambahan ke Gudang'}
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Pilih sparepart yang dibutuhkan — stok baru dipotong setelah Staff Gudang menyerahkan barang.
-                    </p>
-                  </div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    {wo.status === 'OPEN' ? 'Permintaan Sparepart' : 'Permintaan Sparepart Tambahan'}
+                  </h2>
                   <Button
                     type="button"
                     variant="outline"
@@ -1348,22 +1281,22 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 </div>
 
                 {/* Desktop Column Headers */}
-                <div className="hidden px-3 text-[11px] font-bold uppercase tracking-wide text-slate-500 sm:grid sm:grid-cols-12 sm:gap-2">
-                  <div className="sm:col-span-5">Sparepart / Item *</div>
-                  <div className="sm:col-span-2">Jumlah (Qty) *</div>
+                <div className="hidden text-xs font-medium text-slate-500 sm:grid sm:grid-cols-12 sm:gap-2">
+                  <div className="sm:col-span-5">Sparepart *</div>
+                  <div className="sm:col-span-2">Qty *</div>
                   <div className="sm:col-span-2">Satuan</div>
                   <div className="sm:col-span-3">Catatan</div>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="divide-y divide-slate-100">
                   {requestRows.map((row, idx) => (
                     <div
                       key={row.key}
-                      className="grid grid-cols-1 gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-12 sm:items-center"
+                      className="grid grid-cols-1 gap-2 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-12 sm:items-center"
                     >
                       <div className="sm:col-span-5">
-                        <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
-                          Sparepart / Item *
+                        <Label className="mb-1 block text-xs text-slate-500 sm:hidden">
+                          Sparepart *
                         </Label>
                         <AsyncSearchableSelect<ItemOption>
                           value={row.itemId}
@@ -1384,8 +1317,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                             )
                           }
                           endpoint="/items"
-                          placeholder="Cari & Pilih Sparepart..."
-                          searchPlaceholder="Ketik SKU, barcode, atau nama part..."
+                          placeholder="Pilih sparepart…"
+                          searchPlaceholder="Cari SKU, barcode, atau nama…"
                           required
                           sortItems={(list) => {
                             if (!unitItemId) return list;
@@ -1412,8 +1345,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       </div>
                       <div className="grid grid-cols-2 gap-2 sm:col-span-4 sm:grid-cols-4">
                         <div className="sm:col-span-2">
-                          <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
-                            Jumlah (Qty) *
+                          <Label className="mb-1 block text-xs text-slate-500 sm:hidden">
+                            Qty *
                           </Label>
                           <Input
                             type="number"
@@ -1427,25 +1360,25 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                                 ),
                               )
                             }
-                            placeholder="Qty"
+                            placeholder="1"
                             className="h-9 text-xs"
                             required
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                          <Label className="mb-1 block text-xs text-slate-500 sm:hidden">
                             Satuan
                           </Label>
                           <div
-                            className="flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 font-mono text-xs font-bold text-slate-700"
-                            title={row.uomName || 'Satuan barang (otomatis dari Master Item)'}
+                            className="flex h-9 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 font-mono text-xs font-medium text-slate-700"
+                            title={row.uomName || undefined}
                           >
-                            {row.uomCode || <span className="font-sans font-normal text-slate-400">-</span>}
+                            {row.uomCode || <span className="font-sans font-normal text-slate-400">—</span>}
                           </div>
                         </div>
                       </div>
                       <div className="sm:col-span-3">
-                        <Label className="mb-1 block text-[11px] text-slate-500 sm:hidden">
+                        <Label className="mb-1 block text-xs text-slate-500 sm:hidden">
                           Catatan
                         </Label>
                         <div className="flex items-center gap-1.5">
@@ -1456,7 +1389,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                                 prev.map((r) => (r.key === row.key ? { ...r, notes: e.target.value } : r)),
                               )
                             }
-                            placeholder="Catatan (opsional)"
+                            placeholder="Opsional"
                             className="h-9 text-xs"
                           />
                           {requestRows.length > 1 ? (
@@ -1475,65 +1408,65 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                   ))}
                 </div>
 
-                <div className="flex justify-end">
+                <div className="flex justify-end border-t border-slate-200 pt-3">
                   <Button type="submit" disabled={requestPartsMutation.isPending}>
                     {requestPartsMutation.isPending ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
                       <Send className="h-4 w-4" />
                     )}
-                    Ajukan ke Gudang (Menunggu Part)
+                    Ajukan ke Gudang
                   </Button>
                 </div>
               </form>
             ) : null}
 
             {/* Issued Parts & Services Summary Table */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-                <h2 className="text-sm font-bold text-slate-900">
-                  Part Terpakai &amp; Jasa Servis ({wo.items.length})
+            <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Part &amp; Jasa ({wo.items.length})
                 </h2>
                 {!hidePrices ? (
-                  <span className="font-mono text-sm font-bold text-slate-900">
-                    Total: {formatCurrencyIDR(totalCost)}
+                  <span className="font-mono text-sm font-semibold tabular-nums text-slate-900">
+                    {formatCurrencyIDR(totalCost)}
                   </span>
                 ) : null}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold text-slate-500">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                     <tr>
-                      <th className="px-5 py-2.5">Item / Jasa</th>
-                      <th className="px-4 py-2.5">Bin Sumber</th>
+                      <th className="px-4 py-2.5">Item / Jasa</th>
+                      <th className="px-4 py-2.5">Bin</th>
                       <th className="px-4 py-2.5 text-right">Qty</th>
-                      {!hidePrices ? <th className="px-5 py-2.5 text-right">Harga Satuan</th> : null}
+                      {!hidePrices ? <th className="px-4 py-2.5 text-right">Harga Satuan</th> : null}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {wo.items.length === 0 ? (
                       <tr>
-                        <td colSpan={hidePrices ? 3 : 4} className="px-5 py-7 text-center text-slate-400">
-                          Belum ada sparepart diserahkan atau jasa dicatat.
+                        <td colSpan={hidePrices ? 3 : 4} className="px-4 py-6 text-center text-slate-400">
+                          Belum ada part atau jasa.
                         </td>
                       </tr>
                     ) : (
                       wo.items.map((it) => (
                         <tr key={it.id}>
-                          <td className="px-5 py-3">
+                          <td className="px-4 py-2.5">
                             <p className="font-medium text-slate-900">{it.item.name}</p>
                             <p className="font-mono text-[11px] text-slate-500">
                               {it.item.sku} · {it.item.itemType}
                             </p>
                           </td>
-                          <td className="px-4 py-3 font-mono text-slate-600">
-                            {it.bin?.code ?? 'Non-Stok'}
+                          <td className="px-4 py-2.5 font-mono text-slate-600">
+                            {it.bin?.code ?? '—'}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono font-semibold">
+                          <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums">
                             {formatNumberID(it.qtyUsed)}
                           </td>
                           {!hidePrices ? (
-                            <td className="px-5 py-3 text-right font-mono">
+                            <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                               {formatCurrencyIDR(it.unitPrice ?? 0)}
                             </td>
                           ) : null}
@@ -1551,10 +1484,10 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     if (!serviceItemId) return;
                     addServiceMutation.mutate();
                   }}
-                  className="grid grid-cols-1 gap-2.5 border-t border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-12 sm:items-end"
+                  className="grid grid-cols-1 gap-2.5 border-t border-slate-200 p-4 sm:grid-cols-12 sm:items-end"
                 >
                   <div className="sm:col-span-6">
-                    <Label className="text-[11px]">Tambah Jasa Servis (SERVICE_LTS)</Label>
+                    <Label className="text-xs">Tambah Jasa</Label>
                     <AsyncSearchableSelect<ItemOption>
                       value={serviceItemId}
                       onChange={(val, chosen) => {
@@ -1565,13 +1498,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       }}
                       endpoint="/items"
                       extraParams={{ itemType: 'SERVICE_LTS' }}
-                      placeholder="Pilih Jasa Servis..."
-                      searchPlaceholder="Cari nama jasa..."
+                      placeholder="Pilih jasa…"
+                      searchPlaceholder="Cari jasa…"
                       mapOption={(it) => ({ value: it.id, label: `${it.sku} — ${it.name}` })}
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <Label className="text-[11px]">Qty / Jam</Label>
+                    <Label className="text-xs">Qty / Jam</Label>
                     <Input
                       type="number"
                       min="0.1"
@@ -1582,7 +1515,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <Label className="text-[11px]">Tarif (IDR)</Label>
+                    <Label className="text-xs">Tarif (IDR)</Label>
                     <Input
                       type="number"
                       min="0"
@@ -1609,55 +1542,49 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
 
             {/* Dual Digital Signature BAST Panel (IN_PROGRESS & COMPLETED) */}
             {(wo.status === 'IN_PROGRESS' || wo.status === 'COMPLETED') ? (
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div>
-                    <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                      <PenTool className="h-4 w-4 text-blue-600" />
-                      Berita Acara Serah Terima (Dual Tanda Tangan)
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Wajib ditandatangani oleh <strong>Mekanik / PIC WO</strong> dan <strong>PIC Lokasi</strong> langsung di perangkat mekanik sebelum menyelesaikan WO.
-                    </p>
-                  </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Berita Acara Serah Terima (BAST)
+                  </h2>
                   <Badge variant={hasDualSignatures ? 'success' : 'warning'}>
                     {hasDualSignatures ? 'TTD Lengkap' : 'Belum Lengkap'}
                   </Badge>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
+                  <div className="space-y-2.5">
                     <div>
-                      <Label className="text-[11px]">Nama Mekanik / PIC WO *</Label>
+                      <Label className="text-xs">Nama Mekanik *</Label>
                       <Input
                         value={mechSignerName}
                         onChange={(e) => setMechSignerName(e.target.value)}
-                        placeholder="Nama jelas mekanik"
+                        placeholder="Nama mekanik"
                         disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
                         className="h-9 text-xs"
                       />
                     </div>
                     <SignaturePad
-                      label="Tanda Tangan Mekanik / PIC WO"
+                      label="TTD Mekanik"
                       initialDataUrl={wo.signatures?.mechanicSignature}
                       disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
                       onChange={setMechSignature}
                     />
                   </div>
 
-                  <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
+                  <div className="space-y-2.5">
                     <div>
-                      <Label className="text-[11px]">Nama PIC Lokasi Penerima *</Label>
+                      <Label className="text-xs">Nama PIC Lokasi *</Label>
                       <Input
                         value={barrackSignerName}
                         onChange={(e) => setBarrackSignerName(e.target.value)}
-                        placeholder="Nama jelas PIC Lokasi penerima"
+                        placeholder="Nama PIC lokasi"
                         disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
                         className="h-9 text-xs"
                       />
                     </div>
                     <SignaturePad
-                      label="Tanda Tangan PIC Lokasi"
+                      label="TTD PIC Lokasi"
                       initialDataUrl={wo.signatures?.barrackSignature}
                       disabled={wo.status === 'COMPLETED' || !canUpdate || !isMechanicRole}
                       onChange={setBarrackSignature}
@@ -1666,7 +1593,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 </div>
 
                 {wo.status === 'IN_PROGRESS' && canUpdate && isMechanicRole ? (
-                  <div className="mt-4 flex justify-end">
+                  <div className="mt-4 flex justify-end border-t border-slate-200 pt-3">
                     <Button
                       type="button"
                       size="sm"
@@ -1684,7 +1611,7 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       ) : (
                         <CheckCircle2 className="h-3.5 w-3.5" />
                       )}
-                      Simpan Tanda Tangan BAST
+                      Simpan TTD
                     </Button>
                   </div>
                 ) : null}
@@ -1694,27 +1621,26 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
 
           {/* RIGHT SIDE COLUMN (4 cols): Info Unit/PIC & Strict Before/After Photos */}
           <div className="space-y-5 lg:col-span-4">
-            {/* Info Unit, Pelanggan, Mekanik/PIC, Keluhan */}
-            <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 text-xs">
-              <h2 className="text-sm font-bold text-slate-900">Informasi Unit &amp; Penugasan</h2>
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-xs">
+              <h2 className="text-sm font-semibold text-slate-900">Unit &amp; Penugasan</h2>
 
               <div className="space-y-3 divide-y divide-slate-100">
                 <div>
-                  <p className="text-[11px] font-medium text-slate-400">Lokasi / Site Tujuan</p>
-                  <p className="mt-0.5 font-semibold text-slate-900">{wo.customer.name}</p>
+                  <p className="text-xs text-slate-500">Lokasi / Site</p>
+                  <p className="mt-0.5 font-medium text-slate-900">{wo.customer.name}</p>
                   <p className="font-mono text-[11px] text-slate-500">{wo.customer.code}</p>
                 </div>
 
                 <div className="pt-3">
-                  <p className="text-[11px] font-medium text-slate-400">Unit Kendaraan (Plat / VIN)</p>
+                  <p className="text-xs text-slate-500">Unit</p>
                   {wo.itemUnit ? (
                     <>
                       {wo.itemUnit.plateNumber ? (
-                        <p className="mt-1 inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-white">
+                        <p className="mt-1 inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-semibold text-white">
                           {wo.itemUnit.plateNumber}
                         </p>
                       ) : null}
-                      <p className="mt-0.5 font-mono font-semibold text-slate-900">
+                      <p className="mt-0.5 font-mono font-medium text-slate-900">
                         {wo.itemUnit.vinNo}
                       </p>
                       <p className="text-[11px] text-slate-500">
@@ -1723,12 +1649,12 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       </p>
                     </>
                   ) : (
-                    <p className="mt-0.5 text-slate-500">Servis Umum (Tanpa VIN)</p>
+                    <p className="mt-0.5 text-slate-500">Servis Umum</p>
                   )}
                 </div>
 
                 <div className="pt-3">
-                  <p className="text-[11px] font-medium text-slate-400">Mekanik / PIC Ditugaskan</p>
+                  <p className="text-xs text-slate-500">Mekanik</p>
                   {canUpdate && wo.status !== 'COMPLETED' ? (
                     <div className="mt-1.5">
                       <AsyncSearchableSelect<AssigneeOption>
@@ -1738,8 +1664,8 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                           statusMutation.mutate({ status: wo.status, mechanicId: val || null })
                         }
                         endpoint="/work-orders/assignees"
-                        placeholder="Pilih Mekanik / PIC..."
-                        searchPlaceholder="Cari nama mekanik..."
+                        placeholder="Pilih mekanik…"
+                        searchPlaceholder="Cari mekanik…"
                         mapOption={(u) => ({
                           value: u.id,
                           label: u.fullName,
@@ -1748,37 +1674,32 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       />
                     </div>
                   ) : (
-                    <p className="mt-0.5 font-semibold text-slate-900">
-                      {wo.mechanic?.fullName ?? 'Belum ditugaskan'}
+                    <p className="mt-0.5 font-medium text-slate-900">
+                      {wo.mechanic?.fullName ?? '—'}
                     </p>
                   )}
                 </div>
 
                 <div className="pt-3">
-                  <p className="text-[11px] font-medium text-slate-400">Keluhan / Instruksi Servis</p>
+                  <p className="text-xs text-slate-500">Keluhan</p>
                   <p className="mt-1 whitespace-pre-line leading-relaxed text-slate-700">
-                    {wo.complaintNotes || '-'}
+                    {wo.complaintNotes || '—'}
                   </p>
                 </div>
               </div>
             </div>
 
             {/* Strict Before & After Photo Documentation */}
-            <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">Dokumentasi Kamera (Before &amp; After)</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Wajib foto kamera langsung (tidak bisa upload galeri) dengan stempel otomatis No. WO &amp; waktu.
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-900">Foto Dokumentasi</h2>
+                <div className="flex items-center gap-1.5 text-xs font-medium">
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-full px-2 py-0.5',
+                      'inline-flex items-center gap-1 rounded-md border px-2 py-0.5',
                       beforeEvidences.length > 0
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-slate-100 text-slate-500',
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-slate-200 bg-white text-slate-500',
                     )}
                   >
                     {beforeEvidences.length > 0 ? (
@@ -1790,10 +1711,10 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                   </span>
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-full px-2 py-0.5',
+                      'inline-flex items-center gap-1 rounded-md border px-2 py-0.5',
                       afterEvidences.length > 0
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-slate-100 text-slate-500',
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-slate-200 bg-white text-slate-500',
                     )}
                   >
                     {afterEvidences.length > 0 ? (
@@ -1806,10 +1727,10 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 </div>
               </div>
 
-              {/* BEFORE Section (Live Camera Only — Mechanic/Supervisor) */}
-              <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3">
+              {/* BEFORE Section */}
+              <div className="space-y-2 border-t border-slate-200 pt-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-800">Foto BEFORE (Sebelum)</span>
+                  <span className="text-xs font-medium text-slate-900">Foto Before</span>
                   {canUpdate && isMechanicRole && wo.status !== 'COMPLETED' ? (
                     <Button
                       type="button"
@@ -1819,13 +1740,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       onClick={() => setCameraStage('BEFORE')}
                     >
                       <Camera className="h-3.5 w-3.5" />
-                      Buka Kamera
+                      Kamera
                     </Button>
                   ) : null}
                 </div>
                 {beforeEvidences.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-slate-200 bg-white py-5 text-center text-[11px] text-slate-400">
-                    Belum ada foto kamera sebelum pengerjaan.
+                  <p className="rounded-md border border-dashed border-slate-200 py-4 text-center text-xs text-slate-400">
+                    Belum ada foto before.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
@@ -1842,10 +1763,10 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                 )}
               </div>
 
-              {/* AFTER Section (Live Camera Only — Mechanic/Supervisor) */}
-              <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3">
+              {/* AFTER Section */}
+              <div className="space-y-2 border-t border-slate-200 pt-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-800">Foto AFTER (Sesudah)</span>
+                  <span className="text-xs font-medium text-slate-900">Foto After</span>
                   {canUpdate && isMechanicRole && wo.status !== 'COMPLETED' ? (
                     <Button
                       type="button"
@@ -1855,13 +1776,13 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                       onClick={() => setCameraStage('AFTER')}
                     >
                       <Camera className="h-3.5 w-3.5" />
-                      Buka Kamera
+                      Kamera
                     </Button>
                   ) : null}
                 </div>
                 {afterEvidences.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-slate-200 bg-white py-5 text-center text-[11px] text-slate-400">
-                    Belum ada foto kamera hasil selesai.
+                  <p className="rounded-md border border-dashed border-slate-200 py-4 text-center text-xs text-slate-400">
+                    Belum ada foto after.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
@@ -1901,16 +1822,16 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
       {/* Lightbox preview for Before/After photo */}
       {lightbox ? (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 p-4"
           onClick={() => setLightbox(null)}
         >
-          <div className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-2xl bg-slate-900 shadow-2xl">
+          <div className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-lg border border-slate-800 bg-slate-900">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-xs text-white">
-              <span className="truncate font-semibold">{lightbox.caption}</span>
+              <span className="truncate font-medium">{lightbox.caption}</span>
               <button
                 type="button"
                 onClick={() => setLightbox(null)}
-                className="rounded-full p-1 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+                className="rounded-md p-1 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

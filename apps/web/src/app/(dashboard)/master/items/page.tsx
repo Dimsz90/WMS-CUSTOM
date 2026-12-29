@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Edit2, Eye, FileText, ImagePlus, Info, Loader2, Plus, QrCode, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Edit2, Eye, Loader2, Plus, QrCode, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   CreateItemSchema,
@@ -27,6 +27,7 @@ import {
 } from '@wms/shared';
 import { BarcodeLabelDialog, MultiItemLabelDialog } from '@/components/shared/barcode-label-dialog';
 import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,7 +38,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { API_BASE_URL, apiClient, ApiError, getAuthToken } from '@/lib/api-client';
-import { formatCurrencyIDR, formatNumberID } from '@/lib/utils';
+import { cn, formatCurrencyIDR, formatNumberID } from '@/lib/utils';
 
 interface CategoryOption {
   id: string;
@@ -91,15 +92,9 @@ const ITEM_TYPE_LABELS: Record<ItemTypeValue, string> = {
 };
 
 const TRACKING_MODE_LABELS: Record<TrackingModeValue, string> = {
-  NONE: 'Tanpa Pelacakan (NONE)',
-  BATCH: 'Nomor Batch (BATCH)',
-  SERIAL_VIN: 'Serial / VIN (SERIAL_VIN)',
-};
-
-const TRACKING_MODE_NOTES: Record<TrackingModeValue, string> = {
-  NONE: 'Stok dicatat secara agregat per SKU dan lokasi bin (tanpa batch/VIN).',
-  BATCH: 'Setiap mutasi penerimaan/pengeluaran wajib menyertakan Nomor Batch.',
-  SERIAL_VIN: 'Setiap unit memiliki Nomor Rangka/VIN unik dengan kuantitas tepat 1 per transaksi.',
+  NONE: 'Tanpa Pelacakan',
+  BATCH: 'Batch',
+  SERIAL_VIN: 'Serial / VIN',
 };
 
 const MOVEMENT_CLASS_META: Record<
@@ -107,23 +102,23 @@ const MOVEMENT_CLASS_META: Record<
   { label: string; optionLabel: string; variant: 'secondary' | 'success' | 'warning' | 'destructive' }
 > = {
   AUTO: {
-    label: 'Auto (Transaksi)',
-    optionLabel: 'Otomatis (Ikut Transaksi Keluar)',
+    label: 'Auto',
+    optionLabel: 'Otomatis',
     variant: 'secondary',
   },
   FAST_MOVING: {
-    label: 'Fast Moving',
-    optionLabel: 'Fast Moving (Manual)',
+    label: 'Fast',
+    optionLabel: 'Fast Moving',
     variant: 'success',
   },
   SLOW_MOVING: {
-    label: 'Slow Moving',
-    optionLabel: 'Slow Moving (Manual)',
+    label: 'Slow',
+    optionLabel: 'Slow Moving',
     variant: 'warning',
   },
   NON_MOVING: {
     label: 'Non-Moving',
-    optionLabel: 'Non-Moving / Dead Stock (Manual)',
+    optionLabel: 'Non-Moving',
     variant: 'destructive',
   },
 };
@@ -243,8 +238,6 @@ export default function MasterItemsPage() {
     },
   });
 
-  const watchedTrackingMode = itemForm.watch('trackingMode');
-
   const catForm = useForm<ItemCategoryInput>({
     resolver: zodResolver(ItemCategorySchema),
     defaultValues: { code: '', name: '', description: '' },
@@ -281,7 +274,7 @@ export default function MasterItemsPage() {
         if (res.ok) uploadedCount += 1;
       }
       if (uploadedCount > 0) {
-        toast.success(`${uploadedCount} gambar/dokumen berhasil dilampirkan ke item.`);
+        toast.success(`${uploadedCount} lampiran diunggah.`);
       }
     } finally {
       setUploadingFiles(false);
@@ -294,7 +287,7 @@ export default function MasterItemsPage() {
     mutationFn: (payload: CreateItemInput) => apiClient.post<ItemRecord>('/items', payload),
     onSuccess: async (created) => {
       await uploadQueuedAttachments(created.id);
-      toast.success('Master item berhasil ditambahkan.');
+      toast.success('Item ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['items'] });
       setDialogOpen(false);
     },
@@ -308,7 +301,7 @@ export default function MasterItemsPage() {
       apiClient.put<ItemRecord>(`/items/${id}`, payload),
     onSuccess: async (updated) => {
       await uploadQueuedAttachments(updated.id);
-      toast.success('Master item berhasil diperbarui.');
+      toast.success('Item disimpan.');
       queryClient.invalidateQueries({ queryKey: ['items'] });
       queryClient.invalidateQueries({ queryKey: ['item-detail', updated.id] });
       setDialogOpen(false);
@@ -322,7 +315,7 @@ export default function MasterItemsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/items/${id}`),
     onSuccess: () => {
-      toast.success('Item berhasil dinonaktifkan.');
+      toast.success('Item dinonaktifkan.');
       queryClient.invalidateQueries({ queryKey: ['items'] });
     },
     onError: (err) => {
@@ -333,7 +326,7 @@ export default function MasterItemsPage() {
   const createCatMutation = useMutation({
     mutationFn: (payload: ItemCategoryInput) => apiClient.post<CategoryOption>('/item-categories', payload),
     onSuccess: (created) => {
-      toast.success('Kategori item ditambahkan.');
+      toast.success('Kategori ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['item-categories'] });
       itemForm.setValue('categoryId', created.id);
       setCatDialogOpen(false);
@@ -347,7 +340,7 @@ export default function MasterItemsPage() {
   const createUomMutation = useMutation({
     mutationFn: (payload: UomInput) => apiClient.post<UomOption>('/uoms', payload),
     onSuccess: (created) => {
-      toast.success('Satuan (UOM) ditambahkan.');
+      toast.success('Satuan ditambahkan.');
       queryClient.invalidateQueries({ queryKey: ['uoms'] });
       itemForm.setValue('uomId', created.id);
       setUomDialogOpen(false);
@@ -462,7 +455,7 @@ export default function MasterItemsPage() {
         <div>
           <Link
             href={`/master/items/detail?id=${row.original.id}`}
-            className="font-mono text-xs font-bold text-slate-900 hover:text-blue-600 hover:underline"
+            className="font-mono text-xs font-medium text-slate-900 hover:text-blue-600 hover:underline"
           >
             {row.original.sku}
           </Link>
@@ -493,21 +486,21 @@ export default function MasterItemsPage() {
     },
     {
       id: 'parentUnits',
-      header: 'Induk / Kompatibilitas',
+      header: 'Kompatibilitas',
       enableSorting: false,
       cell: ({ row }) => {
         const isParentType = row.original.itemType === 'CBU_UNIT' || row.original.itemType === 'CKD_SKD';
         if (isParentType) {
           const count = row.original.childPartsCount ?? 0;
           return count > 0 ? (
-            <Badge variant="default">{count} Part Terkait</Badge>
+            <Badge variant="secondary">{count} Part</Badge>
           ) : (
-            <span className="text-[11px] text-slate-400">Unit Induk</span>
+            <span className="text-xs text-slate-400">Unit Induk</span>
           );
         }
         const parents = row.original.parentUnits ?? [];
         if (parents.length === 0) {
-          return <span className="text-[11px] text-slate-400">Universal / Umum</span>;
+          return <span className="text-xs text-slate-400">Universal</span>;
         }
         return (
           <div className="flex flex-wrap gap-1">
@@ -515,14 +508,14 @@ export default function MasterItemsPage() {
               <Link
                 key={p.id}
                 href={`/master/items/detail?id=${p.parentItemId}`}
-                className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-200 hover:bg-blue-100"
+                className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700 hover:border-blue-300 hover:text-blue-600"
                 title={`${p.sku} — ${p.name}${p.positionNotes ? ` (${p.positionNotes})` : ''}`}
               >
                 {p.name}
               </Link>
             ))}
             {parents.length > 2 ? (
-              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+              <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
                 +{parents.length - 2}
               </span>
             ) : null}
@@ -541,7 +534,7 @@ export default function MasterItemsPage() {
     },
     {
       accessorKey: 'movementClass',
-      header: 'Klasifikasi FSN',
+      header: 'FSN',
       cell: ({ row }) => {
         const mc = row.original.movementClass ?? 'AUTO';
         const meta = MOVEMENT_CLASS_META[mc];
@@ -553,22 +546,22 @@ export default function MasterItemsPage() {
       header: 'Min. Stok',
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="text-sm font-medium">
+        <span className="text-sm tabular-nums text-slate-700">
           {formatNumberID(row.original.minStock)} {row.original.uom?.code}
         </span>
       ),
     },
     {
       id: 'defaultPrice',
-      header: 'Harga Satuan',
+      header: 'Harga',
       enableSorting: false,
       cell: ({ row }) =>
-        row.original.itemType === 'CBU_UNIT' ? (
-          <span className="text-xs text-slate-400">Non-Harga (CBU)</span>
-        ) : row.original.defaultPrice === null || row.original.defaultPrice === undefined ? (
-          <span className="text-xs text-slate-400">-</span>
+        row.original.itemType === 'CBU_UNIT' ||
+        row.original.defaultPrice === null ||
+        row.original.defaultPrice === undefined ? (
+          <span className="text-xs text-slate-400">&mdash;</span>
         ) : (
-          <span className="font-mono text-xs font-semibold text-slate-800">
+          <span className="font-mono text-xs font-medium tabular-nums text-slate-800">
             {formatCurrencyIDR(row.original.defaultPrice)}
           </span>
         ),
@@ -588,41 +581,47 @@ export default function MasterItemsPage() {
       header: 'Aksi',
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <Link href={`/master/items/detail?id=${row.original.id}`}>
-            <Button variant="outline" size="sm" title="Lihat halaman detail, spesifikasi, foto & dokumen">
-              <Eye className="h-3.5 w-3.5" />
-              Detail
+            <Button variant="ghost" size="icon" title="Detail" aria-label="Detail">
+              <Eye className="h-4 w-4" />
             </Button>
           </Link>
           <Button
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            size="icon"
             onClick={() => setLabelItem(row.original)}
-            title="Cetak label barcode Code-128"
+            title="Cetak label"
+            aria-label="Cetak label"
           >
-            <QrCode className="h-3.5 w-3.5" />
-            Label
+            <QrCode className="h-4 w-4" />
           </Button>
           {canUpdate ? (
-            <Button variant="outline" size="sm" onClick={() => openEditDialog(row.original)}>
-              <Edit2 className="h-3.5 w-3.5" />
-              Ubah
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => openEditDialog(row.original)}
+              title="Ubah"
+              aria-label="Ubah"
+            >
+              <Edit2 className="h-4 w-4" />
             </Button>
           ) : null}
           {canDelete && row.original.isActive ? (
             <Button
               variant="ghost"
-              size="sm"
-              className="text-red-600 hover:bg-red-50 hover:text-red-700"
+              size="icon"
+              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
               disabled={deleteMutation.isPending}
+              title="Nonaktifkan"
+              aria-label="Nonaktifkan"
               onClick={() => {
                 if (window.confirm(`Nonaktifkan item "${row.original.sku} - ${row.original.name}"?`)) {
                   deleteMutation.mutate(row.original.id);
                 }
               }}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
             </Button>
           ) : null}
         </div>
@@ -632,8 +631,8 @@ export default function MasterItemsPage() {
 
   if (!hasPermission('master.item:read')) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-        Anda tidak memiliki izin akses untuk melihat halaman Master Item.
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        Anda tidak memiliki akses ke halaman ini.
       </div>
     );
   }
@@ -642,34 +641,31 @@ export default function MasterItemsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Master Item & SKU</h1>
-          <p className="text-sm text-slate-600">
-            Kelola katalog barang, unit CBU, komponen CKD/SKD, kategori, satuan, dan mode pelacakan stok.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setMultiLabelOpen(true)}>
-            <QrCode className="h-4 w-4" />
-            Cetak Banyak Label
-          </Button>
-          {canCreate ? (
-            <>
-              <Button variant="outline" onClick={() => setCatDialogOpen(true)}>
-                + Kategori
-              </Button>
-              <Button variant="outline" onClick={() => setUomDialogOpen(true)}>
-                + Satuan
-              </Button>
-              <Button onClick={openCreateDialog} className="min-h-[42px]">
-                <Plus className="h-4 w-4" />
-                Tambah Item
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
+      <PageHeader
+        title="Master Item"
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setMultiLabelOpen(true)}>
+              <QrCode className="h-4 w-4" />
+              Cetak Label
+            </Button>
+            {canCreate ? (
+              <>
+                <Button variant="outline" onClick={() => setCatDialogOpen(true)}>
+                  + Kategori
+                </Button>
+                <Button variant="outline" onClick={() => setUomDialogOpen(true)}>
+                  + Satuan
+                </Button>
+                <Button onClick={openCreateDialog}>
+                  <Plus className="h-4 w-4" />
+                  Tambah Item
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -685,7 +681,7 @@ export default function MasterItemsPage() {
           setSearch(val);
           setPage(1);
         }}
-        searchPlaceholder="Cari SKU, barcode, atau nama item..."
+        searchPlaceholder="Cari SKU, barcode, nama…"
         page={page}
         onPageChange={setPage}
         sortBy={sortBy}
@@ -713,7 +709,7 @@ export default function MasterItemsPage() {
                 </option>
               ))}
             </Select>
-            <div className="w-60">
+            <div className="w-56">
               <AsyncSearchableSelect<ItemRecord>
                 value={filterParentItemId}
                 onChange={(val) => {
@@ -723,10 +719,10 @@ export default function MasterItemsPage() {
                 endpoint="/items"
                 extraParams={{ itemType: 'CBU_UNIT' }}
                 placeholder="Semua Induk Unit"
-                searchPlaceholder="Cari induk unit (SKU / nama)..."
+                searchPlaceholder="Cari SKU, nama…"
                 mapOption={(u) => ({
                   value: u.id,
-                  label: `Induk: ${u.name}`,
+                  label: u.name,
                   sublabel: u.sku,
                 })}
               />
@@ -753,7 +749,7 @@ export default function MasterItemsPage() {
                 setFilterMovementClass(e.target.value);
                 setPage(1);
               }}
-              className="w-44"
+              className="w-40"
               aria-label="Filter klasifikasi FSN"
             >
               <option value="">Semua FSN</option>
@@ -765,27 +761,21 @@ export default function MasterItemsPage() {
             </Select>
           </>
         }
-        emptyTitle="Belum ada master item"
+        emptyTitle="Belum ada item."
       />
 
-      {/* Dialog Create/Edit Item (Tabbed Mologiz UX) */}
+      {/* Dialog Create/Edit Item */}
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => {
           setDialogOpen(open);
           if (!open) setEditingItem(null);
         }}
-        title={editingItem ? `Ubah Item · ${editingItem.sku}` : 'Tambah Master Item Baru'}
-        description={
-          editingItem
-            ? editingItem.name
-            : 'Lengkapi informasi dasar, kompatibilitas induk unit, spesifikasi, dan lampiran barang.'
-        }
+        title={editingItem ? `Ubah Item ${editingItem.sku}` : 'Tambah Item'}
         maxWidthClassName="max-w-3xl"
       >
         <form onSubmit={itemForm.handleSubmit(onSubmitItem)} className="space-y-5">
-          {/* Pill Tab Switcher */}
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-blue-100/90 bg-[#EFF6FF]/70 p-1.5">
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-slate-200">
             {(
               [
                 { key: 'basic', label: 'Informasi Dasar' },
@@ -807,19 +797,16 @@ export default function MasterItemsPage() {
                   key={tab.key}
                   type="button"
                   onClick={() => setModalTab(tab.key)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                  className={cn(
+                    'inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors cursor-pointer',
                     active
-                      ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-sm shadow-blue-600/25'
-                      : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
-                  }`}
+                      ? 'border-slate-900 text-slate-900'
+                      : 'border-transparent text-slate-500 hover:text-slate-800',
+                  )}
                 >
                   <span>{tab.label}</span>
                   {'badge' in tab && tab.badge > 0 ? (
-                    <span
-                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
-                        active ? 'bg-white/25 text-white' : 'bg-blue-100 text-blue-700'
-                      }`}
-                    >
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-100 px-1 text-[10px] font-medium text-slate-600">
                       {tab.badge}
                     </span>
                   ) : null}
@@ -830,11 +817,7 @@ export default function MasterItemsPage() {
 
           {/* TAB 1: Informasi Dasar */}
           <div className={modalTab === 'basic' ? 'space-y-4' : 'hidden'}>
-            <div className="space-y-3.5 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-                Identitas Barang
-              </p>
-
+            <div className="space-y-3.5">
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="item-sku">SKU *</Label>
@@ -844,11 +827,11 @@ export default function MasterItemsPage() {
                   ) : null}
                 </div>
                 <div>
-                  <Label htmlFor="item-barcode">Barcode (Auto-Generate jika kosong)</Label>
+                  <Label htmlFor="item-barcode">Barcode</Label>
                   <div className="flex items-center gap-1.5">
                     <Input
                       id="item-barcode"
-                      placeholder="Kosongkan untuk auto-generate"
+                      placeholder="8991234567890"
                       className="font-mono"
                       {...itemForm.register('barcode')}
                     />
@@ -860,7 +843,7 @@ export default function MasterItemsPage() {
                         const generated = generateClientEan13();
                         itemForm.setValue('barcode', generated, { shouldDirty: true });
                       }}
-                      title="Generate kode barcode EAN-13 internal"
+                      title="Generate EAN-13"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                       Generate
@@ -871,7 +854,7 @@ export default function MasterItemsPage() {
 
               <div>
                 <Label htmlFor="item-name">Nama Item *</Label>
-                <Input id="item-name" placeholder="Filter Oli Mesin..." {...itemForm.register('name')} />
+                <Input id="item-name" placeholder="Filter Oli Mesin" {...itemForm.register('name')} />
                 {itemForm.formState.errors.name ? (
                   <p className="mt-1 text-xs text-rose-600">{itemForm.formState.errors.name.message}</p>
                 ) : null}
@@ -881,7 +864,7 @@ export default function MasterItemsPage() {
                 <div>
                   <Label htmlFor="item-category">Kategori *</Label>
                   <Select id="item-category" {...itemForm.register('categoryId')}>
-                    <option value="">Pilih Kategori...</option>
+                    <option value="">Pilih kategori</option>
                     {(categoriesQuery.data?.data ?? []).map((cat) => (
                       <option key={cat.id} value={cat.id}>
                         {cat.name} ({cat.code})
@@ -894,9 +877,9 @@ export default function MasterItemsPage() {
                 </div>
 
                 <div>
-                  <Label htmlFor="item-uom">Satuan (UOM) *</Label>
+                  <Label htmlFor="item-uom">Satuan *</Label>
                   <Select id="item-uom" {...itemForm.register('uomId')}>
-                    <option value="">Pilih Satuan...</option>
+                    <option value="">Pilih satuan</option>
                     {(uomsQuery.data?.data ?? []).map((uom) => (
                       <option key={uom.id} value={uom.id}>
                         {uom.name} ({uom.code})
@@ -910,24 +893,22 @@ export default function MasterItemsPage() {
               </div>
             </div>
 
-            <div className="space-y-3.5 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
+            <div className="space-y-3.5 border-t border-slate-200 pt-4">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-                  Pengaturan Stok &amp; Pelacakan
-                </p>
-                <label className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 cursor-pointer">
+                <p className="text-sm font-medium text-slate-900">Stok &amp; Pelacakan</p>
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
-                    className="h-3.5 w-3.5 rounded accent-blue-600"
+                    className="h-4 w-4 rounded border-slate-300"
                     {...itemForm.register('isActive')}
                   />
-                  Item Aktif
+                  Aktif
                 </label>
               </div>
 
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="item-type">Tipe Item</Label>
+                  <Label htmlFor="item-type">Tipe</Label>
                   <Select id="item-type" {...itemForm.register('itemType')}>
                     {ItemTypeEnum.options.map((t) => (
                       <option key={t} value={t}>
@@ -937,7 +918,7 @@ export default function MasterItemsPage() {
                   </Select>
                 </div>
                 <div>
-                  <Label htmlFor="item-tracking">Mode Pelacakan Stok</Label>
+                  <Label htmlFor="item-tracking">Pelacakan</Label>
                   <Select id="item-tracking" {...itemForm.register('trackingMode')}>
                     {TrackingModeEnum.options.map((m) => (
                       <option key={m} value={m}>
@@ -948,17 +929,9 @@ export default function MasterItemsPage() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2.5 rounded-xl border border-blue-200/70 bg-[#EFF6FF]/80 p-3 text-xs text-slate-700">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-                <div>
-                  <p className="font-bold text-slate-900">Mode Pelacakan: {watchedTrackingMode}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-600">{TRACKING_MODE_NOTES[watchedTrackingMode]}</p>
-                </div>
-              </div>
-
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="item-movementClass">Klasifikasi Pergerakan (FSN)</Label>
+                  <Label htmlFor="item-movementClass">Klasifikasi FSN</Label>
                   <Select id="item-movementClass" {...itemForm.register('movementClass')}>
                     {MovementClassEnum.options.map((mc) => (
                       <option key={mc} value={mc}>
@@ -990,7 +963,7 @@ export default function MasterItemsPage() {
 
               {itemForm.watch('itemType') !== 'CBU_UNIT' ? (
                 <div>
-                  <Label htmlFor="item-defaultPrice">Harga Satuan Default (IDR)</Label>
+                  <Label htmlFor="item-defaultPrice">Harga Satuan (IDR)</Label>
                   <Input
                     id="item-defaultPrice"
                     type="number"
@@ -1004,22 +977,14 @@ export default function MasterItemsPage() {
                         { shouldValidate: true, shouldDirty: true },
                       )
                     }
-                    placeholder="Contoh: 185000"
+                    placeholder="185000"
                   />
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Otomatis mengisi harga saat serah terima sparepart/jasa di Work Order maupun Outbound.
-                  </p>
                 </div>
               ) : null}
 
               <div>
-                <Label htmlFor="item-desc">Deskripsi Barang (Opsional)</Label>
-                <Textarea
-                  id="item-desc"
-                  rows={2}
-                  placeholder="Keterangan singkat fungsi atau catatan gudang..."
-                  {...itemForm.register('description')}
-                />
+                <Label htmlFor="item-desc">Deskripsi</Label>
+                <Textarea id="item-desc" rows={2} {...itemForm.register('description')} />
               </div>
             </div>
           </div>
@@ -1027,16 +992,9 @@ export default function MasterItemsPage() {
           {/* TAB 2: Induk Unit & Spesifikasi Teknis */}
           <div className={modalTab === 'compat' ? 'space-y-4' : 'hidden'}>
             {itemForm.watch('itemType') !== 'CBU_UNIT' && itemForm.watch('itemType') !== 'CKD_SKD' ? (
-              <div className="space-y-3 rounded-2xl border border-blue-200/80 bg-[#EFF6FF]/60 p-4">
+              <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">
-                      Induk Unit / Kompatibilitas (Bisa Lebih Dari 1)
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Hubungkan part ini ke 1 atau beberapa unit CBU / CKD (mis. Mur A &rarr; Isuzu Tipe A &amp; Tipe B).
-                    </p>
-                  </div>
+                  <p className="text-sm font-medium text-slate-900">Kompatibilitas Unit Induk</p>
                   <Button
                     type="button"
                     variant="outline"
@@ -1054,15 +1012,15 @@ export default function MasterItemsPage() {
                 </div>
 
                 {compatRows.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-blue-200 bg-white/70 px-4 py-5 text-center text-xs text-slate-500">
-                    Belum dikaitkan ke unit induk (berlaku umum / universal).
-                  </div>
+                  <p className="rounded-lg border border-dashed border-slate-200 py-4 text-center text-xs text-slate-500">
+                    Universal (belum dikaitkan ke unit induk).
+                  </p>
                 ) : (
                   <div className="space-y-2">
                     {compatRows.map((row, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-1 gap-2 rounded-xl border border-blue-100 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
+                        className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
                       >
                         <div className="sm:col-span-6">
                           <AsyncSearchableSelect<ItemRecord>
@@ -1078,8 +1036,8 @@ export default function MasterItemsPage() {
                               parentUnitOptions.find((u) => u.id === row.parentItemId)?.name
                             }
                             filterItems={(list) => list.filter((u) => u.id !== editingItem?.id)}
-                            placeholder="Cari & Pilih Unit Induk..."
-                            searchPlaceholder="Ketik SKU atau nama unit..."
+                            placeholder="Pilih unit induk…"
+                            searchPlaceholder="Cari SKU, nama…"
                             mapOption={(u) => ({
                               value: u.id,
                               label: `${u.name} (${u.sku})`,
@@ -1098,7 +1056,7 @@ export default function MasterItemsPage() {
                               next[idx] = { ...next[idx], qtyPerUnit: e.target.value };
                               setCompatRows(next);
                             }}
-                            placeholder="Qty/Unit"
+                            placeholder="Qty/unit"
                             className="h-8 text-xs"
                           />
                         </div>
@@ -1110,7 +1068,7 @@ export default function MasterItemsPage() {
                               next[idx] = { ...next[idx], positionNotes: e.target.value };
                               setCompatRows(next);
                             }}
-                            placeholder="Posisi (mis. Roda Depan)"
+                            placeholder="Posisi"
                             className="h-8 text-xs"
                           />
                           <Button
@@ -1129,19 +1087,14 @@ export default function MasterItemsPage() {
                 )}
               </div>
             ) : (
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-600">
-                Item bertipe <strong>{ITEM_TYPE_LABELS[itemForm.watch('itemType')]}</strong> berperan sebagai <strong>Unit Induk</strong>. Sparepart dapat dikaitkan ke unit ini dari masing-masing Master Sparepart.
-              </div>
+              <p className="rounded-lg border border-slate-200 p-3 text-xs text-slate-600">
+                Unit induk — tautkan sparepart dari masing-masing item part.
+              </p>
             )}
 
-            <div className="space-y-3 rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+            <div className="space-y-3 border-t border-slate-200 pt-4">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-slate-900">Spesifikasi Teknis (Opsional)</p>
-                  <p className="text-[11px] text-slate-500">
-                    Tambahkan atribut seperti Merk/OEM, Berat, Dimensi, Material, atau Tegangan.
-                  </p>
-                </div>
+                <p className="text-sm font-medium text-slate-900">Spesifikasi Teknis</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -1153,9 +1106,9 @@ export default function MasterItemsPage() {
                 </Button>
               </div>
               {specRows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-5 text-center text-xs text-slate-500">
-                  Belum ada spesifikasi teknis.
-                </div>
+                <p className="rounded-lg border border-dashed border-slate-200 py-4 text-center text-xs text-slate-500">
+                  Belum ada spesifikasi.
+                </p>
               ) : (
                 <div className="space-y-2">
                   {specRows.map((row, idx) => (
@@ -1167,7 +1120,7 @@ export default function MasterItemsPage() {
                           next[idx] = { ...next[idx], label: e.target.value };
                           setSpecRows(next);
                         }}
-                        placeholder="Nama (mis. Berat)"
+                        placeholder="Atribut"
                         className="h-8 text-xs"
                       />
                       <Input
@@ -1177,7 +1130,7 @@ export default function MasterItemsPage() {
                           next[idx] = { ...next[idx], value: e.target.value };
                           setSpecRows(next);
                         }}
-                        placeholder="Nilai (mis. 1,5 kg)"
+                        placeholder="Nilai"
                         className="h-8 text-xs"
                       />
                       <Button
@@ -1196,14 +1149,11 @@ export default function MasterItemsPage() {
             </div>
           </div>
 
-          {/* TAB 3: Foto & Dokumen Pendukung */}
+          {/* TAB 3: Foto & Dokumen */}
           <div className={modalTab === 'media' ? 'grid gap-4 sm:grid-cols-2' : 'hidden'}>
-            <div className="rounded-2xl border border-dashed border-blue-200 bg-[#EFF6FF]/40 p-4">
-              <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                <ImagePlus className="h-4 w-4 text-blue-600" />
-                Gambar / Foto Barang
-              </Label>
-              <p className="mt-0.5 text-[11px] text-slate-500">Format JPG, PNG, atau WEBP (maks. 10 MB).</p>
+            <div className="rounded-lg border border-slate-200 p-4">
+              <Label className="text-sm font-medium text-slate-900">Foto Barang</Label>
+              <p className="mt-0.5 text-xs text-slate-500">JPG, PNG, WEBP &middot; maks. 10 MB</p>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -1212,16 +1162,16 @@ export default function MasterItemsPage() {
                   const files = Array.from(e.target.files ?? []);
                   if (files.length > 0) setPendingPhotos((prev) => [...prev, ...files]);
                 }}
-                className="mt-3 block w-full text-xs text-slate-600 file:mr-2.5 file:rounded-full file:border-0 file:bg-blue-600 file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-blue-600 cursor-pointer"
+                className="mt-3 block w-full text-xs text-slate-600 file:mr-2.5 file:rounded-md file:border file:border-slate-200 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-100 cursor-pointer"
               />
               {pendingPhotos.length > 0 ? (
-                <div className="mt-3 space-y-1.5 rounded-xl border border-blue-100 bg-white p-2.5">
+                <div className="mt-3 space-y-1.5 rounded-md border border-slate-200 p-2">
                   {pendingPhotos.map((f, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11px] text-slate-700">
-                      <span className="truncate font-medium">{f.name}</span>
+                    <div key={idx} className="flex items-center justify-between text-xs text-slate-700">
+                      <span className="truncate">{f.name}</span>
                       <button
                         type="button"
-                        className="ml-2 font-semibold text-rose-600 hover:underline cursor-pointer"
+                        className="ml-2 font-medium text-rose-600 hover:underline cursor-pointer"
                         onClick={() => setPendingPhotos((prev) => prev.filter((_, i) => i !== idx))}
                       >
                         Hapus
@@ -1232,12 +1182,9 @@ export default function MasterItemsPage() {
               ) : null}
             </div>
 
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-4">
-              <Label className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                <FileText className="h-4 w-4 text-blue-600" />
-                Dokumen / Datasheet (PDF/Excel)
-              </Label>
-              <p className="mt-0.5 text-[11px] text-slate-500">Format PDF, XLSX, XLS, atau CSV.</p>
+            <div className="rounded-lg border border-slate-200 p-4">
+              <Label className="text-sm font-medium text-slate-900">Dokumen</Label>
+              <p className="mt-0.5 text-xs text-slate-500">PDF, XLSX, XLS, CSV</p>
               <input
                 type="file"
                 accept=".pdf,.xlsx,.xls,.csv"
@@ -1246,16 +1193,16 @@ export default function MasterItemsPage() {
                   const files = Array.from(e.target.files ?? []);
                   if (files.length > 0) setPendingDocs((prev) => [...prev, ...files]);
                 }}
-                className="mt-3 block w-full text-xs text-slate-600 file:mr-2.5 file:rounded-full file:border-0 file:bg-slate-800 file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-900 cursor-pointer"
+                className="mt-3 block w-full text-xs text-slate-600 file:mr-2.5 file:rounded-md file:border file:border-slate-200 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-100 cursor-pointer"
               />
               {pendingDocs.length > 0 ? (
-                <div className="mt-3 space-y-1.5 rounded-xl border border-slate-100 bg-white p-2.5">
+                <div className="mt-3 space-y-1.5 rounded-md border border-slate-200 p-2">
                   {pendingDocs.map((f, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11px] text-slate-700">
-                      <span className="truncate font-medium">{f.name}</span>
+                    <div key={idx} className="flex items-center justify-between text-xs text-slate-700">
+                      <span className="truncate">{f.name}</span>
                       <button
                         type="button"
-                        className="ml-2 font-semibold text-rose-600 hover:underline cursor-pointer"
+                        className="ml-2 font-medium text-rose-600 hover:underline cursor-pointer"
                         onClick={() => setPendingDocs((prev) => prev.filter((_, i) => i !== idx))}
                       >
                         Hapus
@@ -1267,43 +1214,33 @@ export default function MasterItemsPage() {
             </div>
           </div>
 
-          {/* Sticky Clean Action Footer */}
-          <div className="sticky -bottom-5 -mx-5 flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 px-5 py-3.5 backdrop-blur sm:-mx-6 sm:px-6">
-            <p className="hidden text-[11px] text-slate-400 sm:block">
-              Semua perubahan di ketiga tab akan tersimpan sekaligus.
-            </p>
-            <div className="ml-auto flex items-center gap-2">
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Batal
-              </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                {uploadingFiles
-                  ? 'Mengunggah lampiran...'
-                  : editingItem
-                    ? 'Simpan Perubahan'
-                    : 'Simpan Item'}
-              </Button>
-            </div>
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+            <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {uploadingFiles ? 'Mengunggah…' : 'Simpan'}
+            </Button>
           </div>
         </form>
       </Dialog>
 
       {/* Dialog Quick Add Category */}
-      <Dialog open={catDialogOpen} onOpenChange={setCatDialogOpen} title="Tambah Kategori Item">
+      <Dialog open={catDialogOpen} onOpenChange={setCatDialogOpen} title="Tambah Kategori">
         <form
           onSubmit={catForm.handleSubmit((vals) => createCatMutation.mutate(vals))}
           className="space-y-4"
         >
           <div>
-            <Label htmlFor="cat-code">Kode Kategori</Label>
+            <Label htmlFor="cat-code">Kode</Label>
             <Input id="cat-code" placeholder="SP-ENGINE" {...catForm.register('code')} />
             {catForm.formState.errors.code ? (
               <p className="mt-1 text-xs text-red-600">{catForm.formState.errors.code.message}</p>
             ) : null}
           </div>
           <div>
-            <Label htmlFor="cat-name">Nama Kategori</Label>
+            <Label htmlFor="cat-name">Nama</Label>
             <Input id="cat-name" placeholder="Sparepart Mesin" {...catForm.register('name')} />
             {catForm.formState.errors.name ? (
               <p className="mt-1 text-xs text-red-600">{catForm.formState.errors.name.message}</p>
@@ -1322,20 +1259,20 @@ export default function MasterItemsPage() {
       </Dialog>
 
       {/* Dialog Quick Add UOM */}
-      <Dialog open={uomDialogOpen} onOpenChange={setUomDialogOpen} title="Tambah Satuan (UOM)">
+      <Dialog open={uomDialogOpen} onOpenChange={setUomDialogOpen} title="Tambah Satuan">
         <form
           onSubmit={uomForm.handleSubmit((vals) => createUomMutation.mutate(vals))}
           className="space-y-4"
         >
           <div>
-            <Label htmlFor="uom-code">Kode Satuan</Label>
+            <Label htmlFor="uom-code">Kode</Label>
             <Input id="uom-code" placeholder="PCS" {...uomForm.register('code')} />
             {uomForm.formState.errors.code ? (
               <p className="mt-1 text-xs text-red-600">{uomForm.formState.errors.code.message}</p>
             ) : null}
           </div>
           <div>
-            <Label htmlFor="uom-name">Nama Satuan</Label>
+            <Label htmlFor="uom-name">Nama</Label>
             <Input id="uom-name" placeholder="Pieces" {...uomForm.register('name')} />
             {uomForm.formState.errors.name ? (
               <p className="mt-1 text-xs text-red-600">{uomForm.formState.errors.name.message}</p>

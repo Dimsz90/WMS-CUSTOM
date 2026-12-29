@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { CheckCircle2, Eye, FileText, Loader2, Plus, Ship, Trash2 } from 'lucide-react';
+import { CheckCircle2, Eye, Loader2, Plus, Ship, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ClearanceStatusEnum,
@@ -18,6 +18,7 @@ import {
 } from '@wms/shared';
 import { DataTable } from '@/components/shared/data-table';
 import { DocumentAttachmentsPanel } from '@/components/shared/document-attachments';
+import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -162,7 +163,7 @@ export default function PurchasingPage() {
         items: lineItems,
       }),
     onSuccess: () => {
-      toast.success('Purchase Order (DRAFT) berhasil dibuat.');
+      toast.success('PO dibuat.');
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
       setCreateOpen(false);
       setLineItems([{ itemId: '', qtyOrdered: 1, unitPrice: 0 }]);
@@ -174,11 +175,11 @@ export default function PurchasingPage() {
   const approveMutation = useMutation({
     mutationFn: (id: string) => apiClient.post<PurchaseRecord>(`/purchases/${id}/approve`),
     onSuccess: () => {
-      toast.success('Purchase Order berhasil di-approve.');
+      toast.success('PO disetujui.');
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
       setDetailPo(null);
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal approve PO.'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyetujui PO.'),
   });
 
   const clearanceMutation = useMutation({
@@ -191,7 +192,7 @@ export default function PurchasingPage() {
         clearanceStatus,
       }),
     onSuccess: () => {
-      toast.success('Dokumen Import Clearance berhasil diperbarui.');
+      toast.success('Clearance diperbarui.');
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
       setClearancePo(null);
     },
@@ -220,7 +221,7 @@ export default function PurchasingPage() {
     },
     {
       id: 'supplier',
-      header: 'Vendor / Pemasok',
+      header: 'Vendor',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.supplier.name}</p>
@@ -235,20 +236,20 @@ export default function PurchasingPage() {
     },
     {
       id: 'totalAmount',
-      header: 'Nilai PO (IDR)',
+      header: 'Nilai PO',
       cell: ({ row }) => {
         const total = row.original.items.reduce(
           (sum, it) => sum + Number(it.qtyOrdered) * Number(it.unitPrice),
           0,
         );
-        return <span className="font-medium text-slate-900">{formatCurrencyIDR(total)}</span>;
+        return <span className="font-medium tabular-nums text-slate-900">{formatCurrencyIDR(total)}</span>;
       },
     },
     {
       id: 'clearance',
       header: 'Bea Cukai',
       cell: ({ row }) => {
-        if (row.original.poType === 'LOCAL') return <span className="text-xs text-slate-400">Lokal</span>;
+        if (row.original.poType === 'LOCAL') return <span className="text-xs text-slate-400">—</span>;
         const cl = row.original.importClearance;
         if (!cl) return <Badge variant="warning">Belum Ada</Badge>;
         return (
@@ -279,22 +280,22 @@ export default function PurchasingPage() {
           <div className="space-y-1">
             <Badge variant={STATUS_BADGE[po.status]}>{po.status}</Badge>
             {po.status === 'PARTIAL_RECEIVED' ? (
-              <div className="space-y-0.5 text-[11px] text-zinc-700">
+              <div className="space-y-0.5 text-[11px] text-slate-700">
                 {partialItems.map((it) => {
                   const rec = Number(it.qtyReceived);
                   const ord = Number(it.qtyOrdered);
                   return (
                     <p key={it.id} className="font-mono">
                       {it.item.sku}: {formatNumberID(rec)}/{formatNumberID(ord)}{' '}
-                      <span className="font-semibold text-amber-800">
+                      <span className="font-medium text-amber-800">
                         (sisa {formatNumberID(ord - rec)})
                       </span>
                     </p>
                   );
                 })}
                 {activeRejectGrn?.notes ? (
-                  <p className="max-w-[230px] text-[11px] text-red-700">
-                    Reject belum diganti ({activeRejectGrn.grnNumber}): {activeRejectGrn.notes}
+                  <p className="max-w-[230px] text-[11px] text-rose-700">
+                    Reject ({activeRejectGrn.grnNumber}): {activeRejectGrn.notes}
                   </p>
                 ) : null}
               </div>
@@ -326,21 +327,18 @@ export default function PurchasingPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Purchasing & Import Clearance</h1>
-          <p className="text-sm text-slate-500">
-            Kelola Purchase Order (Lokal, Impor, CKD/SKD), persetujuan PO, dan status PIB/SPPB Bea Cukai.
-          </p>
-        </div>
-        {canCreate ? (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Buat PO Baru
-          </Button>
-        ) : null}
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Purchase Order"
+        actions={
+          canCreate ? (
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Buat PO
+            </Button>
+          ) : null
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -355,7 +353,7 @@ export default function PurchasingPage() {
           setSearch(val);
           setPage(1);
         }}
-        searchPlaceholder="Cari No. PO atau nama vendor..."
+        searchPlaceholder="Cari No. PO atau vendor..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -398,8 +396,7 @@ export default function PurchasingPage() {
       <Dialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title="Buat Purchase Order Baru"
-        description="Mata uang default adalah IDR sesuai kebijakan sistem."
+        title="Buat Purchase Order"
         maxWidthClassName="max-w-2xl"
       >
         <form
@@ -411,18 +408,18 @@ export default function PurchasingPage() {
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <Label>Vendor / Pemasok</Label>
+              <Label>Vendor *</Label>
               <AsyncSearchableSelect<VendorOption>
                 value={supplierId}
                 onChange={(val) => setSupplierId(val)}
                 endpoint="/vendors"
-                placeholder="Pilih Vendor..."
-                searchPlaceholder="Cari kode atau nama vendor..."
+                placeholder="Pilih vendor..."
+                searchPlaceholder="Cari vendor..."
                 required
                 mapOption={(v) => ({
                   value: v.id,
                   label: `${v.code} — ${v.name}`,
-                  sublabel: v.isImport ? 'Vendor Impor' : 'Vendor Lokal',
+                  sublabel: v.isImport ? 'Impor' : 'Lokal',
                 })}
               />
             </div>
@@ -440,7 +437,7 @@ export default function PurchasingPage() {
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label>Daftar Item Pesanan</Label>
+              <Label>Item Pesanan</Label>
               <Button
                 type="button"
                 variant="outline"
@@ -454,7 +451,7 @@ export default function PurchasingPage() {
             {lineItems.map((line, idx) => (
               <div key={idx} className="grid grid-cols-12 items-end gap-2 rounded-lg border border-slate-200 p-2.5">
                 <div className="col-span-12 sm:col-span-6">
-                  <Label className="text-xs">Item / SKU</Label>
+                  <Label className="text-xs">Item *</Label>
                   <AsyncSearchableSelect<ItemOption>
                     value={line.itemId}
                     onChange={(val) => {
@@ -463,8 +460,8 @@ export default function PurchasingPage() {
                       setLineItems(next);
                     }}
                     endpoint="/items"
-                    placeholder="Cari & Pilih Item..."
-                    searchPlaceholder="Ketik SKU, barcode, atau nama item..."
+                    placeholder="Pilih item..."
+                    searchPlaceholder="Cari SKU atau nama..."
                     required
                     mapOption={(it) => ({
                       value: it.id,
@@ -473,7 +470,7 @@ export default function PurchasingPage() {
                   />
                 </div>
                 <div className="col-span-5 sm:col-span-2">
-                  <Label className="text-xs">Qty</Label>
+                  <Label className="text-xs">Qty *</Label>
                   <Input
                     type="number"
                     min="0.001"
@@ -488,7 +485,7 @@ export default function PurchasingPage() {
                   />
                 </div>
                 <div className="col-span-5 sm:col-span-3">
-                  <Label className="text-xs">Harga (IDR)</Label>
+                  <Label className="text-xs">Harga (IDR) *</Label>
                   <Input
                     type="number"
                     min="0"
@@ -510,7 +507,7 @@ export default function PurchasingPage() {
                       size="sm"
                       onClick={() => setLineItems((prev) => prev.filter((_, i) => i !== idx))}
                     >
-                      <Trash2 className="h-4 w-4 text-red-500" />
+                      <Trash2 className="h-4 w-4 text-rose-500" />
                     </Button>
                   ) : null}
                 </div>
@@ -520,7 +517,7 @@ export default function PurchasingPage() {
 
           <div>
             <Label>Catatan</Label>
-            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan PO (opsional)..." />
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
 
           <div className="flex justify-end gap-2">
@@ -529,7 +526,7 @@ export default function PurchasingPage() {
             </Button>
             <Button type="submit" disabled={createMutation.isPending}>
               {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Simpan PO (Draft)
+              Simpan Draft
             </Button>
           </div>
         </form>
@@ -541,12 +538,12 @@ export default function PurchasingPage() {
         onOpenChange={(open) => {
           if (!open) setDetailPo(null);
         }}
-        title={`Detail PO ${detailPo?.poNumber ?? ''}`}
+        title={`Detail PO · ${detailPo?.poNumber ?? ''}`}
         maxWidthClassName="max-w-2xl"
       >
         {detailPo ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-sm">
+            <div className="grid grid-cols-2 gap-3 border-b border-slate-200 pb-3 text-sm">
               <div>
                 <p className="text-xs text-slate-500">Vendor</p>
                 <p className="font-semibold text-slate-900">{detailPo.supplier.name}</p>
@@ -559,7 +556,7 @@ export default function PurchasingPage() {
 
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="w-full text-left text-sm">
-                <thead className="bg-zinc-50 text-xs uppercase text-zinc-700">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                   <tr>
                     <th className="px-3 py-2">Item</th>
                     <th className="px-3 py-2 text-right">Order</th>
@@ -568,7 +565,7 @@ export default function PurchasingPage() {
                     <th className="px-3 py-2 text-right">Harga Satuan</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200">
+                <tbody className="divide-y divide-slate-200">
                   {detailPo.items.map((it) => {
                     const ordered = Number(it.qtyOrdered);
                     const received = Number(it.qtyReceived);
@@ -576,13 +573,13 @@ export default function PurchasingPage() {
                     return (
                       <tr key={it.id} className={remaining > 0 && received > 0 ? 'bg-amber-50/50' : ''}>
                         <td className="px-3 py-2">
-                          <p className="font-medium text-zinc-950">{it.item.name}</p>
-                          <p className="font-mono text-xs text-zinc-600">{it.item.sku}</p>
+                          <p className="font-medium text-slate-900">{it.item.name}</p>
+                          <p className="font-mono text-xs text-slate-500">{it.item.sku}</p>
                         </td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="px-3 py-2 text-right tabular-nums">
                           {formatNumberID(ordered)} {it.item.uom.code}
                         </td>
-                        <td className="px-3 py-2 text-right font-semibold text-emerald-700">
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">
                           {formatNumberID(received)}
                         </td>
                         <td className="px-3 py-2 text-right">
@@ -592,7 +589,7 @@ export default function PurchasingPage() {
                             <Badge variant="success">Lengkap</Badge>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right">{formatCurrencyIDR(it.unitPrice)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatCurrencyIDR(it.unitPrice)}</td>
                       </tr>
                     );
                   })}
@@ -601,15 +598,13 @@ export default function PurchasingPage() {
             </div>
 
             {(detailPo.goodsReceipts ?? []).length > 0 ? (
-              <div className="space-y-2 rounded-md border border-zinc-200 bg-zinc-50 p-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-zinc-700">
-                  Riwayat Penerimaan (GRN) &amp; Keterangan
-                </p>
+              <div className="space-y-2 border-t border-slate-200 pt-3">
+                <p className="text-sm font-medium text-slate-900">Riwayat GRN</p>
                 <div className="space-y-2">
                   {(detailPo.goodsReceipts ?? []).map((grn) => (
-                    <div key={grn.id} className="rounded border border-zinc-200 bg-white p-2.5 text-xs">
+                    <div key={grn.id} className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono font-bold text-zinc-950">{grn.grnNumber}</span>
+                        <span className="font-mono font-semibold text-slate-900">{grn.grnNumber}</span>
                         <Badge
                           variant={
                             grn.inspectionStatus === 'PASSED'
@@ -622,24 +617,24 @@ export default function PurchasingPage() {
                           {grn.inspectionStatus}
                         </Badge>
                       </div>
-                      <div className="mt-1.5 space-y-0.5 text-zinc-700">
+                      <div className="mt-1.5 space-y-0.5 text-slate-700">
                         {grn.items.map((gi) => (
                           <p key={gi.id} className="font-mono text-[11px]">
-                            • {gi.item.sku} ({gi.item.name}):{' '}
+                            {gi.item.sku} ({gi.item.name}):{' '}
                             <span className="font-semibold text-emerald-700">
-                              +{formatNumberID(gi.qtyAccepted)} diterima
+                              +{formatNumberID(gi.qtyAccepted)}
                             </span>
                             {Number(gi.qtyRejected) > 0 ? (
-                              <span className="ml-1.5 font-semibold text-red-700">
-                                / {formatNumberID(gi.qtyRejected)} ditolak
+                              <span className="ml-1.5 font-semibold text-rose-700">
+                                / -{formatNumberID(gi.qtyRejected)} reject
                               </span>
                             ) : null}
                           </p>
                         ))}
                       </div>
                       {grn.notes ? (
-                        <p className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-950 border border-amber-200">
-                          Alasan / Catatan: {grn.notes}
+                        <p className="mt-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
+                          {grn.notes}
                         </p>
                       ) : null}
                     </div>
@@ -669,8 +664,7 @@ export default function PurchasingPage() {
         onOpenChange={(open) => {
           if (!open) setClearancePo(null);
         }}
-        title={`Import Clearance — ${clearancePo?.poNumber ?? ''}`}
-        description="Perbarui dokumen PIB, jalur Bea Cukai (Hijau/Kuning/Merah), dan SPPB."
+        title={`Import Clearance · ${clearancePo?.poNumber ?? ''}`}
       >
         <form
           onSubmit={(e) => {
@@ -681,7 +675,7 @@ export default function PurchasingPage() {
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>No. Bill of Lading (BL)</Label>
+              <Label>No. B/L</Label>
               <Input value={blNo} onChange={(e) => setBlNo(e.target.value)} placeholder="BL-..." />
             </div>
             <div>
@@ -721,8 +715,8 @@ export default function PurchasingPage() {
               Batal
             </Button>
             <Button type="submit" disabled={clearanceMutation.isPending}>
-              {clearanceMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-              Simpan Clearance
+              {clearanceMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Simpan
             </Button>
           </div>
         </form>
@@ -733,12 +727,12 @@ export default function PurchasingPage() {
               referenceId={clearancePo.importClearance.id}
               categories={['PI', 'CI', 'BL', 'PL', 'PIB', 'BILLING_DJBC', 'SPPB']}
               canUpload={canUpdate}
-              title="Dokumen Bea Cukai (PI, CI, B/L, PL, PIB, Billing DJBC, SPPB)"
+              title="Dokumen Bea Cukai"
             />
           </div>
         ) : (
-          <p className="mt-3 text-[11px] text-zinc-600">
-            Simpan data clearance terlebih dahulu untuk mengunggah lampiran dokumen Bea Cukai.
+          <p className="mt-3 text-xs text-slate-500">
+            Simpan clearance terlebih dahulu untuk mengunggah dokumen.
           </p>
         )}
       </Dialog>
