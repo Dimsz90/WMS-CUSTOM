@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -45,6 +46,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { apiClient } from '@/lib/api-client';
+import { shouldDefaultToHandheld } from '@/lib/route-permissions';
 import { formatDateTimeID, formatNumberID } from '@/lib/utils';
 
 type PeriodPreset = 'today' | 'this_week' | 'this_month' | 'last_month' | 'custom';
@@ -266,8 +268,19 @@ function TopSkuCard({
 }
 
 export default function DashboardHomePage() {
+  const router = useRouter();
   const { user, hasPermission } = useAuth();
   const queryClient = useQueryClient();
+
+  React.useEffect(() => {
+    if (!user?.role?.code) return;
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('desktop') === '1') return;
+    if (shouldDefaultToHandheld(user.role.code)) {
+      router.replace('/handheld');
+    }
+  }, [user?.role?.code, router]);
   const [period, setPeriod] = React.useState<PeriodPreset>('this_month');
   const [warehouseId, setWarehouseId] = React.useState<string>('');
   const [customStart, setCustomStart] = React.useState<string>(() => {

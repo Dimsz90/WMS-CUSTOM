@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { BarcodeScanInput, triggerScanHaptic } from '@/components/shared/barcode-scanner';
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { apiClient } from '@/lib/api-client';
 
@@ -92,6 +93,13 @@ export default function HandheldHubPage() {
           user?.role ? (
             <Badge variant="outline">{user.role.name || user.role.code}</Badge>
           ) : null
+        }
+        actions={
+          <Link href="/?desktop=1">
+            <Button variant="outline" size="sm">
+              Dashboard
+            </Button>
+          </Link>
         }
       />
 

@@ -26,6 +26,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { path: '/outbound/list', permissions: ['outbound:read'] },
   { path: '/outbound', permissions: ['outbound:read'] },
   { path: '/stocktake', permissions: ['stocktake:read'] },
+  { path: '/handheld', permissions: ['inventory:read', 'receiving:read', 'stocktake:read', 'workshop:read'] },
   { path: '/inbound/return', permissions: ['receiving:create'] },
   { path: '/inbound/list', permissions: ['receiving:read'] },
   { path: '/receiving', permissions: ['receiving:read'] },
@@ -57,4 +58,20 @@ export function canAccessPath(
   const required = getRequiredPermissionsForPath(pathname);
   if (required.length === 0) return true;
   return hasAnyPermission(required);
+}
+
+/**
+ * Operational roles that land on `/handheld` by default on phone/small-tablet viewports (< 1024px).
+ */
+export const MOBILE_HANDHELD_DEFAULT_ROLES = ['WAREHOUSE_STAFF', 'MECHANIC'] as const;
+
+export function isHandheldDefaultRole(roleCode?: string | null): boolean {
+  if (!roleCode) return false;
+  return (MOBILE_HANDHELD_DEFAULT_ROLES as readonly string[]).includes(roleCode);
+}
+
+export function shouldDefaultToHandheld(roleCode?: string | null): boolean {
+  if (!isHandheldDefaultRole(roleCode)) return false;
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(max-width: 1023px)').matches;
 }

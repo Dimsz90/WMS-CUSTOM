@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import type { AuthUser, LoginInput, LoginResponse } from '@wms/shared';
 import { apiClient, clearAuthToken, getAuthToken, setAuthToken } from '@/lib/api-client';
+import { shouldDefaultToHandheld } from '@/lib/route-permissions';
 
 export const AUTH_QUERY_KEY = ['auth', 'me'] as const;
 
@@ -40,7 +41,7 @@ export function useAuth() {
       setAuthToken(data.token);
       setHasToken(true);
       queryClient.setQueryData(AUTH_QUERY_KEY, data.user);
-      router.replace('/');
+      router.replace(shouldDefaultToHandheld(data.user.role?.code) ? '/handheld' : '/');
     },
   });
 
