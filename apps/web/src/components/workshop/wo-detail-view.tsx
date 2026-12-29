@@ -1083,7 +1083,9 @@ export function WorkOrderDetailView({ wo, onUpdated }: WorkOrderDetailViewProps)
                         </div>
                         <BarcodeScanInput
                           compact
+                          continuous
                           allowSoftKeyboardToggle
+                          scanStatusText={`Terverifikasi: ${verifiedPhysicalCount} / ${physicalPendingRequests.length} item`}
                           placeholder="Pindai barcode/QR SKU barang dari rak (USB / kamera / handheld)..."
                           onScan={handlePickingScan}
                         />

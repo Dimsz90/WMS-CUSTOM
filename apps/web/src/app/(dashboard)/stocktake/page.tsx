@@ -6,7 +6,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { CheckCircle2, ClipboardEdit, Loader2, Plus, Snowflake } from 'lucide-react';
 import { toast } from 'sonner';
 import { StocktakeStatusEnum, type StocktakeStatusValue } from '@wms/shared';
-import { BarcodeScanInput } from '@/components/shared/barcode-scanner';
+import { BarcodeScanInput, triggerScanHaptic } from '@/components/shared/barcode-scanner';
 import { DataTable } from '@/components/shared/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -75,6 +75,13 @@ export default function StocktakePage() {
 
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [counts, setCounts] = React.useState<Record<string, number>>({});
+  const [sessionScanCount, setSessionScanCount] = React.useState(0);
+  const [lastScannedItemId, setLastScannedItemId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setSessionScanCount(0);
+    setLastScannedItemId(null);
+  }, [activeId]);
 
   const listQuery = useQuery({
     queryKey: ['stocktakes', { page, limit, search, statusFilter }],
@@ -323,10 +330,13 @@ export default function StocktakePage() {
           <div className="space-y-4">
             {canUpdate && activeSt.status !== 'APPROVED' ? (
               <BarcodeScanInput
-                label="Scan Barcode SKU / VIN / Batch (+1 Qty Fisik)"
+                label="Scan Barcode SKU / VIN / Batch (+1 Qty Fisik — Mode Beruntun)"
                 autoFocus
                 compact
-                placeholder="Scan SKU, VIN, atau Batch untuk menambah Qty Fisik otomatis..."
+                continuous
+                allowSoftKeyboardToggle
+                scanStatusText={`Total scan sesi ini: ${sessionScanCount}`}
+                placeholder="Scan SKU, VIN, atau Batch beruntun tanpa tutup kamera..."
                 onScan={(code) => {
                   const normalized = code.trim().toLowerCase();
                   const matched = (activeSt.items ?? []).find(
@@ -336,14 +346,21 @@ export default function StocktakePage() {
                       (it.batchNo && it.batchNo.toLowerCase() === normalized),
                   );
                   if (!matched) {
+                    triggerScanHaptic('error');
                     toast.error(`Kode "${code}" tidak ditemukan dalam daftar stocktake ini.`);
                     return;
                   }
+                  triggerScanHaptic('success');
+                  setSessionScanCount((c) => c + 1);
+                  setLastScannedItemId(matched.id);
                   setCounts((prev) => {
                     const current = prev[matched.id] ?? Number(matched.systemQty);
                     return { ...prev, [matched.id]: current + 1 };
                   });
                   toast.success(`Qty fisik ${matched.item.sku} (${matched.bin.code}) ditambah +1.`);
+                  window.setTimeout(() => {
+                    setLastScannedItemId((curr) => (curr === matched.id ? null : curr));
+                  }, 1800);
                 }}
               />
             ) : null}
@@ -363,7 +380,10 @@ export default function StocktakePage() {
                     const phys = counts[it.id] ?? sys;
                     const diff = activeSt.status === 'APPROVED' ? Number(it.varianceQty ?? 0) : phys - sys;
                     return (
-                      <tr key={it.id}>
+                      <tr
+                        key={it.id}
+                        className={lastScannedItemId === it.id ? 'bg-emerald-50/70 transition-colors' : 'transition-colors'}
+                      >
                         <td className="px-3 py-2">
                           <p className="font-medium text-slate-900">
                             {it.bin.code} — {it.item.name}

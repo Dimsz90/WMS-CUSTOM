@@ -307,6 +307,12 @@ export interface CameraScannerModalProps {
   onClose: () => void;
   onDetected: (code: string) => void;
   title?: string;
+  /** Tetap buka kamera setelah scan berhasil agar bisa scan banyak item beruntun */
+  continuous?: boolean;
+  /** Jeda minimum (ms) sebelum barcode yang sama boleh terdeteksi ulang di mode continuous */
+  cooldownMs?: number;
+  /** Teks ringkasan progres (mis. "Terverifikasi: 2/5 item") yang tampil di layar kamera */
+  scanStatusText?: string | null;
 }
 
 const CAMERA_PREF_KEY = 'wms_mti_camera_id';
@@ -392,11 +398,15 @@ export function CameraScannerModal({
   onClose,
   onDetected,
   title = 'Pemindai Kamera Barcode / QR',
+  continuous = false,
+  cooldownMs = 1200,
+  scanStatusText = null,
 }: CameraScannerModalProps) {
   const containerId = React.useId().replace(/:/g, '');
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const hiddenZxingContainerId = `zxing-helper-${containerId}`;
   const detectedRef = React.useRef(false);
+  const lastContinuousRef = React.useRef<{ code: string; at: number }>({ code: '', at: 0 });
   const activeTrackRef = React.useRef<MediaStreamTrack | null>(null);
 
   const [cameras, setCameras] = React.useState<CameraDeviceOption[]>([]);
@@ -406,19 +416,28 @@ export function CameraScannerModal({
   const [engineLabel, setEngineLabel] = React.useState<string>('Turbo Multi-Angle');
   const [torchSupported, setTorchSupported] = React.useState(false);
   const [torchOn, setTorchOn] = React.useState(false);
+  const [lastScanInfo, setLastScanInfo] = React.useState<{ code: string; count: number } | null>(null);
+  const [flashActive, setFlashActive] = React.useState(false);
 
   const onDetectedRef = React.useRef(onDetected);
   const onCloseRef = React.useRef(onClose);
+  const continuousRef = React.useRef(continuous);
+  const cooldownMsRef = React.useRef(cooldownMs);
   React.useEffect(() => {
     onDetectedRef.current = onDetected;
     onCloseRef.current = onClose;
-  }, [onDetected, onClose]);
+    continuousRef.current = continuous;
+    cooldownMsRef.current = cooldownMs;
+  }, [onDetected, onClose, continuous, cooldownMs]);
 
   // Reset detection guard whenever modal opens
   React.useEffect(() => {
     if (open) {
       detectedRef.current = false;
+      lastContinuousRef.current = { code: '', at: 0 };
       setTorchOn(false);
+      setLastScanInfo(null);
+      setFlashActive(false);
     }
   }, [open]);
 
@@ -504,15 +523,28 @@ export function CameraScannerModal({
       if (cancelled || detectedRef.current) return;
       const cleaned = rawCode.trim();
       if (!cleaned) return;
+
+      if (continuousRef.current) {
+        const now = Date.now();
+        const prev = lastContinuousRef.current;
+        const normalized = cleaned.toLowerCase();
+        // Prevent double-fire across dual engines & holding camera over same label
+        if (now - prev.at < 450) return;
+        if (prev.code === normalized && now - prev.at < cooldownMsRef.current) return;
+
+        lastContinuousRef.current = { code: normalized, at: now };
+        playScanBeep();
+        triggerScanHaptic('success');
+        setLastScanInfo((curr) => ({ code: cleaned, count: (curr?.count ?? 0) + 1 }));
+        setFlashActive(true);
+        window.setTimeout(() => setFlashActive(false), 320);
+        onDetectedRef.current(cleaned);
+        return;
+      }
+
       detectedRef.current = true;
       playScanBeep();
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        try {
-          navigator.vibrate(60);
-        } catch {
-          // ignore
-        }
-      }
+      triggerScanHaptic('success');
       onDetectedRef.current(cleaned);
       onCloseRef.current();
     };
@@ -801,12 +833,38 @@ export function CameraScannerModal({
           />
 
           {/* Non-blocking visual guide only — full frame is actively scanned */}
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 h-24 -translate-y-1/2 border-y border-emerald-400/35 bg-gradient-to-b from-emerald-400/5 via-emerald-400/20 to-emerald-400/5" />
+          <div
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-1/2 h-24 -translate-y-1/2 border-y transition-colors duration-150',
+              flashActive
+                ? 'border-emerald-300 bg-emerald-400/35'
+                : 'border-emerald-400/35 bg-gradient-to-b from-emerald-400/5 via-emerald-400/20 to-emerald-400/5',
+            )}
+          />
 
           {isStarting ? (
             <p className="absolute top-20 rounded-full bg-black/65 px-3.5 py-1 text-[11px] font-medium text-white backdrop-blur">
               Menyalakan kamera...
             </p>
+          ) : null}
+
+          {continuous && (lastScanInfo || scanStatusText) ? (
+            <div className="pointer-events-none absolute inset-x-4 bottom-12 z-20 flex flex-col items-center gap-1.5">
+              {scanStatusText ? (
+                <span className="rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+                  {scanStatusText}
+                </span>
+              ) : null}
+              {lastScanInfo ? (
+                <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-emerald-600/95 px-3.5 py-1 text-xs font-bold text-white shadow-lg">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate font-mono">{lastScanInfo.code}</span>
+                  <span className="shrink-0 text-[10px] font-semibold text-emerald-100">
+                    ({lastScanInfo.count} scan)
+                  </span>
+                </span>
+              ) : null}
+            </div>
           ) : null}
 
           <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-3 py-1 text-[10px] font-semibold tracking-wide text-white/90 backdrop-blur-sm">
@@ -835,6 +893,13 @@ export function CameraScannerModal({
             </>
           )}
 
+          <div className="mt-3.5 flex items-center gap-2">
+            {continuous ? (
+              <Button className="w-full" onClick={onClose}>
+                {lastScanInfo ? `Selesai (${lastScanInfo.count} scan)` : 'Selesai Memindai'}
+              </Button>
+            ) : null}
+          </div>
           {cameras.length > 1 ? (
             <div className="mt-3.5 flex items-center gap-2">
               <label
@@ -936,8 +1001,12 @@ export function CameraScannerModal({
           </div>
 
           <div className="space-y-2.5 border-t border-slate-100 pt-4">
-            <Button variant="outline" className="w-full" onClick={onClose}>
-              Tutup Pemindai
+            <Button variant={continuous ? 'default' : 'outline'} className="w-full" onClick={onClose}>
+              {continuous
+                ? lastScanInfo
+                  ? `Selesai (${lastScanInfo.count} scan)`
+                  : 'Selesai Memindai'
+                : 'Tutup Pemindai'}
             </Button>
           </div>
         </div>
@@ -968,6 +1037,10 @@ export interface BarcodeScanInputProps {
   compact?: boolean;
   allowSoftKeyboardToggle?: boolean;
   defaultHideSoftKeyboard?: boolean;
+  /** Mode scan beruntun di kamera tanpa menutup popup per item */
+  continuous?: boolean;
+  cooldownMs?: number;
+  scanStatusText?: string | null;
 }
 
 export function BarcodeScanInput({
@@ -979,6 +1052,9 @@ export function BarcodeScanInput({
   compact = false,
   allowSoftKeyboardToggle = false,
   defaultHideSoftKeyboard = false,
+  continuous = false,
+  cooldownMs = 1200,
+  scanStatusText = null,
 }: BarcodeScanInputProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [value, setValue] = React.useState('');
@@ -993,17 +1069,21 @@ export function BarcodeScanInput({
   }, [autoFocus]);
 
   const triggerScan = React.useCallback(
-    (rawCode: string) => {
+    (rawCode: string, fromCamera = false) => {
       const cleaned = rawCode.trim();
       if (!cleaned) return;
-      playScanBeep();
-      triggerScanHaptic('success');
+      if (!fromCamera) {
+        playScanBeep();
+        triggerScanHaptic('success');
+      }
       setLastScanned(cleaned);
       onScan(cleaned);
       setValue('');
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
+      if (!fromCamera) {
+        requestAnimationFrame(() => {
+          inputRef.current?.focus();
+        });
+      }
     },
     [onScan],
   );
@@ -1078,8 +1158,14 @@ export function BarcodeScanInput({
 
       <CameraScannerModal
         open={cameraOpen}
-        onClose={() => setCameraOpen(false)}
-        onDetected={triggerScan}
+        onClose={() => {
+          setCameraOpen(false);
+          requestAnimationFrame(() => inputRef.current?.focus());
+        }}
+        onDetected={(code) => triggerScan(code, true)}
+        continuous={continuous}
+        cooldownMs={cooldownMs}
+        scanStatusText={scanStatusText}
       />
     </div>
   );
