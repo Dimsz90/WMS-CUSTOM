@@ -40,6 +40,14 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
   const { hasPermission } = useAuth();
   const canReadInventory = hasPermission('inventory:read');
   const [scannedCode, setScannedCode] = React.useState('');
+  const [recentCodes, setRecentCodes] = React.useState<string[]>([]);
+
+  React.useEffect(() => {
+    if (!open) {
+      setScannedCode('');
+      setRecentCodes([]);
+    }
+  }, [open]);
 
   const lookupQuery = useQuery({
     queryKey: ['quick-scan-lookup', scannedCode],
@@ -52,6 +60,25 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
     enabled: open && canReadInventory && scannedCode.length > 0,
   });
 
+  const rows = lookupQuery.data?.data ?? [];
+  const scanStatusText = React.useMemo(() => {
+    if (!scannedCode) return null;
+    if (lookupQuery.isFetching) return `Mencari ${scannedCode}...`;
+    if (rows.length === 0) return `Tidak ditemukan: ${scannedCode}`;
+    const totalAvail = rows.reduce(
+      (sum, r) => sum + Math.max(0, Number(r.qtyOnHand) - Number(r.qtyReserved)),
+      0,
+    );
+    return `${rows[0].item.sku} · Tersedia: ${formatNumberID(totalAvail)} ${rows[0].item.uom.code} (${rows.length} bin)`;
+  }, [scannedCode, lookupQuery.isFetching, rows]);
+
+  const handleScan = (rawCode: string) => {
+    const code = rawCode.trim();
+    if (!code) return;
+    setScannedCode(code);
+    setRecentCodes((prev) => [code, ...prev.filter((c) => c.toLowerCase() !== code.toLowerCase())].slice(0, 6));
+  };
+
   return (
     <Dialog
       open={open}
@@ -63,9 +90,32 @@ export function QuickScanModal({ open, onOpenChange }: QuickScanModalProps) {
       <div className="space-y-4">
         <BarcodeScanInput
           autoFocus
-          onScan={(code) => setScannedCode(code)}
+          continuous
+          allowSoftKeyboardToggle
+          scanStatusText={scanStatusText}
+          onScan={handleScan}
           placeholder="Pindai barcode scanner USB atau ketik SKU / VIN / Bin lalu tekan Enter..."
         />
+
+        {recentCodes.length > 1 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-slate-500">Riwayat scan:</span>
+            {recentCodes.map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setScannedCode(code)}
+                className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                  scannedCode === code
+                    ? 'bg-blue-600 text-white'
+                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         {!scannedCode ? (
           <div className="rounded-md border border-dashed border-zinc-300 bg-zinc-50 p-6 text-center text-xs text-zinc-600">
