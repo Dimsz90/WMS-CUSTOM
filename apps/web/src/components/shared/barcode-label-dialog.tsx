@@ -751,11 +751,15 @@ export function MultiItemLabelDialog({
   const [rows, setRows] = React.useState<MultiItemLabelRow[]>([]);
   const [printing, setPrinting] = React.useState<boolean>(false);
 
+  const initialItemsRef = React.useRef(initialItems);
+  initialItemsRef.current = initialItems;
+
   React.useEffect(() => {
     if (!open) return;
-    if (initialItems.length > 0) {
+    const seed = initialItemsRef.current;
+    if (seed.length > 0) {
       setRows(
-        initialItems.map((it) => ({
+        seed.map((it) => ({
           key: it.id,
           itemId: it.id,
           code: it.barcode || it.sku,
@@ -768,7 +772,7 @@ export function MultiItemLabelDialog({
       setRows([]);
     }
     setPickerValue('');
-  }, [open, initialItems]);
+  }, [open]);
 
   const handleAddItem = (_itemId: string, chosen?: SearchItemForLabel | null) => {
     if (!chosen) return;
