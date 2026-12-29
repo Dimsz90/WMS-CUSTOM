@@ -15,7 +15,7 @@ const STOCKTAKE_INCLUDE = {
   items: {
     include: {
       bin: { select: { id: true, code: true, name: true, isFrozen: true } },
-      item: { select: { id: true, sku: true, name: true, trackingMode: true } },
+      item: { select: { id: true, sku: true, barcode: true, name: true, trackingMode: true } },
     },
   },
 } satisfies Prisma.StocktakeInclude;

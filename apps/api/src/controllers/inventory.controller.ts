@@ -30,6 +30,7 @@ export async function listStockBalances(req: Request, res: Response, next: NextF
               { batchNo: { contains: search } },
               { vinNo: { contains: search } },
               { item: { sku: { contains: search } } },
+              { item: { barcode: { contains: search } } },
               { item: { name: { contains: search } } },
               { bin: { code: { contains: search } } },
             ],
@@ -48,6 +49,7 @@ export async function listStockBalances(req: Request, res: Response, next: NextF
             select: {
               id: true,
               sku: true,
+              barcode: true,
               name: true,
               itemType: true,
               trackingMode: true,

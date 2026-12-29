@@ -28,7 +28,7 @@ interface StocktakeItemRecord {
   physicalQty: string | number | null;
   varianceQty: string | number | null;
   bin: { id: string; code: string; isFrozen: boolean };
-  item: { id: string; sku: string; name: string };
+  item: { id: string; sku: string; barcode?: string | null; name: string };
 }
 
 interface StocktakeRecord {
@@ -342,6 +342,7 @@ export default function StocktakePage() {
                   const matched = (activeSt.items ?? []).find(
                     (it) =>
                       it.item.sku.toLowerCase() === normalized ||
+                      (it.item.barcode && it.item.barcode.toLowerCase() === normalized) ||
                       (it.vinNo && it.vinNo.toLowerCase() === normalized) ||
                       (it.batchNo && it.batchNo.toLowerCase() === normalized),
                   );
