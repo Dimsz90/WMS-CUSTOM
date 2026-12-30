@@ -4,6 +4,7 @@ import path from 'path';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { ensureAdvancedWmsSchema } from './lib/ensure-advanced-schema';
 import { errorHandler } from './middlewares/error.middleware';
 import { apiRateLimiter, loginRateLimiter } from './middlewares/rate-limit.middleware';
 import approvalMatrixRoutes from './routes/approval-matrix.routes';
@@ -99,6 +100,10 @@ app.use('/api', (_req, res, next) => {
   next();
 });
 app.use('/api', apiRateLimiter);
+app.use('/api', async (_req, _res, next) => {
+  await ensureAdvancedWmsSchema();
+  next();
+});
 app.use('/api/auth/login', loginRateLimiter);
 
 app.get('/api/health', (_req, res) => {
