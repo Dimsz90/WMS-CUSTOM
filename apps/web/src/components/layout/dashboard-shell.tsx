@@ -492,7 +492,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   href={targetHref}
                   title={collapsed ? section.label : undefined}
                   className={cn(
-                    'flex h-10 items-center rounded-md px-3 text-[13.5px] transition-colors',
+                    'flex h-10 items-center rounded-md px-3 text-sm transition-colors',
                     collapsed ? 'justify-center px-0' : 'gap-2.5',
                     isActive
                       ? 'bg-blue-50 font-semibold text-blue-700'
@@ -529,7 +529,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     }
                   }}
                   className={cn(
-                    'relative flex h-10 w-full items-center rounded-md px-3 text-[13.5px] transition-colors cursor-pointer',
+                    'relative flex h-10 w-full items-center rounded-md px-3 text-sm transition-colors cursor-pointer',
                     collapsed ? 'justify-center px-0' : 'justify-between',
                     hasActiveChild
                       ? 'font-semibold text-slate-900 hover:bg-slate-100'
@@ -575,7 +575,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           key={child.href}
                           href={child.href}
                           className={cn(
-                            'flex h-9 items-center justify-between gap-2 rounded-md px-2.5 text-[13px] transition-colors',
+                            'flex h-9 items-center justify-between gap-2 rounded-md px-2.5 text-[14px] transition-colors',
                             isActive
                               ? 'bg-blue-50 font-medium text-blue-700'
                               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
