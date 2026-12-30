@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import {
+  AllocationSuggestQuerySchema,
+  ExpiringStockQuerySchema,
+  PutawaySuggestQuerySchema,
   StockAdjustSchema,
   StockBalanceQuerySchema,
   StockLedgerQuerySchema,
@@ -9,21 +12,45 @@ import {
 } from '@wms/shared';
 import {
   adjustStock,
+  listExpiringStock,
   listStockBalances,
   listStockLedger,
   recordStockMovement,
   releaseStockReservation,
   reserveStock,
+  suggestFefoAllocation,
+  suggestPutawayBins,
   transferStock,
 } from '../controllers/inventory.controller';
 import { requireApprovalMatrix } from '../middlewares/approval.middleware';
 import { authenticate } from '../middlewares/auth.middleware';
+import { idempotencyMiddleware } from '../middlewares/idempotency.middleware';
 import { requirePermission } from '../middlewares/rbac.middleware';
 import { validateRequest } from '../middlewares/validate.middleware';
 
 const router = Router();
 
 router.use(authenticate);
+router.use(idempotencyMiddleware);
+
+router.get(
+  '/putaway-suggest',
+  requirePermission('inventory:read'),
+  validateRequest({ query: PutawaySuggestQuerySchema }),
+  suggestPutawayBins,
+);
+router.get(
+  '/allocation-suggest',
+  requirePermission('inventory:read'),
+  validateRequest({ query: AllocationSuggestQuerySchema }),
+  suggestFefoAllocation,
+);
+router.get(
+  '/expiring',
+  requirePermission('inventory:read'),
+  validateRequest({ query: ExpiringStockQuerySchema }),
+  listExpiringStock,
+);
 
 router.get(
   '/balances',

@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { errorHandler } from './middlewares/error.middleware';
 import { apiRateLimiter, loginRateLimiter } from './middlewares/rate-limit.middleware';
 import approvalMatrixRoutes from './routes/approval-matrix.routes';
+import asnRoutes from './routes/asn.routes';
 import authRoutes from './routes/auth.routes';
 import customersRoutes from './routes/customers.routes';
 import deliveryOrdersRoutes from './routes/delivery-orders.routes';
@@ -16,10 +17,13 @@ import inventoryRoutes from './routes/inventory.routes';
 import itemCategoriesRoutes from './routes/item-categories.routes';
 import itemUnitsRoutes from './routes/item-units.routes';
 import itemsRoutes from './routes/items.routes';
+import kittingRoutes from './routes/kitting.routes';
 import outboundMovementsRoutes from './routes/outbound-movements.routes';
 import permissionsRoutes from './routes/permissions.routes';
+import pickingRoutes from './routes/picking.routes';
 import purchasingRoutes from './routes/purchasing.routes';
 import receivingRoutes from './routes/receiving.routes';
+import replenishmentRoutes from './routes/replenishment.routes';
 import rolesRoutes from './routes/roles.routes';
 import salesOrdersRoutes from './routes/sales-orders.routes';
 import stocktakeRoutes from './routes/stocktake.routes';
@@ -27,6 +31,7 @@ import supplierInvoicesRoutes from './routes/supplier-invoices.routes';
 import systemRoutes from './routes/system.routes';
 import uomsRoutes from './routes/uoms.routes';
 import usersRoutes from './routes/users.routes';
+import vendorRmasRoutes from './routes/vendor-rmas.routes';
 import vendorsRoutes from './routes/vendors.routes';
 import warehouseBinsRoutes from './routes/warehouse-bins.routes';
 import warehousesRoutes from './routes/warehouses.routes';
@@ -126,15 +131,20 @@ app.use('/api/inventory', inventoryRoutes);
 
 // Purchasing, Receiving & Stocktake
 app.use('/api/purchases', purchasingRoutes);
+app.use('/api/replenishment', replenishmentRoutes);
+app.use('/api/vendor-rmas', vendorRmasRoutes);
+app.use('/api/asns', asnRoutes);
 app.use('/api/goods-receipts', receivingRoutes);
 app.use('/api/inbound-movements', inboundMovementsRoutes);
 app.use('/api/stocktakes', stocktakeRoutes);
 
 // Outbound, Workshop & 3-Way Matching
 app.use('/api/sales-orders', salesOrdersRoutes);
+app.use('/api/picking', pickingRoutes);
 app.use('/api/delivery-orders', deliveryOrdersRoutes);
 app.use('/api/outbound-movements', outboundMovementsRoutes);
 app.use('/api/work-orders', workOrdersRoutes);
+app.use('/api/kitting', kittingRoutes);
 app.use('/api/supplier-invoices', supplierInvoicesRoutes);
 
 // Files, Audit Logs, Notifications, Reports & Import

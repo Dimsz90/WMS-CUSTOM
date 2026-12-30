@@ -8,6 +8,7 @@ export const CreateGrnItemSchema = z.object({
   purchaseItemId: z.string().uuid('Purchase Item ID harus berupa UUID yang valid'),
   qtyTally: z.coerce.number().positive('Qty tally harus lebih besar dari nol'),
   batchNo: z.string().trim().max(80).optional().default(''),
+  expiryDate: z.coerce.date().optional().nullable(),
   vinNo: z.string().trim().max(64).optional().default(''),
   targetBinId: z.string().uuid('Target Bin ID harus berupa UUID yang valid'),
 });

@@ -161,6 +161,55 @@ enum PaymentStatus {
   PAID
 }
 
+enum PickStrategy {
+  FEFO
+  FIFO
+  NONE
+}
+
+enum AbcClass {
+  A
+  B
+  C
+}
+
+enum StocktakeType {
+  FULL
+  CYCLE
+}
+
+enum AsnStatus {
+  DRAFT
+  SCHEDULED
+  ARRIVED
+  RECEIVING
+  COMPLETED
+  CANCELLED
+}
+
+enum PickWaveStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PickListStatus {
+  OPEN
+  PICKING
+  PICKED
+  PACKED
+  CANCELLED
+}
+
+enum VendorRmaStatus {
+  DRAFT
+  APPROVED
+  SHIPPED
+  CREDITED
+  CANCELLED
+}
+
 // ============================================================================
 // 1. AUTH, RBAC, APPROVAL MATRIX & AUDIT LOGS
 // ============================================================================
@@ -290,7 +339,8 @@ model Uom {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  items     Item[]
+  items          Item[]
+  uomConversions ItemUomConversion[]
 
   @@map("uoms")
 }
@@ -308,26 +358,46 @@ model Item {
   trackingMode  TrackingMode   @default(NONE) @map("tracking_mode")
   movementClass MovementClass  @default(AUTO) @map("movement_class")
   minStock      Decimal        @default(0) @map("min_stock") @db.Decimal(18, 4)
+  maxStock      Decimal        @default(0) @map("max_stock") @db.Decimal(18, 4)
+  reorderQty    Decimal        @default(0) @map("reorder_qty") @db.Decimal(18, 4)
+  avgCost       Decimal        @default(0) @map("avg_cost") @db.Decimal(18, 2)
+  pickStrategy  PickStrategy   @default(FEFO) @map("pick_strategy")
+  abcClass      AbcClass?      @map("abc_class")
+  lastCountedAt DateTime?      @map("last_counted_at")
+  preferredZone String?        @map("preferred_zone") @db.VarChar(50)
+  weightKg      Decimal?       @map("weight_kg") @db.Decimal(12, 4)
+  lengthCm      Decimal?       @map("length_cm") @db.Decimal(10, 2)
+  widthCm       Decimal?       @map("width_cm") @db.Decimal(10, 2)
+  heightCm      Decimal?       @map("height_cm") @db.Decimal(10, 2)
   isActive      Boolean        @default(true) @map("is_active")
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
 
-  category      ItemCategory   @relation(fields: [categoryId], references: [id])
-  uom            Uom             @relation(fields: [uomId], references: [id])
+  category       ItemCategory        @relation(fields: [categoryId], references: [id])
+  uom            Uom                 @relation(fields: [uomId], references: [id])
   itemUnits      ItemUnit[]
+  batches        ItemBatch[]
+  uomConversions ItemUomConversion[]
+  bomComponents  BomComponent[]      @relation("KitBomComponents")
+  usedInBoms     BomComponent[]      @relation("ComponentInBoms")
+  kitAssemblies  KitAssembly[]
   stockBalances  StockBalance[]
   stockLedgers   StockLedger[]
   purchaseItems  PurchaseItem[]
+  asnItems       AsnItem[]
   grnItems       GrnItem[]
   stocktakeItems StocktakeItem[]
   soItems        SoItem[]
+  pickListItems  PickListItem[]
   woItems        WoItem[]
+  vendorRmaItems VendorRmaItem[]
 
   @@index([sku])
   @@index([barcode])
   @@index([itemType])
   @@index([trackingMode])
   @@index([movementClass])
+  @@index([abcClass])
   @@map("items")
 }
 
@@ -366,6 +436,7 @@ model Warehouse {
   updatedAt     DateTime       @updatedAt @map("updated_at")
 
   bins          WarehouseBin[]
+  asns          Asn[]
   goodsReceipts GoodsReceipt[]
   stocktakes    Stocktake[]
 
@@ -374,15 +445,18 @@ model Warehouse {
 }
 
 model WarehouseBin {
-  id            String         @id @default(uuid()) @db.Char(36)
-  warehouseId   String         @map("warehouse_id") @db.Char(36)
-  code          String         @db.VarChar(60)
-  name          String?        @db.VarChar(120)
-  zone          String?        @db.VarChar(50)
-  isFrozen      Boolean        @default(false) @map("is_frozen")
-  isActive      Boolean        @default(true) @map("is_active")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
+  id              String         @id @default(uuid()) @db.Char(36)
+  warehouseId     String         @map("warehouse_id") @db.Char(36)
+  code            String         @db.VarChar(60)
+  name            String?        @db.VarChar(120)
+  zone            String?        @db.VarChar(50)
+  maxQty          Decimal?       @map("max_qty") @db.Decimal(18, 4)
+  pickSequence    Int            @default(0) @map("pick_sequence")
+  allowMixedItems Boolean        @default(true) @map("allow_mixed_items")
+  isFrozen        Boolean        @default(false) @map("is_frozen")
+  isActive        Boolean        @default(true) @map("is_active")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
 
   warehouse      Warehouse       @relation(fields: [warehouseId], references: [id])
   itemUnits      ItemUnit[]
@@ -390,7 +464,10 @@ model WarehouseBin {
   stockLedgers   StockLedger[]
   grnItems       GrnItem[]
   stocktakeItems StocktakeItem[]
+  pickListItems  PickListItem[]
   woItems        WoItem[]
+  vendorRmaItems VendorRmaItem[]
+  kitAssemblies  KitAssembly[]
 
   @@unique([warehouseId, code], map: "uq_warehouse_bin_code")
   @@index([isFrozen])
@@ -410,7 +487,8 @@ model Vendor {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  purchases Purchase[]
+  purchases  Purchase[]
+  vendorRmas VendorRma[]
 
   @@index([name])
   @@map("vendors")
@@ -448,6 +526,8 @@ model StockBalance {
   vinNo       String       @default("") @map("vin_no") @db.VarChar(64)
   qtyOnHand   Decimal      @default(0) @map("qty_on_hand") @db.Decimal(18, 4)
   qtyReserved Decimal      @default(0) @map("qty_reserved") @db.Decimal(18, 4)
+  expiryDate  DateTime?    @map("expiry_date") @db.Date
+  receivedAt  DateTime?    @map("received_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
 
   item        Item         @relation(fields: [itemId], references: [id])
@@ -457,6 +537,7 @@ model StockBalance {
   @@index([itemId])
   @@index([binId])
   @@index([vinNo])
+  @@index([expiryDate])
   @@map("stock_balances")
 }
 
@@ -473,6 +554,8 @@ model StockLedger {
   qtyReservedDelta Decimal           @default(0) @map("qty_reserved_delta") @db.Decimal(18, 4)
   balanceAfter     Decimal           @map("balance_after") @db.Decimal(18, 4)
   reservedAfter    Decimal           @map("reserved_after") @db.Decimal(18, 4)
+  unitCost         Decimal?          @map("unit_cost") @db.Decimal(18, 2)
+  totalCost        Decimal?          @map("total_cost") @db.Decimal(18, 2)
   notes            String?           @db.Text
   createdBy        String            @map("created_by") @db.Char(36)
   createdAt        DateTime          @default(now()) @map("created_at")
@@ -502,11 +585,13 @@ model Purchase {
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
-  supplier         Vendor           @relation(fields: [supplierId], references: [id])
+  supplier         Vendor            @relation(fields: [supplierId], references: [id])
   items            PurchaseItem[]
   importClearance  ImportClearance?
+  asns             Asn[]
   goodsReceipts    GoodsReceipt[]
   supplierInvoices SupplierInvoice[]
+  vendorRmas       VendorRma[]
 
   @@index([supplierId])
   @@index([status])
@@ -525,6 +610,7 @@ model PurchaseItem {
 
   purchase    Purchase  @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
   item        Item      @relation(fields: [itemId], references: [id])
+  asnItems    AsnItem[]
   grnItems    GrnItem[]
 
   @@index([purchaseId])
@@ -590,6 +676,7 @@ model GoodsReceipt {
   approver         User?             @relation("GrnApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
   items            GrnItem[]
   supplierInvoices SupplierInvoice[]
+  vendorRmas       VendorRma[]
 
   @@index([purchaseId])
   @@index([warehouseId])
@@ -606,6 +693,7 @@ model GrnItem {
   qtyAccepted    Decimal      @default(0) @map("qty_accepted") @db.Decimal(18, 4)
   qtyRejected    Decimal      @default(0) @map("qty_rejected") @db.Decimal(18, 4)
   batchNo        String       @default("") @map("batch_no") @db.VarChar(80)
+  expiryDate     DateTime?    @map("expiry_date") @db.Date
   vinNo          String       @default("") @map("vin_no") @db.VarChar(64)
   targetBinId    String       @map("target_bin_id") @db.Char(36)
   createdAt      DateTime     @default(now()) @map("created_at")
@@ -622,14 +710,15 @@ model GrnItem {
 }
 
 model Stocktake {
-  id          String          @id @default(uuid()) @db.Char(36)
-  stNumber    String          @unique @map("st_number") @db.VarChar(60)
-  warehouseId String          @map("warehouse_id") @db.Char(36)
-  freezeBins  Boolean         @default(true) @map("freeze_bins")
-  status      StocktakeStatus @default(DRAFT)
-  notes       String?         @db.Text
-  createdAt   DateTime        @default(now()) @map("created_at")
-  updatedAt   DateTime        @updatedAt @map("updated_at")
+  id            String          @id @default(uuid()) @db.Char(36)
+  stNumber      String          @unique @map("st_number") @db.VarChar(60)
+  warehouseId   String          @map("warehouse_id") @db.Char(36)
+  stocktakeType StocktakeType   @default(FULL) @map("stocktake_type")
+  freezeBins    Boolean         @default(true) @map("freeze_bins")
+  status        StocktakeStatus @default(DRAFT)
+  notes         String?         @db.Text
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
 
   warehouse   Warehouse       @relation(fields: [warehouseId], references: [id])
   items       StocktakeItem[]
@@ -666,20 +755,23 @@ model StocktakeItem {
 // ============================================================================
 
 model SalesOrder {
-  id             String           @id @default(uuid()) @db.Char(36)
-  soNumber       String           @unique @map("so_number") @db.VarChar(60)
-  customerId     String           @map("customer_id") @db.Char(36)
-  status         SalesOrderStatus @default(OPEN)
-  notes          String?          @db.Text
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
+  id                   String           @id @default(uuid()) @db.Char(36)
+  soNumber             String           @unique @map("so_number") @db.VarChar(60)
+  customerId           String           @map("customer_id") @db.Char(36)
+  status               SalesOrderStatus @default(OPEN)
+  reservationExpiresAt DateTime?        @map("reservation_expires_at")
+  notes                String?          @db.Text
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
 
   customer       Customer         @relation(fields: [customerId], references: [id])
   items          SoItem[]
+  pickLists      PickList[]
   deliveryOrders DeliveryOrder[]
 
   @@index([customerId])
   @@index([status])
+  @@index([reservationExpiresAt])
   @@map("sales_orders")
 }
 
@@ -693,8 +785,9 @@ model SoItem {
   createdAt   DateTime   @default(now()) @map("created_at")
   updatedAt   DateTime   @updatedAt @map("updated_at")
 
-  salesOrder  SalesOrder @relation(fields: [soId], references: [id], onDelete: Cascade)
-  item        Item       @relation(fields: [itemId], references: [id])
+  salesOrder    SalesOrder     @relation(fields: [soId], references: [id], onDelete: Cascade)
+  item          Item           @relation(fields: [itemId], references: [id])
+  pickListItems PickListItem[]
 
   @@index([soId])
   @@index([itemId])
@@ -777,4 +870,260 @@ model SupplierInvoice {
   @@index([grnId])
   @@index([matchStatus])
   @@map("supplier_invoices")
+}
+
+// ============================================================================
+// 7. ADVANCED WMS (BATCHES/FEFO, UOM, BOM/KITTING, ASN, PICK/PACK, RMA, SETTINGS)
+// ============================================================================
+
+model ItemBatch {
+  id             String    @id @default(uuid()) @db.Char(36)
+  itemId         String    @map("item_id") @db.Char(36)
+  batchNo        String    @map("batch_no") @db.VarChar(80)
+  expiryDate     DateTime? @map("expiry_date") @db.Date
+  manufacturedAt DateTime? @map("manufactured_at") @db.Date
+  receivedAt     DateTime  @default(now()) @map("received_at")
+  unitCost       Decimal?  @map("unit_cost") @db.Decimal(18, 2)
+  notes          String?   @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  item           Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, batchNo], map: "uq_item_batch")
+  @@index([expiryDate])
+  @@map("item_batches")
+}
+
+model ItemUomConversion {
+  id                String   @id @default(uuid()) @db.Char(36)
+  itemId            String   @map("item_id") @db.Char(36)
+  uomId             String   @map("uom_id") @db.Char(36)
+  factorToBase      Decimal  @map("factor_to_base") @db.Decimal(18, 6)
+  barcode           String?  @db.VarChar(100)
+  isDefaultPurchase Boolean  @default(false) @map("is_default_purchase")
+  isDefaultSales    Boolean  @default(false) @map("is_default_sales")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  item              Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  uom               Uom      @relation(fields: [uomId], references: [id])
+
+  @@unique([itemId, uomId], map: "uq_item_uom_conversion")
+  @@index([barcode])
+  @@map("item_uom_conversions")
+}
+
+model BomComponent {
+  id              String   @id @default(uuid()) @db.Char(36)
+  kitItemId       String   @map("kit_item_id") @db.Char(36)
+  componentItemId String   @map("component_item_id") @db.Char(36)
+  qtyPerKit       Decimal  @map("qty_per_kit") @db.Decimal(18, 4)
+  notes           String?  @db.VarChar(200)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  kitItem         Item     @relation("KitBomComponents", fields: [kitItemId], references: [id], onDelete: Cascade)
+  componentItem   Item     @relation("ComponentInBoms", fields: [componentItemId], references: [id])
+
+  @@unique([kitItemId, componentItemId], map: "uq_bom_kit_component")
+  @@index([componentItemId])
+  @@map("bom_components")
+}
+
+model KitAssembly {
+  id             String       @id @default(uuid()) @db.Char(36)
+  assemblyNumber String       @unique @map("assembly_number") @db.VarChar(60)
+  kitItemId      String       @map("kit_item_id") @db.Char(36)
+  targetBinId    String       @map("target_bin_id") @db.Char(36)
+  qtyAssembled   Decimal      @map("qty_assembled") @db.Decimal(18, 4)
+  unitCost       Decimal      @default(0) @map("unit_cost") @db.Decimal(18, 2)
+  notes          String?      @db.Text
+  createdBy      String       @map("created_by") @db.Char(36)
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  kitItem        Item         @relation(fields: [kitItemId], references: [id])
+  targetBin      WarehouseBin @relation(fields: [targetBinId], references: [id])
+
+  @@index([kitItemId])
+  @@index([createdAt])
+  @@map("kit_assemblies")
+}
+
+model Asn {
+  id              String    @id @default(uuid()) @db.Char(36)
+  asnNumber       String    @unique @map("asn_number") @db.VarChar(60)
+  purchaseId      String    @map("purchase_id") @db.Char(36)
+  warehouseId     String    @map("warehouse_id") @db.Char(36)
+  expectedArrival DateTime  @map("expected_arrival")
+  dockDoor        String?   @map("dock_door") @db.VarChar(40)
+  carrierName     String?   @map("carrier_name") @db.VarChar(120)
+  vehiclePlate    String?   @map("vehicle_plate") @db.VarChar(40)
+  status          AsnStatus @default(SCHEDULED)
+  arrivedAt       DateTime? @map("arrived_at")
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  purchase        Purchase  @relation(fields: [purchaseId], references: [id])
+  warehouse       Warehouse @relation(fields: [warehouseId], references: [id])
+  items           AsnItem[]
+
+  @@index([purchaseId])
+  @@index([warehouseId])
+  @@index([status])
+  @@index([expectedArrival])
+  @@map("asns")
+}
+
+model AsnItem {
+  id             String       @id @default(uuid()) @db.Char(36)
+  asnId          String       @map("asn_id") @db.Char(36)
+  purchaseItemId String       @map("purchase_item_id") @db.Char(36)
+  itemId         String       @map("item_id") @db.Char(36)
+  qtyExpected    Decimal      @map("qty_expected") @db.Decimal(18, 4)
+  batchNo        String       @default("") @map("batch_no") @db.VarChar(80)
+  expiryDate     DateTime?    @map("expiry_date") @db.Date
+  vinNo          String       @default("") @map("vin_no") @db.VarChar(64)
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  asn            Asn          @relation(fields: [asnId], references: [id], onDelete: Cascade)
+  purchaseItem   PurchaseItem @relation(fields: [purchaseItemId], references: [id])
+  item           Item         @relation(fields: [itemId], references: [id])
+
+  @@index([asnId])
+  @@index([purchaseItemId])
+  @@map("asn_items")
+}
+
+model PickWave {
+  id         String         @id @default(uuid()) @db.Char(36)
+  waveNumber String         @unique @map("wave_number") @db.VarChar(60)
+  status     PickWaveStatus @default(OPEN)
+  notes      String?        @db.Text
+  createdBy  String         @map("created_by") @db.Char(36)
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+
+  pickLists  PickList[]
+
+  @@index([status])
+  @@map("pick_waves")
+}
+
+model PickList {
+  id            String         @id @default(uuid()) @db.Char(36)
+  pickNumber    String         @unique @map("pick_number") @db.VarChar(60)
+  waveId        String?        @map("wave_id") @db.Char(36)
+  soId          String         @map("so_id") @db.Char(36)
+  status        PickListStatus @default(OPEN)
+  assignedTo    String?        @map("assigned_to") @db.Char(36)
+  packedAt      DateTime?      @map("packed_at")
+  packageCount  Int?           @map("package_count")
+  totalWeightKg Decimal?       @map("total_weight_kg") @db.Decimal(12, 3)
+  notes         String?        @db.Text
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  wave          PickWave?      @relation(fields: [waveId], references: [id], onDelete: SetNull)
+  salesOrder    SalesOrder     @relation(fields: [soId], references: [id])
+  items         PickListItem[]
+
+  @@index([waveId])
+  @@index([soId])
+  @@index([status])
+  @@map("pick_lists")
+}
+
+model PickListItem {
+  id           String       @id @default(uuid()) @db.Char(36)
+  pickListId   String       @map("pick_list_id") @db.Char(36)
+  soItemId     String       @map("so_item_id") @db.Char(36)
+  itemId       String       @map("item_id") @db.Char(36)
+  binId        String       @map("bin_id") @db.Char(36)
+  batchNo      String       @default("") @map("batch_no") @db.VarChar(80)
+  vinNo        String       @default("") @map("vin_no") @db.VarChar(64)
+  qtyTarget    Decimal      @map("qty_target") @db.Decimal(18, 4)
+  qtyPicked    Decimal      @default(0) @map("qty_picked") @db.Decimal(18, 4)
+  verifiedScan Boolean      @default(false) @map("verified_scan")
+  pickedAt     DateTime?    @map("picked_at")
+
+  pickList     PickList     @relation(fields: [pickListId], references: [id], onDelete: Cascade)
+  soItem       SoItem       @relation(fields: [soItemId], references: [id])
+  item         Item         @relation(fields: [itemId], references: [id])
+  bin          WarehouseBin @relation(fields: [binId], references: [id])
+
+  @@index([pickListId])
+  @@index([binId])
+  @@map("pick_list_items")
+}
+
+model VendorRma {
+  id               String          @id @default(uuid()) @db.Char(36)
+  rmaNumber        String          @unique @map("rma_number") @db.VarChar(60)
+  vendorId         String          @map("vendor_id") @db.Char(36)
+  purchaseId       String?         @map("purchase_id") @db.Char(36)
+  grnId            String?         @map("grn_id") @db.Char(36)
+  status           VendorRmaStatus @default(DRAFT)
+  reason           String          @db.VarChar(255)
+  creditNoteNumber String?         @map("credit_note_number") @db.VarChar(80)
+  creditAmount     Decimal?        @map("credit_amount") @db.Decimal(18, 2)
+  notes            String?         @db.Text
+  createdBy        String          @map("created_by") @db.Char(36)
+  shippedAt        DateTime?       @map("shipped_at")
+  creditedAt       DateTime?       @map("credited_at")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+
+  vendor           Vendor          @relation(fields: [vendorId], references: [id])
+  purchase         Purchase?       @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  goodsReceipt     GoodsReceipt?   @relation(fields: [grnId], references: [id], onDelete: SetNull)
+  items            VendorRmaItem[]
+
+  @@index([vendorId])
+  @@index([status])
+  @@map("vendor_rmas")
+}
+
+model VendorRmaItem {
+  id       String       @id @default(uuid()) @db.Char(36)
+  rmaId    String       @map("rma_id") @db.Char(36)
+  itemId   String       @map("item_id") @db.Char(36)
+  binId    String       @map("bin_id") @db.Char(36)
+  batchNo  String       @default("") @map("batch_no") @db.VarChar(80)
+  vinNo    String       @default("") @map("vin_no") @db.VarChar(64)
+  qty      Decimal      @db.Decimal(18, 4)
+  unitCost Decimal      @default(0) @map("unit_cost") @db.Decimal(18, 2)
+  reason   String?      @db.VarChar(200)
+
+  rma      VendorRma    @relation(fields: [rmaId], references: [id], onDelete: Cascade)
+  item     Item         @relation(fields: [itemId], references: [id])
+  bin      WarehouseBin @relation(fields: [binId], references: [id])
+
+  @@index([rmaId])
+  @@map("vendor_rma_items")
+}
+
+model AppSetting {
+  key       String   @id @db.VarChar(80)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}
+
+model IdempotencyKey {
+  id           String   @id @default(uuid()) @db.Char(36)
+  key          String   @unique @db.VarChar(120)
+  userId       String   @map("user_id") @db.Char(36)
+  method       String   @db.VarChar(10)
+  path         String   @db.VarChar(255)
+  statusCode   Int      @map("status_code")
+  responseBody Json     @map("response_body")
+  createdAt    DateTime @default(now()) @map("created_at")
+  expiresAt    DateTime @map("expires_at")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
 }

@@ -719,6 +719,28 @@ export default function MasterWarehousesPage() {
             <Label htmlFor="bin-name">Nama</Label>
             <Input id="bin-name" placeholder="Rak Utama A1" {...binForm.register('name')} />
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="bin-maxqty">Kapasitas Maks (Qty)</Label>
+              <Input
+                id="bin-maxqty"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="Tak terbatas"
+                {...binForm.register('maxQty', { setValueAs: (v) => (v === '' ? null : Number(v)) })}
+              />
+            </div>
+            <div>
+              <Label htmlFor="bin-pickseq">Urutan Rute Pick</Label>
+              <Input
+                id="bin-pickseq"
+                type="number"
+                min="0"
+                {...binForm.register('pickSequence', { valueAsNumber: true })}
+              />
+            </div>
+          </div>
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" className="h-4 w-4 rounded border-slate-300" {...binForm.register('isFrozen')} />

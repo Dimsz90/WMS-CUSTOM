@@ -39,6 +39,7 @@ export type ReserveSoAllocation = z.infer<typeof ReserveSoAllocationSchema>;
 
 export const ReserveSalesOrderSchema = z.object({
   allocations: z.array(ReserveSoAllocationSchema).min(1, 'Minimal 1 alokasi stok wajib diisi'),
+  reservationExpiresAt: z.coerce.date().optional().nullable(),
 });
 export type ReserveSalesOrderInput = z.infer<typeof ReserveSalesOrderSchema>;
 

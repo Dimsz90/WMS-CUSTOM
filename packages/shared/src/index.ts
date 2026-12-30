@@ -10,3 +10,4 @@ export * from './schemas/outbound.schema';
 export * from './schemas/workshop.schema';
 export * from './schemas/finance.schema';
 export * from './schemas/extended.schema';
+export * from './schemas/advanced-wms.schema';

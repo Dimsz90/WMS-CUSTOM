@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
 import { DocumentReferenceType, Prisma } from '@prisma/client';
-import { CreateItemInput, ItemCompatibilityInput, ItemQuery, UpdateItemInput } from '@wms/shared';
+import {
+  CreateItemInput,
+  ItemCompatibilityInput,
+  ItemQuery,
+  SaveItemUomConversionsInput,
+  UpdateItemInput,
+} from '@wms/shared';
 import { getItemPricesBatch, upsertItemPrice } from '../lib/barrack-settings';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middlewares/error.middleware';
@@ -417,6 +423,14 @@ export async function createItem(req: Request, res: Response, next: NextFunction
         trackingMode: body.trackingMode ?? 'NONE',
         movementClass: body.movementClass ?? 'AUTO',
         minStock: body.minStock ?? 0,
+        maxStock: body.maxStock ?? 0,
+        reorderQty: body.reorderQty ?? 0,
+        pickStrategy: body.pickStrategy ?? 'FEFO',
+        preferredZone: body.preferredZone ?? null,
+        weightKg: body.weightKg ?? null,
+        lengthCm: body.lengthCm ?? null,
+        widthCm: body.widthCm ?? null,
+        heightCm: body.heightCm ?? null,
         isActive: body.isActive ?? true,
       },
       include: ITEM_INCLUDE,
@@ -494,6 +508,14 @@ export async function updateItem(req: Request, res: Response, next: NextFunction
         ...(body.trackingMode !== undefined ? { trackingMode: body.trackingMode } : {}),
         ...(body.movementClass !== undefined ? { movementClass: body.movementClass } : {}),
         ...(body.minStock !== undefined ? { minStock: body.minStock } : {}),
+        ...(body.maxStock !== undefined ? { maxStock: body.maxStock } : {}),
+        ...(body.reorderQty !== undefined ? { reorderQty: body.reorderQty } : {}),
+        ...(body.pickStrategy !== undefined ? { pickStrategy: body.pickStrategy } : {}),
+        ...(body.preferredZone !== undefined ? { preferredZone: body.preferredZone } : {}),
+        ...(body.weightKg !== undefined ? { weightKg: body.weightKg } : {}),
+        ...(body.lengthCm !== undefined ? { lengthCm: body.lengthCm } : {}),
+        ...(body.widthCm !== undefined ? { widthCm: body.widthCm } : {}),
+        ...(body.heightCm !== undefined ? { heightCm: body.heightCm } : {}),
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
       },
       include: ITEM_INCLUDE,
@@ -533,6 +555,72 @@ export async function deactivateItem(req: Request, res: Response, next: NextFunc
       include: ITEM_INCLUDE,
     });
     sendSuccess(res, item, { message: 'Item berhasil dinonaktifkan.' });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listItemUomConversions(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const item = await prisma.item.findUnique({
+      where: { id },
+      select: { id: true, sku: true, name: true, uom: { select: { id: true, code: true, name: true } } },
+    });
+    if (!item) throw new AppError(404, 'Item tidak ditemukan.');
+
+    const conversions = await prisma.itemUomConversion.findMany({
+      where: { itemId: id },
+      include: { uom: { select: { id: true, code: true, name: true } } },
+      orderBy: { factorToBase: 'asc' },
+    });
+
+    sendSuccess(res, { baseUom: item.uom, conversions });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function saveItemUomConversions(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const body = req.body as SaveItemUomConversionsInput;
+
+    const item = await prisma.item.findUnique({ where: { id }, select: { id: true, uomId: true } });
+    if (!item) throw new AppError(404, 'Item tidak ditemukan.');
+
+    const filtered = body.conversions.filter((c) => c.uomId !== item.uomId);
+
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.itemUomConversion.deleteMany({ where: { itemId: id } });
+      if (filtered.length > 0) {
+        await tx.itemUomConversion.createMany({
+          data: filtered.map((c) => ({
+            itemId: id,
+            uomId: c.uomId,
+            factorToBase: new Prisma.Decimal(c.factorToBase),
+            barcode: c.barcode?.trim() || null,
+            isDefaultPurchase: c.isDefaultPurchase ?? false,
+            isDefaultSales: c.isDefaultSales ?? false,
+          })),
+        });
+      }
+      return tx.itemUomConversion.findMany({
+        where: { itemId: id },
+        include: { uom: { select: { id: true, code: true, name: true } } },
+        orderBy: { factorToBase: 'asc' },
+      });
+    });
+
+    sendSuccess(res, saved, { message: 'Konversi satuan disimpan.' });
   } catch (error) {
     next(error);
   }

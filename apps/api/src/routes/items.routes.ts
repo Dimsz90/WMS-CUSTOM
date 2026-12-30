@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   CreateItemSchema,
   ItemQuerySchema,
+  SaveItemUomConversionsSchema,
   UpdateItemSchema,
   UuidParamSchema,
 } from '@wms/shared';
@@ -10,6 +11,8 @@ import {
   deactivateItem,
   getItemById,
   listItems,
+  listItemUomConversions,
+  saveItemUomConversions,
   updateItem,
 } from '../controllers/items.controller';
 import { authenticate } from '../middlewares/auth.middleware';
@@ -34,6 +37,18 @@ router.delete(
   requirePermission('master.item:delete'),
   validateRequest({ params: UuidParamSchema }),
   deactivateItem,
+);
+router.get(
+  '/:id/uoms',
+  requirePermission('master.item:read'),
+  validateRequest({ params: UuidParamSchema }),
+  listItemUomConversions,
+);
+router.put(
+  '/:id/uoms',
+  requirePermission('master.item:update'),
+  validateRequest({ params: UuidParamSchema, body: SaveItemUomConversionsSchema }),
+  saveItemUomConversions,
 );
 
 export default router;

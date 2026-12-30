@@ -7,18 +7,34 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Boxes,
   ChevronRight,
+  ClipboardCheck,
   ClipboardList,
+  Loader2,
   PackageCheck,
+  RefreshCw,
   ScanBarcode,
+  Trash2,
+  Wifi,
+  WifiOff,
   Wrench,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BarcodeScanInput, triggerScanHaptic } from '@/components/shared/barcode-scanner';
 import { PageHeader } from '@/components/shared/page-header';
+import { AsyncSearchableSelect } from '@/components/ui/async-searchable-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useAuth } from '@/hooks/use-auth';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, ApiError } from '@/lib/api-client';
+import {
+  enqueueOfflineMutation,
+  flushOfflineQueue,
+  listOfflineMutations,
+  removeOfflineMutation,
+  type OfflineMutationItem,
+} from '@/lib/offline-queue';
 
 interface WaitingWoRow {
   id: string;
@@ -33,9 +49,68 @@ export default function HandheldHubPage() {
   const { user, hasAnyPermission } = useAuth();
 
   const canInventory = hasAnyPermission(['inventory:read']);
+  const canInventoryUpdate = hasAnyPermission(['inventory:update']);
   const canReceiving = hasAnyPermission(['receiving:read']);
   const canStocktake = hasAnyPermission(['stocktake:read']);
   const canWorkshop = hasAnyPermission(['workshop:read']);
+  const canOutbound = hasAnyPermission(['outbound:read']);
+
+  const [isOnline, setIsOnline] = React.useState(true);
+  const [queue, setQueue] = React.useState<OfflineMutationItem[]>([]);
+  const [syncing, setSyncing] = React.useState(false);
+
+  // Quick offline-capable bin transfer
+  const [showQuickTransfer, setShowQuickTransfer] = React.useState(false);
+  const [trfItemId, setTrfItemId] = React.useState('');
+  const [trfFromBinId, setTrfFromBinId] = React.useState('');
+  const [trfToBinId, setTrfToBinId] = React.useState('');
+  const [trfQty, setTrfQty] = React.useState('1');
+  const [submittingTrf, setSubmittingTrf] = React.useState(false);
+
+  const refreshQueue = React.useCallback(async () => {
+    try {
+      const items = await listOfflineMutations();
+      setQueue(items);
+    } catch {
+      // Ignore IndexedDB unavailability
+    }
+  }, []);
+
+  const handleSyncQueue = React.useCallback(async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const res = await flushOfflineQueue();
+      await refreshQueue();
+      if (res.synced > 0) {
+        toast.success(`${res.synced} antrean tersinkron.`);
+      }
+      if (res.failed > 0) {
+        toast.error(`${res.failed} antrean gagal sinkron.`);
+      }
+    } finally {
+      setSyncing(false);
+    }
+  }, [syncing, refreshQueue]);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setIsOnline(navigator.onLine);
+    void refreshQueue();
+
+    const onOnline = () => {
+      setIsOnline(true);
+      void handleSyncQueue();
+    };
+    const onOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [refreshQueue, handleSyncQueue]);
 
   const waitingWoQuery = useQuery({
     queryKey: ['handheld-waiting-wo'],
@@ -45,7 +120,7 @@ export default function HandheldHubPage() {
         limit: 20,
         status: 'WAITING_PARTS',
       }),
-    enabled: canWorkshop,
+    enabled: canWorkshop && isOnline,
     staleTime: 20 * 1000,
     refetchInterval: 30 * 1000,
   });
@@ -56,7 +131,7 @@ export default function HandheldHubPage() {
       apiClient.get<{
         badges: { workshop: number; receiving: number; purchasing: number; finance: number };
       }>('/my-tasks'),
-    enabled: Boolean(user?.id) && user?.role?.code !== 'BARRACK_PIC',
+    enabled: Boolean(user?.id) && user?.role?.code !== 'BARRACK_PIC' && isOnline,
     staleTime: 30 * 1000,
   });
 
@@ -85,14 +160,76 @@ export default function HandheldHubPage() {
     toast.info(`Kode: ${code}`);
   };
 
+  const handleQuickTransferSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const qtyNum = Number(trfQty);
+    if (!trfItemId || !trfFromBinId || !trfToBinId || qtyNum <= 0) {
+      toast.error('Lengkapi item, bin asal/tujuan, dan qty.');
+      return;
+    }
+    const payload = {
+      itemId: trfItemId,
+      fromBinId: trfFromBinId,
+      toBinId: trfToBinId,
+      qty: qtyNum,
+      referenceType: 'HANDHELD_TRANSFER',
+      referenceId: `HH-${Date.now()}`,
+      notes: 'Transfer cepat handheld',
+    };
+
+    setSubmittingTrf(true);
+    try {
+      if (!navigator.onLine) {
+        await enqueueOfflineMutation({
+          method: 'POST',
+          path: '/inventory/transfer',
+          body: payload,
+          label: `Transfer qty ${qtyNum}`,
+        });
+        await refreshQueue();
+        toast.info('Offline: disimpan ke antrean sinkron.');
+        setTrfQty('1');
+        setShowQuickTransfer(false);
+        return;
+      }
+
+      await apiClient.post('/inventory/transfer', payload);
+      toast.success('Transfer stok disimpan.');
+      setTrfQty('1');
+      setShowQuickTransfer(false);
+    } catch (err) {
+      if (!navigator.onLine || !(err instanceof ApiError)) {
+        await enqueueOfflineMutation({
+          method: 'POST',
+          path: '/inventory/transfer',
+          body: payload,
+          label: `Transfer qty ${qtyNum}`,
+        });
+        await refreshQueue();
+        toast.info('Jaringan putus: disimpan ke antrean offline.');
+        setShowQuickTransfer(false);
+      } else {
+        toast.error(err.message);
+      }
+    } finally {
+      setSubmittingTrf(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <PageHeader
         title="Mode Handheld"
         meta={
-          user?.role ? (
-            <Badge variant="outline">{user.role.name || user.role.code}</Badge>
-          ) : null
+          <div className="flex items-center gap-1.5">
+            {user?.role ? (
+              <Badge variant="outline">{user.role.name || user.role.code}</Badge>
+            ) : null}
+            <Badge variant={isOnline ? 'success' : 'warning'}>
+              {isOnline ? <Wifi className="mr-1 h-3 w-3" /> : <WifiOff className="mr-1 h-3 w-3" />}
+              {isOnline ? 'Online' : 'Offline'}
+            </Badge>
+          </div>
         }
         actions={
           <Link href="/?desktop=1">
@@ -103,6 +240,46 @@ export default function HandheldHubPage() {
         }
       />
 
+      {queue.length > 0 ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-amber-900">
+              {queue.length} transaksi menunggu sinkron
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleSyncQueue()}
+              disabled={!isOnline || syncing}
+            >
+              {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              Sinkronkan
+            </Button>
+          </div>
+          <div className="mt-2 divide-y divide-amber-200/70">
+            {queue.map((q) => (
+              <div key={q.id} className="flex items-center justify-between gap-2 py-1.5 text-xs">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-amber-950">{q.label}</p>
+                  {q.lastError ? <p className="truncate text-[11px] text-rose-700">{q.lastError}</p> : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await removeOfflineMutation(q.id);
+                    await refreshQueue();
+                  }}
+                  className="text-amber-700 hover:text-rose-700 cursor-pointer"
+                  aria-label="Hapus antrean"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <BarcodeScanInput
           autoFocus
@@ -112,6 +289,75 @@ export default function HandheldHubPage() {
           onScan={handleQuickScan}
         />
       </div>
+
+      {canInventoryUpdate ? (
+        <div className="rounded-lg border border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={() => setShowQuickTransfer((prev) => !prev)}
+            className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+          >
+            <span>Transfer Cepat (Dukung Offline)</span>
+            <ChevronRight className={`h-4 w-4 text-slate-400 transition-transform ${showQuickTransfer ? 'rotate-90' : ''}`} />
+          </button>
+          {showQuickTransfer ? (
+            <form onSubmit={handleQuickTransferSubmit} className="space-y-3 border-t border-slate-200 p-4">
+              <div>
+                <Label>Item *</Label>
+                <AsyncSearchableSelect<{ id: string; sku: string; name: string }>
+                  value={trfItemId}
+                  onChange={(v) => setTrfItemId(v)}
+                  endpoint="/items"
+                  placeholder="Pilih item..."
+                  required
+                  mapOption={(i) => ({ value: i.id, label: `${i.sku} — ${i.name}` })}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <Label>Bin Asal *</Label>
+                  <AsyncSearchableSelect<{ id: string; code: string; warehouse: { code: string } }>
+                    value={trfFromBinId}
+                    onChange={(v) => setTrfFromBinId(v)}
+                    endpoint="/warehouse-bins"
+                    placeholder="Asal..."
+                    required
+                    mapOption={(b) => ({ value: b.id, label: `${b.warehouse.code}/${b.code}` })}
+                  />
+                </div>
+                <div>
+                  <Label>Bin Tujuan *</Label>
+                  <AsyncSearchableSelect<{ id: string; code: string; warehouse: { code: string } }>
+                    value={trfToBinId}
+                    onChange={(v) => setTrfToBinId(v)}
+                    endpoint="/warehouse-bins"
+                    placeholder="Tujuan..."
+                    required
+                    mapOption={(b) => ({ value: b.id, label: `${b.warehouse.code}/${b.code}` })}
+                  />
+                </div>
+              </div>
+              <div className="flex items-end gap-2">
+                <div className="w-28">
+                  <Label>Qty *</Label>
+                  <Input
+                    type="number"
+                    min="0.001"
+                    step="any"
+                    value={trfQty}
+                    onChange={(e) => setTrfQty(e.target.value)}
+                    required
+                  />
+                </div>
+                <Button type="submit" disabled={submittingTrf} className="flex-1">
+                  {submittingTrf ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {isOnline ? 'Kirim Transfer' : 'Simpan ke Antrean'}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
 
       {canWorkshop ? (
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
@@ -165,6 +411,19 @@ export default function HandheldHubPage() {
       ) : null}
 
       <div className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+        {canOutbound ? (
+          <Link
+            href="/outbound/picking"
+            className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50 active:bg-slate-100"
+          >
+            <div className="flex items-center gap-3">
+              <ClipboardCheck className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="text-sm font-medium text-slate-900">Pick &amp; Pack</span>
+            </div>
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          </Link>
+        ) : null}
+
         {canReceiving ? (
           <Link
             href="/receiving"

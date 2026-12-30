@@ -11,6 +11,7 @@ import {
   createSalesOrder,
   getSalesOrderById,
   listSalesOrders,
+  releaseExpiredReservations,
   reserveSalesOrder,
 } from '../controllers/outbound.controller';
 import { authenticate } from '../middlewares/auth.middleware';
@@ -22,6 +23,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/', requirePermission('outbound:read'), validateRequest({ query: SalesOrderQuerySchema }), listSalesOrders);
+router.post('/release-expired', requirePermission('outbound:update'), releaseExpiredReservations);
 router.get('/:id', requirePermission('outbound:read'), validateRequest({ params: UuidParamSchema }), getSalesOrderById);
 router.post('/', requirePermission('outbound:create'), validateRequest({ body: CreateSalesOrderSchema }), createSalesOrder);
 router.post(

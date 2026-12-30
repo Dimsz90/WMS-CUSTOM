@@ -594,23 +594,49 @@ export default function OutboundPage() {
     },
   ];
 
+  const releaseExpiredMutation = useMutation({
+    mutationFn: () => apiClient.post<{ releasedCount: number }>('/sales-orders/release-expired'),
+    onSuccess: (res) => {
+      toast.success(
+        res.releasedCount > 0
+          ? `${res.releasedCount} reservasi kedaluwarsa dilepas.`
+          : 'Tidak ada reservasi kedaluwarsa.',
+      );
+      queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal melepas reservasi.'),
+  });
+
   return (
     <div className="space-y-4">
       <PageHeader
         title="Sales & Delivery Order"
         actions={
-          canCreate ? (
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setCreateDoOpen(true)}>
-                <Send className="h-4 w-4" />
-                Buat DO
+          <div className="flex flex-wrap gap-2">
+            {canUpdate ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => releaseExpiredMutation.mutate()}
+                disabled={releaseExpiredMutation.isPending}
+              >
+                Lepas Reservasi Kedaluwarsa
               </Button>
-              <Button size="sm" onClick={() => setCreateSoOpen(true)}>
-                <Plus className="h-4 w-4" />
-                Buat SO
-              </Button>
-            </div>
-          ) : null
+            ) : null}
+            {canCreate ? (
+              <>
+                <Button variant="outline" size="sm" onClick={() => setCreateDoOpen(true)}>
+                  <Send className="h-4 w-4" />
+                  Buat DO
+                </Button>
+                <Button size="sm" onClick={() => setCreateSoOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  Buat SO
+                </Button>
+              </>
+            ) : null}
+          </div>
         }
       />
 

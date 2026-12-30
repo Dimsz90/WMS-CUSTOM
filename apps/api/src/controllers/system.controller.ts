@@ -182,7 +182,11 @@ export async function getNotifications(req: Request, res: Response, next: NextFu
 
     if (has('inventory:read')) {
       const stockableItems = await prisma.item.findMany({
-        where: { isActive: true, itemType: { not: ItemType.SERVICE_LTS }, minStock: { gt: 0 } },
+        where: {
+          isActive: true,
+          itemType: { notIn: [ItemType.SERVICE_LTS, ItemType.CBU_UNIT] },
+          minStock: { gt: 0 },
+        },
         select: {
           id: true,
           sku: true,
@@ -614,7 +618,12 @@ export async function getOperationalReports(req: Request, res: Response, next: N
           deficit: Math.max(0, minStock - totalOnHand),
         };
       })
-      .filter((row) => row.minStock > 0 && row.totalOnHand <= row.minStock);
+      .filter(
+        (row) =>
+          row.itemType !== ItemType.CBU_UNIT &&
+          row.minStock > 0 &&
+          row.totalOnHand <= row.minStock,
+      );
 
     type VelocityClass = 'FAST_MOVING' | 'SLOW_MOVING' | 'NON_MOVING' | 'NO_STOCK';
 
@@ -670,8 +679,9 @@ export async function getOperationalReports(req: Request, res: Response, next: N
           recommendation = `Diatur manual sebagai ${VELOCITY_LABEL[classification]} (belum ada stok/riwayat keluar).`;
         }
 
-        const isLowStock = minStock > 0 && totalOnHand <= minStock;
-        const isDepletingSoon = estimatedWeeksLeft !== null && estimatedWeeksLeft <= 4;
+        const isCbu = item.itemType === ItemType.CBU_UNIT;
+        const isLowStock = !isCbu && minStock > 0 && totalOnHand <= minStock;
+        const isDepletingSoon = !isCbu && estimatedWeeksLeft !== null && estimatedWeeksLeft <= 4;
 
         let stockAlertMessage: string | null = null;
         if (isLowStock || isDepletingSoon) {
@@ -945,6 +955,7 @@ export async function getReportCenter(req: Request, res: Response, next: NextFun
           sku: true,
           name: true,
           itemType: true,
+          avgCost: true,
           uom: { select: { code: true } },
           category: { select: { name: true } },
           stockBalances: {
@@ -1062,7 +1073,14 @@ export async function getReportCenter(req: Request, res: Response, next: NextFun
         const qtyOnHand = item.stockBalances.reduce((s, b) => s + Number(b.qtyOnHand), 0);
         const qtyReserved = item.stockBalances.reduce((s, b) => s + Number(b.qtyReserved), 0);
         const qtyAvailable = Math.max(0, qtyOnHand - qtyReserved);
-        const unitPriceIdr = item.itemType === ItemType.CBU_UNIT ? 0 : (priceMap.get(item.id) ?? 0);
+        const avgCostNum = Number(item.avgCost ?? 0);
+        const unitPriceIdr =
+          item.itemType === ItemType.CBU_UNIT
+            ? 0
+            : avgCostNum > 0
+              ? avgCostNum
+              : (priceMap.get(item.id) ?? 0);
+        const costMethod = avgCostNum > 0 ? 'MOVING_AVG' : 'FALLBACK';
         const totalValueIdr = Math.round(qtyOnHand * unitPriceIdr);
         const binAgg = new Map<string, number>();
         for (const b of item.stockBalances) {
@@ -1086,6 +1104,7 @@ export async function getReportCenter(req: Request, res: Response, next: NextFun
           qtyReserved: Number(qtyReserved.toFixed(4)),
           qtyAvailable: Number(qtyAvailable.toFixed(4)),
           unitPriceIdr: Math.round(unitPriceIdr),
+          costMethod,
           totalValueIdr,
         };
       })

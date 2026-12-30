@@ -185,6 +185,7 @@ export async function createGoodsReceipt(req: Request, res: Response, next: Next
               itemId: poItem.itemId,
               qtyTally: new Prisma.Decimal(item.qtyTally),
               batchNo: item.batchNo ?? '',
+              expiryDate: item.expiryDate ?? null,
               vinNo: item.vinNo ?? '',
               targetBinId: item.targetBinId,
             };
@@ -277,6 +278,8 @@ export async function inspectGoodsReceipt(req: Request, res: Response, next: Nex
       const grnItem = grnItemMap.get(decision.grnItemId)!;
       const targetBinId = decision.targetBinId ?? grnItem.targetBinId;
 
+      const poItem = poItemMap.get(grnItem.purchaseItemId);
+
       if (decision.qtyAccepted > 0) {
         await inventoryService.recordMovement({
           itemId: grnItem.itemId,
@@ -284,6 +287,8 @@ export async function inspectGoodsReceipt(req: Request, res: Response, next: Nex
           direction: 'IN',
           qty: decision.qtyAccepted,
           batchNo: grnItem.batchNo || null,
+          expiryDate: grnItem.expiryDate ?? null,
+          unitCost: poItem ? poItem.unitPrice : null,
           vinNo: grnItem.vinNo || null,
           referenceType: 'GRN',
           referenceId: grn.grnNumber,
@@ -299,6 +304,7 @@ export async function inspectGoodsReceipt(req: Request, res: Response, next: Nex
           direction: 'IN',
           qty: decision.qtyRejected,
           batchNo: grnItem.batchNo || null,
+          expiryDate: grnItem.expiryDate ?? null,
           vinNo: grnItem.vinNo || null,
           referenceType: 'GRN_QUARANTINE',
           referenceId: grn.grnNumber,

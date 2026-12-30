@@ -120,6 +120,24 @@ const NAV_SECTIONS: NavSection[] = [
         permissions: ['purchasing:read'],
       },
       {
+        label: 'Replenishment',
+        href: '/purchasing/replenishment',
+        icon: RotateCw,
+        permissions: ['purchasing:read'],
+      },
+      {
+        label: 'RMA Vendor',
+        href: '/purchasing/rma',
+        icon: RotateCcw,
+        permissions: ['purchasing:read'],
+      },
+      {
+        label: 'ASN & Dock',
+        href: '/inbound/asn',
+        icon: Truck,
+        permissions: ['receiving:read'],
+      },
+      {
         label: 'Penerimaan (GRN)',
         href: '/receiving',
         icon: PackageCheck,
@@ -174,6 +192,18 @@ const NAV_SECTIONS: NavSection[] = [
         href: '/workshop',
         icon: Wrench,
         permissions: ['workshop:read'],
+      },
+      {
+        label: 'Kitting / BOM',
+        href: '/workshop/kitting',
+        icon: Package,
+        permissions: ['inventory:read', 'master.item:read'],
+      },
+      {
+        label: 'Pick & Pack',
+        href: '/outbound/picking',
+        icon: ClipboardCheck,
+        permissions: ['outbound:read'],
       },
       {
         label: 'Daftar Keluar',

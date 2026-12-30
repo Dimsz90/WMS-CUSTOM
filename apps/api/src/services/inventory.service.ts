@@ -1,4 +1,5 @@
 import { ItemType, ItemUnitStatus, Prisma, StockMovementType, TrackingMode, WarehouseType } from '@prisma/client';
+import { computeLineTotalCost, computeMovingAverageCost } from '../lib/costing';
 import { prisma } from '../lib/prisma';
 
 export type InventoryErrorCode =
@@ -42,6 +43,8 @@ export interface MovementInput {
   direction: 'IN' | 'OUT';
   qty: number | string | Prisma.Decimal;
   batchNo?: string | null;
+  expiryDate?: Date | null;
+  unitCost?: number | string | Prisma.Decimal | null;
   vinNo?: string | null;
   referenceType: string;
   referenceId: string;
@@ -155,7 +158,7 @@ async function validateItemAndBin(
 ) {
   const item = await tx.item.findUnique({
     where: { id: itemId },
-    select: { id: true, sku: true, itemType: true, trackingMode: true, isActive: true },
+    select: { id: true, sku: true, itemType: true, trackingMode: true, avgCost: true, isActive: true },
   });
 
   if (!item) {
@@ -295,6 +298,9 @@ async function applyBalanceUpdateAndLedger(
     referenceId: string;
     userId: string;
     notes?: string;
+    expiryDate?: Date | null;
+    setReceivedAtIfInbound?: boolean;
+    unitCost?: Prisma.Decimal | null;
   },
 ): Promise<{ qtyOnHand: Prisma.Decimal; qtyReserved: Prisma.Decimal }> {
   const currentOnHand = toDecimal(params.balanceRow.qty_on_hand);
@@ -327,8 +333,16 @@ async function applyBalanceUpdateAndLedger(
     data: {
       qtyOnHand: nextOnHand,
       qtyReserved: nextReserved,
+      ...(params.expiryDate !== undefined ? { expiryDate: params.expiryDate } : {}),
+      ...(params.setReceivedAtIfInbound ? { receivedAt: new Date() } : {}),
     },
   });
+
+  const resolvedUnitCost = params.unitCost ?? null;
+  const resolvedTotalCost =
+    resolvedUnitCost !== null
+      ? new Prisma.Decimal(computeLineTotalCost(Number(params.qtyDelta), Number(resolvedUnitCost)))
+      : null;
 
   await tx.stockLedger.create({
     data: {
@@ -343,6 +357,8 @@ async function applyBalanceUpdateAndLedger(
       qtyReservedDelta: params.qtyReservedDelta,
       balanceAfter: nextOnHand,
       reservedAfter: nextReserved,
+      unitCost: resolvedUnitCost,
+      totalCost: resolvedTotalCost,
       notes: params.notes,
       createdBy: params.userId,
     },
@@ -372,6 +388,49 @@ export class InventoryService {
 
       const balanceRow = await lockOrCreateStockBalance(tx, input.itemId, input.binId, batchNo, vinNo, isInbound);
 
+      // Compute moving average cost on IN when unitCost is provided; snapshot avgCost on OUT
+      let ledgerUnitCost: Prisma.Decimal | null = null;
+      if (isInbound && input.unitCost !== undefined && input.unitCost !== null) {
+        const incomingCostNum = Number(input.unitCost);
+        if (Number.isFinite(incomingCostNum) && incomingCostNum >= 0) {
+          ledgerUnitCost = new Prisma.Decimal(incomingCostNum);
+          const agg = await tx.stockBalance.aggregate({
+            where: { itemId: input.itemId },
+            _sum: { qtyOnHand: true },
+          });
+          const totalOnHandBefore = Number(agg._sum.qtyOnHand ?? 0);
+          const currentAvg = Number(item.avgCost ?? 0);
+          const nextAvg = computeMovingAverageCost(totalOnHandBefore, currentAvg, Number(qty), incomingCostNum);
+          await tx.item.update({
+            where: { id: input.itemId },
+            data: { avgCost: new Prisma.Decimal(nextAvg) },
+          });
+        }
+      } else if (!isInbound) {
+        const currentAvg = Number(item.avgCost ?? 0);
+        if (currentAvg > 0) {
+          ledgerUnitCost = new Prisma.Decimal(currentAvg);
+        }
+      }
+
+      // Upsert ItemBatch metadata when inbound carries a batchNo
+      if (isInbound && batchNo) {
+        await tx.itemBatch.upsert({
+          where: { itemId_batchNo: { itemId: input.itemId, batchNo } },
+          create: {
+            itemId: input.itemId,
+            batchNo,
+            expiryDate: input.expiryDate ?? null,
+            receivedAt: new Date(),
+            unitCost: ledgerUnitCost,
+          },
+          update: {
+            ...(input.expiryDate !== undefined ? { expiryDate: input.expiryDate } : {}),
+            ...(ledgerUnitCost !== null ? { unitCost: ledgerUnitCost } : {}),
+          },
+        });
+      }
+
       const qtyDelta = isInbound ? qty : qty.negated();
       const qtyReservedDelta =
         !isInbound && input.consumeReserved ? qty.negated() : new Prisma.Decimal(0);
@@ -386,6 +445,9 @@ export class InventoryService {
         referenceId: input.referenceId,
         userId: input.userId,
         notes: input.notes,
+        expiryDate: isInbound ? input.expiryDate : undefined,
+        setReceivedAtIfInbound: isInbound,
+        unitCost: ledgerUnitCost,
       });
 
       if (item.trackingMode === TrackingMode.SERIAL_VIN) {

@@ -170,9 +170,17 @@ export async function reserveSalesOrder(req: Request, res: Response, next: NextF
         });
       }
 
+      const expiresAt =
+        body.reservationExpiresAt !== undefined
+          ? body.reservationExpiresAt
+          : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
       return tx.salesOrder.update({
         where: { id },
-        data: { status: SalesOrderStatus.RESERVED },
+        data: {
+          status: SalesOrderStatus.RESERVED,
+          reservationExpiresAt: expiresAt,
+        },
         include: SO_INCLUDE,
       });
     });
@@ -454,6 +462,99 @@ export async function deliverDeliveryOrder(req: Request, res: Response, next: Ne
     });
 
     sendSuccess(res, updated, { message: 'Delivery Order telah diterima pelanggan (DELIVERED).' });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function releaseExpiredReservations(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const now = new Date();
+    const expiredOrders = await prisma.salesOrder.findMany({
+      where: {
+        status: SalesOrderStatus.RESERVED,
+        reservationExpiresAt: { not: null, lt: now },
+      },
+      include: { items: true },
+    });
+
+    const releasedOrderNumbers: string[] = [];
+
+    for (const so of expiredOrders) {
+      const ledgerBins = await prisma.stockLedger.findMany({
+        where: {
+          referenceType: 'SALES_ORDER',
+          referenceId: so.soNumber,
+          movementType: 'RESERVE',
+        },
+        select: { binId: true, itemId: true, batchNo: true, vinNo: true },
+      });
+      const preferredKeys = new Set(
+        ledgerBins.map((l) => `${l.itemId}|${l.binId}|${l.batchNo}|${l.vinNo}`),
+      );
+
+      for (const soItem of so.items) {
+        let remaining = Number(soItem.qtyReserved);
+        if (remaining <= 0) continue;
+
+        const reservedRows = await prisma.stockBalance.findMany({
+          where: { itemId: soItem.itemId, qtyReserved: { gt: 0 } },
+          orderBy: { updatedAt: 'desc' },
+        });
+        reservedRows.sort((a, b) => {
+          const aPref = preferredKeys.has(`${a.itemId}|${a.binId}|${a.batchNo}|${a.vinNo}`) ? 0 : 1;
+          const bPref = preferredKeys.has(`${b.itemId}|${b.binId}|${b.batchNo}|${b.vinNo}`) ? 0 : 1;
+          return aPref - bPref;
+        });
+
+        for (const row of reservedRows) {
+          if (remaining <= 0) break;
+          const canRelease = Math.min(remaining, Number(row.qtyReserved));
+          if (canRelease > 0) {
+            await inventoryService.releaseReservation({
+              itemId: soItem.itemId,
+              binId: row.binId,
+              qty: canRelease,
+              batchNo: row.batchNo || null,
+              vinNo: row.vinNo || null,
+              referenceType: 'RESERVATION_EXPIRED',
+              referenceId: so.soNumber,
+              userId: req.user!.id,
+              notes: `Rilis otomatis reservasi kedaluwarsa SO ${so.soNumber}`,
+            });
+            remaining -= canRelease;
+          }
+        }
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.soItem.updateMany({
+          where: { soId: so.id },
+          data: { qtyReserved: new Prisma.Decimal(0) },
+        });
+        await tx.salesOrder.update({
+          where: { id: so.id },
+          data: { status: SalesOrderStatus.OPEN, reservationExpiresAt: null },
+        });
+      });
+
+      releasedOrderNumbers.push(so.soNumber);
+    }
+
+    sendSuccess(
+      res,
+      { releasedCount: releasedOrderNumbers.length, soNumbers: releasedOrderNumbers },
+      {
+        message:
+          releasedOrderNumbers.length > 0
+            ? `${releasedOrderNumbers.length} reservasi kedaluwarsa dilepas.`
+            : 'Tidak ada reservasi yang kedaluwarsa.',
+      },
+    );
   } catch (error) {
     next(error);
   }

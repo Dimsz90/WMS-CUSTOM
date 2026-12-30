@@ -64,6 +64,9 @@ export default function StocktakePage() {
   const canCreate = hasPermission('stocktake:create');
   const canUpdate = hasPermission('stocktake:update');
 
+  const [activeTab, setActiveTab] = React.useState<'list' | 'cycle'>('list');
+  const [cycleWarehouseId, setCycleWarehouseId] = React.useState('');
+  const [policyDraft, setPolicyDraft] = React.useState({ A: 30, B: 90, C: 180 });
   const [page, setPage] = React.useState(1);
   const limit = 20;
   const [search, setSearch] = React.useState('');
@@ -114,7 +117,67 @@ export default function StocktakePage() {
   const warehousesQuery = useQuery({
     queryKey: ['warehouses', 'all'],
     queryFn: () => apiClient.getPaginated<WarehouseOption>('/warehouses', { page: 1, limit: 100 }),
-    enabled: createOpen,
+    enabled: createOpen || activeTab === 'cycle',
+  });
+
+  const cycleDueQuery = useQuery({
+    queryKey: ['stocktakes-cycle-due', cycleWarehouseId],
+    queryFn: () =>
+      apiClient.get<{
+        policy: { A: number; B: number; C: number };
+        dueItems: Array<{
+          itemId: string;
+          sku: string;
+          name: string;
+          uomCode: string;
+          abcClass: 'A' | 'B' | 'C';
+          totalQty: number;
+          binCount: number;
+          daysSinceLastCount: number | null;
+          intervalDays: number;
+        }>;
+      }>('/stocktakes/cycle-due', { warehouseId: cycleWarehouseId || undefined }),
+    enabled: activeTab === 'cycle',
+  });
+
+  React.useEffect(() => {
+    if (cycleDueQuery.data?.policy) {
+      setPolicyDraft(cycleDueQuery.data.policy);
+    }
+  }, [cycleDueQuery.data?.policy]);
+
+  const recalcAbcMutation = useMutation({
+    mutationFn: () => apiClient.post('/stocktakes/recalculate-abc'),
+    onSuccess: () => {
+      toast.success('Klasifikasi ABC diperbarui.');
+      queryClient.invalidateQueries({ queryKey: ['stocktakes-cycle-due'] });
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal hitung ABC.'),
+  });
+
+  const savePolicyMutation = useMutation({
+    mutationFn: () => apiClient.put('/stocktakes/cycle-policy', policyDraft),
+    onSuccess: () => {
+      toast.success('Interval cycle count disimpan.');
+      queryClient.invalidateQueries({ queryKey: ['stocktakes-cycle-due'] });
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal simpan interval.'),
+  });
+
+  const generateCycleMutation = useMutation({
+    mutationFn: () =>
+      apiClient.post('/stocktakes/generate-cycle', {
+        warehouseId: cycleWarehouseId,
+        maxItems: 50,
+        freezeBins: false,
+      }),
+    onSuccess: () => {
+      toast.success('Cycle Count dibuat.');
+      queryClient.invalidateQueries({ queryKey: ['stocktakes'] });
+      queryClient.invalidateQueries({ queryKey: ['stocktakes-cycle-due'] });
+      setActiveTab('list');
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat Cycle Count.'),
   });
 
   const createMutation = useMutation({
@@ -234,6 +297,148 @@ export default function StocktakePage() {
         }
       />
 
+      <div className="flex items-center gap-1 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setActiveTab('list')}
+          className={`border-b-2 px-3 py-2 text-sm font-medium cursor-pointer ${
+            activeTab === 'list' ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          Daftar Stocktake
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('cycle')}
+          className={`border-b-2 px-3 py-2 text-sm font-medium cursor-pointer ${
+            activeTab === 'cycle' ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          Cycle Count (ABC)
+        </button>
+      </div>
+
+      {activeTab === 'cycle' ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-end gap-2.5">
+              <div>
+                <Label>Gudang</Label>
+                <Select
+                  value={cycleWarehouseId}
+                  onChange={(e) => setCycleWarehouseId(e.target.value)}
+                  className="w-48"
+                >
+                  <option value="">Semua gudang</option>
+                  {(warehousesQuery.data?.data ?? []).map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.code} — {w.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="w-20">
+                <Label>A (hari)</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={policyDraft.A}
+                  onChange={(e) => setPolicyDraft((p) => ({ ...p, A: Number(e.target.value) }))}
+                />
+              </div>
+              <div className="w-20">
+                <Label>B (hari)</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={policyDraft.B}
+                  onChange={(e) => setPolicyDraft((p) => ({ ...p, B: Number(e.target.value) }))}
+                />
+              </div>
+              <div className="w-20">
+                <Label>C (hari)</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={policyDraft.C}
+                  onChange={(e) => setPolicyDraft((p) => ({ ...p, C: Number(e.target.value) }))}
+                />
+              </div>
+              {canUpdate ? (
+                <Button variant="outline" size="sm" onClick={() => savePolicyMutation.mutate()}>
+                  Simpan Interval
+                </Button>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {canUpdate ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => recalcAbcMutation.mutate()}
+                  disabled={recalcAbcMutation.isPending}
+                >
+                  Hitung Ulang ABC
+                </Button>
+              ) : null}
+              {canCreate ? (
+                <Button
+                  size="sm"
+                  onClick={() => generateCycleMutation.mutate()}
+                  disabled={!cycleWarehouseId || generateCycleMutation.isPending}
+                >
+                  Buat Cycle Count
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            {(cycleDueQuery.data?.dueItems ?? []).length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">
+                Tidak ada item jatuh tempo cycle count.
+              </p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-600">
+                  <tr>
+                    <th className="px-3.5 py-2.5">Item</th>
+                    <th className="px-3.5 py-2.5">Kelas ABC</th>
+                    <th className="px-3.5 py-2.5 text-right">Qty</th>
+                    <th className="px-3.5 py-2.5 text-right">Interval</th>
+                    <th className="px-3.5 py-2.5 text-right">Terakhir Dihitung</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {(cycleDueQuery.data?.dueItems ?? []).map((it) => (
+                    <tr key={it.itemId}>
+                      <td className="px-3.5 py-2.5">
+                        <p className="font-mono font-semibold text-slate-900">{it.sku}</p>
+                        <p className="text-slate-600">{it.name}</p>
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <Badge variant={it.abcClass === 'A' ? 'destructive' : it.abcClass === 'B' ? 'warning' : 'secondary'}>
+                          Kelas {it.abcClass}
+                        </Badge>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono tabular-nums">
+                        {formatNumberID(it.totalQty)} {it.uomCode}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono text-slate-600">
+                        {it.intervalDays} hari
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right text-slate-600">
+                        {it.daysSinceLastCount === null ? 'Belum pernah' : `${it.daysSinceLastCount} hari lalu`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      ) : (
       <DataTable
         columns={columns}
         data={listQuery.data?.data ?? []}
@@ -268,6 +473,7 @@ export default function StocktakePage() {
           </Select>
         }
       />
+      )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen} title="Buat Stocktake">
         <form

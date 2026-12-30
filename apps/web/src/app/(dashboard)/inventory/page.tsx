@@ -90,7 +90,8 @@ export default function InventoryMonitoringPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canUpdate = hasPermission('inventory:update');
-  const [activeTab, setActiveTab] = React.useState<'balances' | 'ledger'>('balances');
+  const [activeTab, setActiveTab] = React.useState<'balances' | 'ledger' | 'expiring'>('balances');
+  const [expiringDays, setExpiringDays] = React.useState(30);
 
   const [transferOpen, setTransferOpen] = React.useState(false);
   const [trfItemId, setTrfItemId] = React.useState('');
@@ -466,6 +467,28 @@ export default function InventoryMonitoringPage() {
     },
   ];
 
+  const expiringQuery = useQuery({
+    queryKey: ['inventory-expiring', expiringDays, bWarehouseId],
+    queryFn: () =>
+      apiClient.get<
+        Array<{
+          id: string;
+          batchNo: string;
+          expiryDate: string;
+          qtyOnHand: number;
+          qtyReserved: number;
+          daysRemaining: number;
+          isExpired: boolean;
+          item: { sku: string; name: string; uom: { code: string } };
+          bin: { code: string; warehouse: { code: string } };
+        }>
+      >('/inventory/expiring', {
+        days: expiringDays,
+        warehouseId: bWarehouseId || undefined,
+      }),
+    enabled: activeTab === 'expiring',
+  });
+
   if (!canReadInventory) {
     return (
       <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -552,9 +575,81 @@ export default function InventoryMonitoringPage() {
         >
           Kartu Stok
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('expiring')}
+          className={cn(
+            'border-b-2 px-4 py-2 text-sm font-medium transition-colors cursor-pointer',
+            activeTab === 'expiring'
+              ? 'border-slate-900 text-slate-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800',
+          )}
+        >
+          Kedaluwarsa (FEFO)
+        </button>
       </div>
 
-      {activeTab === 'balances' ? (
+      {activeTab === 'expiring' ? (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Select
+              value={String(expiringDays)}
+              onChange={(e) => setExpiringDays(Number(e.target.value))}
+              className="w-44"
+            >
+              <option value="30">≤ 30 hari</option>
+              <option value="60">≤ 60 hari</option>
+              <option value="90">≤ 90 hari</option>
+              <option value="180">≤ 180 hari</option>
+            </Select>
+          </div>
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            {(expiringQuery.data ?? []).length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">
+                Tidak ada batch mendekati kedaluwarsa.
+              </p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-600">
+                  <tr>
+                    <th className="px-3.5 py-2.5">Item</th>
+                    <th className="px-3.5 py-2.5">Batch</th>
+                    <th className="px-3.5 py-2.5">Bin</th>
+                    <th className="px-3.5 py-2.5">Expiry</th>
+                    <th className="px-3.5 py-2.5 text-right">Qty</th>
+                    <th className="px-3.5 py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {(expiringQuery.data ?? []).map((r) => (
+                    <tr key={r.id}>
+                      <td className="px-3.5 py-2.5">
+                        <p className="font-mono font-semibold text-slate-900">{r.item.sku}</p>
+                        <p className="text-slate-600">{r.item.name}</p>
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono text-slate-700">{r.batchNo || '—'}</td>
+                      <td className="px-3.5 py-2.5 font-mono text-slate-700">
+                        {r.bin.warehouse.code}/{r.bin.code}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono text-slate-700">
+                        {new Date(r.expiryDate).toLocaleDateString('id-ID')}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono tabular-nums">
+                        {formatNumberID(r.qtyOnHand)} {r.item.uom.code}
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <Badge variant={r.isExpired ? 'destructive' : r.daysRemaining <= 14 ? 'warning' : 'secondary'}>
+                          {r.isExpired ? `Expired (${Math.abs(r.daysRemaining)} hr)` : `${r.daysRemaining} hr lagi`}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      ) : activeTab === 'balances' ? (
         <DataTable
           columns={balanceColumns}
           data={balancesQuery.data?.data ?? []}

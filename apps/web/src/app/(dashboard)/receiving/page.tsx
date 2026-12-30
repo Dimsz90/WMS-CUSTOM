@@ -94,6 +94,7 @@ interface TallyDraftRow {
   purchaseItemId: string;
   qtyTally: number;
   batchNo: string;
+  expiryDate?: string;
   vinNo: string;
   targetBinId: string;
 }
@@ -291,6 +292,7 @@ export default function ReceivingPage() {
           purchaseItemId: r.purchaseItemId,
           qtyTally: r.qtyTally,
           batchNo: r.batchNo.trim(),
+          expiryDate: r.expiryDate ? new Date(r.expiryDate).toISOString() : null,
           vinNo: r.vinNo.trim(),
           targetBinId: r.targetBinId || defaultBinId,
         })),
@@ -964,7 +966,39 @@ export default function ReceivingPage() {
                           />
                         </div>
                         <div className="sm:col-span-3">
-                          <Label className="text-xs">Bin Putaway *</Label>
+                          <div className="mb-1 flex items-center justify-between gap-1">
+                            <Label className="mb-0 text-xs">Bin Putaway *</Label>
+                            {poItem && warehouseId ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const res = await apiClient.get<{
+                                      suggestions: Array<{ binId: string; code: string; reason: string }>;
+                                    }>('/inventory/putaway-suggest', {
+                                      itemId: poItem.itemId,
+                                      warehouseId,
+                                      qty: row.qtyTally || 1,
+                                    });
+                                    const best = res.suggestions[0];
+                                    if (!best) {
+                                      toast.info('Tidak ada saran bin tersedia.');
+                                      return;
+                                    }
+                                    setTallyRows((prev) =>
+                                      prev.map((r) => (r.key === row.key ? { ...r, targetBinId: best.binId } : r)),
+                                    );
+                                    toast.success(`Saran bin: ${best.code} (${best.reason})`);
+                                  } catch {
+                                    toast.error('Gagal mengambil saran bin.');
+                                  }
+                                }}
+                                className="text-[11px] font-medium text-blue-600 hover:underline cursor-pointer"
+                              >
+                                Saran Bin
+                              </button>
+                            ) : null}
+                          </div>
                           <SearchableSelect
                             value={row.targetBinId}
                             onChange={(val) =>
@@ -1004,21 +1038,38 @@ export default function ReceivingPage() {
                         </div>
                         <div className="flex items-end gap-1.5 sm:col-span-2">
                           {mode === 'BATCH' ? (
-                            <div className="flex-1">
-                              <Label className="text-xs">Batch *</Label>
-                              <Input
-                                value={row.batchNo}
-                                onChange={(e) =>
-                                  setTallyRows((prev) =>
-                                    prev.map((r) =>
-                                      r.key === row.key ? { ...r, batchNo: e.target.value } : r,
-                                    ),
-                                  )
-                                }
-                                placeholder="BATCH..."
-                                className="h-9 text-xs"
-                                required
-                              />
+                            <div className="flex flex-1 gap-1">
+                              <div className="flex-1">
+                                <Label className="text-xs">Batch *</Label>
+                                <Input
+                                  value={row.batchNo}
+                                  onChange={(e) =>
+                                    setTallyRows((prev) =>
+                                      prev.map((r) =>
+                                        r.key === row.key ? { ...r, batchNo: e.target.value } : r,
+                                      ),
+                                    )
+                                  }
+                                  placeholder="BATCH..."
+                                  className="h-9 text-xs"
+                                  required
+                                />
+                              </div>
+                              <div className="w-28">
+                                <Label className="text-xs">Expiry</Label>
+                                <Input
+                                  type="date"
+                                  value={row.expiryDate ?? ''}
+                                  onChange={(e) =>
+                                    setTallyRows((prev) =>
+                                      prev.map((r) =>
+                                        r.key === row.key ? { ...r, expiryDate: e.target.value } : r,
+                                      ),
+                                    )
+                                  }
+                                  className="h-9 text-xs"
+                                />
+                              </div>
                             </div>
                           ) : mode === 'SERIAL_VIN' ? (
                             <div className="flex-1">
