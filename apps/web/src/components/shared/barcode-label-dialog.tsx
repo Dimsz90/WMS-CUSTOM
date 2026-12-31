@@ -225,9 +225,10 @@ export async function printBatchLabels(
       .seq { font-size: 8pt; font-weight: 700; border: 1px solid #09090b; padding: 1px 4px; border-radius: 3px; }
     `,
     label_103: `
-      /* Kertas Stiker Adhesive Labels No. 103 terkalibrasi:
-         Stiker 64mm x 32mm (3x4 = 12/lembar), margin kiri 5mm, kanan 8mm, atas 8mm, bawah 6mm, gap 3mm (211mm x 151mm). */
-      @page { size: 211mm 151mm; margin: 0; }
+      /* Kertas Stiker Adhesive Labels No. 103 pada tray A4 Portrait (anti auto-rotate 90°):
+         Stiker 64mm x 32mm (3x4 = 12/lembar), margin kiri 5mm, kanan 8mm, atas 8mm, bawah 6mm, gap 3mm.
+         Masukkan kertas No. 103 melebar kiri-kanan (~210mm, sama lebar A4 Portrait), sisi atas masuk duluan. */
+      @page { size: A4 portrait; margin: 0; }
       body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #09090b; }
       .sheet {
         display: grid;
@@ -235,8 +236,8 @@ export async function printBatchLabels(
         grid-auto-rows: 32mm;
         column-gap: 3mm;
         row-gap: 3mm;
-        padding: ${padTop103}mm 8mm 6mm ${padLeft103}mm;
-        width: 211mm;
+        padding: ${padTop103}mm 7mm 6mm ${padLeft103}mm;
+        width: 210mm;
         box-sizing: border-box;
       }
       .sticker {
