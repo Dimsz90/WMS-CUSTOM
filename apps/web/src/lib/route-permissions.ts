@@ -22,7 +22,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { path: '/finance/invoices', permissions: ['finance.invoice:read'] },
   { path: '/workshop/kitting', permissions: ['inventory:read', 'master.item:read'] },
   { path: '/workshop', permissions: ['workshop:read'] },
-  { path: '/outbound/picking', permissions: ['outbound:read'] },
+  { path: '/outbound/picking', permissions: ['workshop:read', 'outbound:read', 'inventory:read'] },
   { path: '/outbound/create', permissions: ['outbound:create'] },
   { path: '/outbound/return', permissions: ['outbound:create'] },
   { path: '/outbound/list', permissions: ['outbound:read'] },

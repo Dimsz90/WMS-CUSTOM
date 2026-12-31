@@ -826,6 +826,7 @@ model WorkOrder {
   customer       Customer        @relation(fields: [customerId], references: [id])
   mechanic       User?           @relation("WorkOrderMechanic", fields: [mechanicId], references: [id], onDelete: SetNull)
   items          WoItem[]
+  pickLists      PickList[]
 
   @@index([customerId])
   @@index([status])
@@ -1015,7 +1016,8 @@ model PickList {
   id            String         @id @default(uuid()) @db.Char(36)
   pickNumber    String         @unique @map("pick_number") @db.VarChar(60)
   waveId        String?        @map("wave_id") @db.Char(36)
-  soId          String         @map("so_id") @db.Char(36)
+  soId          String?        @map("so_id") @db.Char(36)
+  woId          String?        @map("wo_id") @db.Char(36)
   status        PickListStatus @default(OPEN)
   assignedTo    String?        @map("assigned_to") @db.Char(36)
   packedAt      DateTime?      @map("packed_at")
@@ -1026,32 +1028,35 @@ model PickList {
   updatedAt     DateTime       @updatedAt @map("updated_at")
 
   wave          PickWave?      @relation(fields: [waveId], references: [id], onDelete: SetNull)
-  salesOrder    SalesOrder     @relation(fields: [soId], references: [id])
+  salesOrder    SalesOrder?    @relation(fields: [soId], references: [id])
+  workOrder     WorkOrder?     @relation(fields: [woId], references: [id])
   items         PickListItem[]
 
   @@index([waveId])
   @@index([soId])
+  @@index([woId])
   @@index([status])
   @@map("pick_lists")
 }
 
 model PickListItem {
-  id           String       @id @default(uuid()) @db.Char(36)
-  pickListId   String       @map("pick_list_id") @db.Char(36)
-  soItemId     String       @map("so_item_id") @db.Char(36)
-  itemId       String       @map("item_id") @db.Char(36)
-  binId        String       @map("bin_id") @db.Char(36)
-  batchNo      String       @default("") @map("batch_no") @db.VarChar(80)
-  vinNo        String       @default("") @map("vin_no") @db.VarChar(64)
-  qtyTarget    Decimal      @map("qty_target") @db.Decimal(18, 4)
-  qtyPicked    Decimal      @default(0) @map("qty_picked") @db.Decimal(18, 4)
-  verifiedScan Boolean      @default(false) @map("verified_scan")
-  pickedAt     DateTime?    @map("picked_at")
+  id              String       @id @default(uuid()) @db.Char(36)
+  pickListId      String       @map("pick_list_id") @db.Char(36)
+  soItemId        String?      @map("so_item_id") @db.Char(36)
+  woPartRequestId String?      @map("wo_part_request_id") @db.Char(36)
+  itemId          String       @map("item_id") @db.Char(36)
+  binId           String       @map("bin_id") @db.Char(36)
+  batchNo         String       @default("") @map("batch_no") @db.VarChar(80)
+  vinNo           String       @default("") @map("vin_no") @db.VarChar(64)
+  qtyTarget       Decimal      @map("qty_target") @db.Decimal(18, 4)
+  qtyPicked       Decimal      @default(0) @map("qty_picked") @db.Decimal(18, 4)
+  verifiedScan    Boolean      @default(false) @map("verified_scan")
+  pickedAt        DateTime?    @map("picked_at")
 
-  pickList     PickList     @relation(fields: [pickListId], references: [id], onDelete: Cascade)
-  soItem       SoItem       @relation(fields: [soItemId], references: [id])
-  item         Item         @relation(fields: [itemId], references: [id])
-  bin          WarehouseBin @relation(fields: [binId], references: [id])
+  pickList        PickList     @relation(fields: [pickListId], references: [id], onDelete: Cascade)
+  soItem          SoItem?      @relation(fields: [soItemId], references: [id])
+  item            Item         @relation(fields: [itemId], references: [id])
+  bin             WarehouseBin @relation(fields: [binId], references: [id])
 
   @@index([pickListId])
   @@index([binId])

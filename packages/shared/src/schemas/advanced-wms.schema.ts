@@ -113,17 +113,27 @@ export type AsnQuery = z.infer<typeof AsnQuerySchema>;
 // PICK LIST, WAVE & PACKING (#3)
 // ============================================================================
 
-export const CreatePickListSchema = z.object({
-  soId: z.string().uuid('Sales Order ID harus UUID valid'),
-  assignedTo: z.string().uuid().optional().nullable(),
-  notes: z.string().trim().optional().nullable(),
-});
+export const CreatePickListSchema = z
+  .object({
+    soId: z.string().uuid('Sales Order ID harus UUID valid').optional(),
+    woId: z.string().uuid('Work Order ID harus UUID valid').optional(),
+    assignedTo: z.string().uuid().optional().nullable(),
+    notes: z.string().trim().optional().nullable(),
+  })
+  .refine((v) => Boolean(v.soId || v.woId), {
+    message: 'Pilih Work Order atau Sales Order.',
+  });
 export type CreatePickListInput = z.infer<typeof CreatePickListSchema>;
 
-export const CreatePickWaveSchema = z.object({
-  soIds: z.array(z.string().uuid()).min(1, 'Minimal 1 Sales Order'),
-  notes: z.string().trim().optional().nullable(),
-});
+export const CreatePickWaveSchema = z
+  .object({
+    soIds: z.array(z.string().uuid()).optional().default([]),
+    woIds: z.array(z.string().uuid()).optional().default([]),
+    notes: z.string().trim().optional().nullable(),
+  })
+  .refine((v) => (v.soIds?.length ?? 0) + (v.woIds?.length ?? 0) > 0, {
+    message: 'Minimal 1 Work Order atau Sales Order.',
+  });
 export type CreatePickWaveInput = z.infer<typeof CreatePickWaveSchema>;
 
 export const ScanPickItemSchema = z.object({
@@ -142,6 +152,8 @@ export type PackPickListInput = z.infer<typeof PackPickListSchema>;
 
 export const PickListQuerySchema = PaginationQuerySchema.extend({
   soId: z.string().uuid().optional(),
+  woId: z.string().uuid().optional(),
+  source: z.enum(['WO', 'SO']).optional(),
   waveId: z.string().uuid().optional(),
   status: PickListStatusEnum.optional(),
 });

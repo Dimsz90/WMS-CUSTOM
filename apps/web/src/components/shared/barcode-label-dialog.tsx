@@ -26,7 +26,7 @@ const CODE128_PATTERNS: string[] = [
 ];
 
 export type LabelFormat = 'qr' | 'barcode';
-export type LabelPaperSize = 'thermal_50x30' | 'thermal_100x50' | 'a4_grid';
+export type LabelPaperSize = 'thermal_50x30' | 'thermal_100x50' | 'label_103' | 'a4_grid';
 
 export interface BatchLabelItem {
   code: string;
@@ -38,6 +38,7 @@ export interface BatchLabelItem {
 const PAPER_SIZE_META: Record<LabelPaperSize, { label: string; hint: string }> = {
   thermal_50x30: { label: 'Thermal 50×30 mm', hint: 'Stiker kecil kotak sparepart' },
   thermal_100x50: { label: 'Thermal 100×50 mm', hint: 'Stiker dus / rak bin / unit' },
+  label_103: { label: 'Label No. 103', hint: '64×32 mm · 3×4 (12/lembar)' },
   a4_grid: { label: 'A4 Grid (3 Kolom)', hint: 'Printer kantor + kertas stiker A4' },
 };
 
@@ -94,6 +95,8 @@ export async function printBatchLabels(
     format: LabelFormat;
     paperSize: LabelPaperSize;
     showSequence?: boolean;
+    /** Khusus Label No. 103: mulai cetak dari posisi stiker ke-N (1..12) untuk memanfaatkan lembar sisa */
+    startPosition?: number;
   },
 ): Promise<void> {
   const validItems = items.filter((it) => it.code.trim() && it.copies > 0);
@@ -116,6 +119,12 @@ export async function printBatchLabels(
   }
 
   const stickerHtmlList: string[] = [];
+  if (options.paperSize === 'label_103' && options.startPosition && options.startPosition > 1) {
+    const skipCount = Math.min(11, Math.max(0, Math.floor(options.startPosition) - 1));
+    for (let s = 0; s < skipCount; s++) {
+      stickerHtmlList.push('<div class="sticker sticker-empty"></div>');
+    }
+  }
   for (const item of validItems) {
     const count = Math.min(200, Math.max(1, Math.floor(item.copies)));
     const qrSrc = qrMap.get(item.code) ?? '';
@@ -127,8 +136,11 @@ export async function printBatchLabels(
           ? `<span class="seq">${i}/${count}</span>`
           : '';
 
-      if (options.paperSize === 'thermal_50x30' && options.format === 'qr') {
-        // Horizontal compact layout tailored for 50x30mm roll stickers
+      if (
+        (options.paperSize === 'thermal_50x30' || options.paperSize === 'label_103') &&
+        options.format === 'qr'
+      ) {
+        // Horizontal compact layout tailored for 50x30mm and Label No. 103 (64x32mm) stickers
         stickerHtmlList.push(`
           <div class="sticker sticker-50x30-qr">
             <img class="qr-sm" src="${qrSrc}" alt="QR ${escapeHtml(item.code)}" />
@@ -206,6 +218,55 @@ export async function printBatchLabels(
       .code { font-size: 11pt; font-weight: 800; letter-spacing: 0.07em; margin-top: 1.5mm; }
       .seq { font-size: 8pt; font-weight: 700; border: 1px solid #09090b; padding: 1px 4px; border-radius: 3px; }
     `,
+    label_103: `
+      /* Standar Kertas Stiker Adhesive Labels No. 103 (Tom & Jerry / Koala):
+         Ukuran stiker 64mm x 32mm, 3 kolom x 4 baris = 12 stiker per lembar (210mm x 165mm). */
+      @page { size: 210mm 165mm; margin: 0; }
+      body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #09090b; }
+      .sheet {
+        display: grid;
+        grid-template-columns: repeat(3, 64mm);
+        grid-auto-rows: 32mm;
+        column-gap: 3mm;
+        row-gap: 4mm;
+        padding: 10mm 6mm 0 6mm;
+        width: 210mm;
+        box-sizing: border-box;
+      }
+      .sticker {
+        width: 64mm;
+        height: 32mm;
+        box-sizing: border-box;
+        padding: 2mm 3mm;
+        overflow: hidden;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        text-align: center;
+      }
+      .sticker-empty { visibility: hidden; }
+      .sticker:nth-child(12n) { page-break-after: always; break-after: page; }
+      .sticker:last-child { page-break-after: auto; break-after: auto; }
+      .sticker-50x30-qr {
+        flex-direction: row;
+        align-items: center;
+        text-align: left;
+        gap: 2.5mm;
+      }
+      .qr-sm { width: 24mm; height: 24mm; flex-shrink: 0; }
+      .meta-sm { min-width: 0; flex: 1; overflow: hidden; }
+      .code-sm { font-size: 9pt; font-weight: 800; color: #09090b; line-height: 1.15; word-break: break-all; }
+      .title-sm { font-size: 7.5pt; font-weight: 700; color: #18181b; margin-top: 1mm; line-height: 1.2; max-height: 8.5mm; overflow: hidden; }
+      .sub-sm { font-size: 6.5pt; color: #52525b; margin-top: 0.8mm; line-height: 1.15; max-height: 5.5mm; overflow: hidden; }
+      .top-row { display: flex; justify-content: space-between; align-items: center; gap: 3px; }
+      .title { font-size: 7.5pt; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+      .sub { font-size: 6.5pt; color: #52525b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 1mm; }
+      .bc-wrap svg { width: 100%; height: 13mm; display: block; }
+      .code { font-size: 8.5pt; font-weight: 800; letter-spacing: 0.05em; margin-top: 1mm; }
+      .seq { font-size: 6.5pt; font-weight: 700; border: 0.5px solid #09090b; padding: 0 2px; border-radius: 2px; }
+    `,
     a4_grid: `
       @page { size: A4; margin: 8mm; }
       body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #09090b; }
@@ -273,6 +334,7 @@ export function BarcodeLabelDialog({
 }: BarcodeLabelDialogProps) {
   const [format, setFormat] = React.useState<LabelFormat>(defaultFormat);
   const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
+  const [startPosition, setStartPosition] = React.useState<number>(1);
   const [copies, setCopies] = React.useState<number>(defaultCopies);
   const [customSubtitle, setCustomSubtitle] = React.useState<string>(subtitle ?? '');
   const [showSequence, setShowSequence] = React.useState<boolean>(false);
@@ -317,7 +379,7 @@ export function BarcodeLabelDialog({
             copies: Math.min(200, Math.max(1, Math.floor(copies || 1))),
           },
         ],
-        { format, paperSize, showSequence },
+        { format, paperSize, showSequence, startPosition: paperSize === 'label_103' ? startPosition : 1 },
       );
     } finally {
       setPrinting(false);
@@ -400,12 +462,25 @@ export function BarcodeLabelDialog({
               </div>
             </div>
           </div>
+          {paperSize === 'label_103' ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
+              <Input
+                type="number"
+                min={1}
+                max={12}
+                value={startPosition}
+                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                className="h-7 w-16 text-center font-mono text-xs"
+              />
+            </div>
+          ) : null}
         </div>
 
         {/* Paper Size Presets */}
         <div>
           <Label className="text-xs text-slate-500">Ukuran Kertas</Label>
-          <div className="mt-1 grid grid-cols-3 gap-2">
+          <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(Object.keys(PAPER_SIZE_META) as LabelPaperSize[]).map((key) => {
               const meta = PAPER_SIZE_META[key];
               const active = paperSize === key;
@@ -429,6 +504,19 @@ export function BarcodeLabelDialog({
               );
             })}
           </div>
+          {paperSize === 'label_103' ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
+              <Input
+                type="number"
+                min={1}
+                max={12}
+                value={startPosition}
+                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                className="h-7 w-16 text-center font-mono text-xs"
+              />
+            </div>
+          ) : null}
         </div>
 
         {/* Editable Subtitle + Sequence Toggle */}
@@ -526,6 +614,7 @@ export function BatchGrnLabelDialog({
 }) {
   const [format, setFormat] = React.useState<LabelFormat>('qr');
   const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
+  const [startPosition, setStartPosition] = React.useState<number>(1);
   const [showSequence, setShowSequence] = React.useState<boolean>(true);
   const [copiesMap, setCopiesMap] = React.useState<Record<string, number>>({});
   const [printing, setPrinting] = React.useState<boolean>(false);
@@ -567,7 +656,7 @@ export function BatchGrnLabelDialog({
           subtitle: r.subtitle,
           copies: Math.max(0, copiesMap[r.id] ?? 0),
         })),
-        { format, paperSize, showSequence },
+        { format, paperSize, showSequence, startPosition: paperSize === 'label_103' ? startPosition : 1 },
       );
     } finally {
       setPrinting(false);
@@ -627,11 +716,30 @@ export function BatchGrnLabelDialog({
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
                   )}
                 >
-                  {key === 'thermal_50x30' ? '50×30mm' : key === 'thermal_100x50' ? '100×50mm' : 'A4 Grid'}
+                  {key === 'thermal_50x30'
+                    ? '50×30mm'
+                    : key === 'thermal_100x50'
+                      ? '100×50mm'
+                      : key === 'label_103'
+                        ? 'No. 103'
+                        : 'A4 Grid'}
                 </button>
               ))}
             </div>
           </div>
+          {paperSize === 'label_103' ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
+              <Input
+                type="number"
+                min={1}
+                max={12}
+                value={startPosition}
+                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                className="h-7 w-16 text-center font-mono text-xs"
+              />
+            </div>
+          ) : null}
         </div>
 
         {/* Quick Fill Toolbar */}
@@ -710,6 +818,19 @@ export function BatchGrnLabelDialog({
               Cetak {totalStickers} Stiker
             </Button>
           </div>
+          {paperSize === 'label_103' ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
+              <Input
+                type="number"
+                min={1}
+                max={12}
+                value={startPosition}
+                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                className="h-7 w-16 text-center font-mono text-xs"
+              />
+            </div>
+          ) : null}
         </div>
       </div>
     </Dialog>
@@ -744,6 +865,7 @@ export function MultiItemLabelDialog({
 }) {
   const [format, setFormat] = React.useState<LabelFormat>('qr');
   const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
+  const [startPosition, setStartPosition] = React.useState<number>(1);
   const [showSequence, setShowSequence] = React.useState<boolean>(false);
   const [pickerValue, setPickerValue] = React.useState('');
   const [rows, setRows] = React.useState<MultiItemLabelRow[]>([]);
@@ -809,7 +931,7 @@ export function MultiItemLabelDialog({
           subtitle: r.subtitle,
           copies: r.copies,
         })),
-        { format, paperSize, showSequence },
+        { format, paperSize, showSequence, startPosition: paperSize === 'label_103' ? startPosition : 1 },
       );
     } finally {
       setPrinting(false);
@@ -869,11 +991,30 @@ export function MultiItemLabelDialog({
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
                   )}
                 >
-                  {key === 'thermal_50x30' ? '50×30mm' : key === 'thermal_100x50' ? '100×50mm' : 'A4 Grid'}
+                  {key === 'thermal_50x30'
+                    ? '50×30mm'
+                    : key === 'thermal_100x50'
+                      ? '100×50mm'
+                      : key === 'label_103'
+                        ? 'No. 103'
+                        : 'A4 Grid'}
                 </button>
               ))}
             </div>
           </div>
+          {paperSize === 'label_103' ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
+              <Input
+                type="number"
+                min={1}
+                max={12}
+                value={startPosition}
+                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                className="h-7 w-16 text-center font-mono text-xs"
+              />
+            </div>
+          ) : null}
         </div>
 
         {/* Search & Add Item */}
@@ -986,6 +1127,19 @@ export function MultiItemLabelDialog({
               Cetak {totalStickers} Stiker
             </Button>
           </div>
+          {paperSize === 'label_103' ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
+              <Input
+                type="number"
+                min={1}
+                max={12}
+                value={startPosition}
+                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                className="h-7 w-16 text-center font-mono text-xs"
+              />
+            </div>
+          ) : null}
         </div>
       </div>
     </Dialog>

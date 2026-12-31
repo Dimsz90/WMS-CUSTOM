@@ -203,7 +203,7 @@ const NAV_SECTIONS: NavSection[] = [
         label: 'Pick & Pack',
         href: '/outbound/picking',
         icon: ClipboardCheck,
-        permissions: ['outbound:read'],
+        permissions: ['workshop:read', 'outbound:read', 'inventory:read'],
       },
       {
         label: 'Daftar Keluar',

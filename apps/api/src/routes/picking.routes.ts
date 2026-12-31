@@ -18,7 +18,7 @@ import {
 } from '../controllers/picking.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import { idempotencyMiddleware } from '../middlewares/idempotency.middleware';
-import { requirePermission } from '../middlewares/rbac.middleware';
+import { requireAnyPermission } from '../middlewares/rbac.middleware';
 import { validateRequest } from '../middlewares/validate.middleware';
 
 const router = Router();
@@ -26,41 +26,44 @@ const router = Router();
 router.use(authenticate);
 router.use(idempotencyMiddleware);
 
-router.get('/waves', requirePermission('outbound:read'), listPickWaves);
+const READ_PERMS = ['workshop:read', 'outbound:read', 'inventory:read'];
+const WRITE_PERMS = ['workshop:update', 'outbound:update', 'inventory:update'];
+
+router.get('/waves', requireAnyPermission(READ_PERMS), listPickWaves);
 router.post(
   '/waves',
-  requirePermission('outbound:update'),
+  requireAnyPermission(WRITE_PERMS),
   validateRequest({ body: CreatePickWaveSchema }),
   createPickWave,
 );
 
 router.get(
   '/pick-lists',
-  requirePermission('outbound:read'),
+  requireAnyPermission(READ_PERMS),
   validateRequest({ query: PickListQuerySchema }),
   listPickLists,
 );
 router.get(
   '/pick-lists/:id',
-  requirePermission('outbound:read'),
+  requireAnyPermission(READ_PERMS),
   validateRequest({ params: UuidParamSchema }),
   getPickListById,
 );
 router.post(
   '/pick-lists',
-  requirePermission('outbound:update'),
+  requireAnyPermission(WRITE_PERMS),
   validateRequest({ body: CreatePickListSchema }),
   createPickList,
 );
 router.post(
   '/pick-lists/:id/scan',
-  requirePermission('outbound:update'),
+  requireAnyPermission(WRITE_PERMS),
   validateRequest({ params: UuidParamSchema, body: ScanPickItemSchema }),
   scanPickListItem,
 );
 router.post(
   '/pick-lists/:id/pack',
-  requirePermission('outbound:update'),
+  requireAnyPermission(WRITE_PERMS),
   validateRequest({ params: UuidParamSchema, body: PackPickListSchema }),
   packPickList,
 );

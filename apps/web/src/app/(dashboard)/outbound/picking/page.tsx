@@ -39,7 +39,14 @@ interface PickListRecord {
   totalWeightKg: string | number | null;
   createdAt: string;
   wave: { id: string; waveNumber: string } | null;
-  salesOrder: { id: string; soNumber: string; customer: { name: string } };
+  salesOrder: { id: string; soNumber: string; customer: { name: string } } | null;
+  workOrder: {
+    id: string;
+    woNumber: string;
+    customer: { name: string };
+    itemUnit?: { vinNo: string } | null;
+    mechanic?: { fullName: string } | null;
+  } | null;
   items: PickListLine[];
 }
 
@@ -53,31 +60,37 @@ const PL_BADGE: Record<PickListStatusValue, 'secondary' | 'warning' | 'default' 
 
 export default function OutboundPickingPage() {
   const queryClient = useQueryClient();
-  const { hasPermission } = useAuth();
-  const canUpdate = hasPermission('outbound:update');
+  const { hasAnyPermission } = useAuth();
+  const canUpdate = hasAnyPermission(['workshop:update', 'outbound:update', 'inventory:update']);
 
   const [page, setPage] = React.useState(1);
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('');
+  const [sourceFilter, setSourceFilter] = React.useState<'' | 'WO' | 'SO'>('WO');
 
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [createSource, setCreateSource] = React.useState<'WO' | 'SO'>('WO');
+  const [woId, setWoId] = React.useState('');
   const [soId, setSoId] = React.useState('');
+
   const [waveOpen, setWaveOpen] = React.useState(false);
-  const [waveSoIds, setWaveSoIds] = React.useState<string[]>([]);
-  const [wavePickSo, setWavePickSo] = React.useState('');
+  const [waveSource, setWaveSource] = React.useState<'WO' | 'SO'>('WO');
+  const [waveIds, setWaveIds] = React.useState<Array<{ id: string; label: string }>>([]);
+  const [wavePickVal, setWavePickVal] = React.useState('');
 
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [packageCount, setPackageCount] = React.useState('1');
   const [totalWeightKg, setTotalWeightKg] = React.useState('');
 
   const listQuery = useQuery({
-    queryKey: ['pick-lists', { page, search, statusFilter }],
+    queryKey: ['pick-lists', { page, search, statusFilter, sourceFilter }],
     queryFn: () =>
       apiClient.getPaginated<PickListRecord>('/picking/pick-lists', {
         page,
         limit: 20,
         search: search || undefined,
         status: statusFilter || undefined,
+        source: sourceFilter || undefined,
       }),
   });
 
@@ -88,23 +101,34 @@ export default function OutboundPickingPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () => apiClient.post('/picking/pick-lists', { soId }),
+    mutationFn: () =>
+      apiClient.post(
+        '/picking/pick-lists',
+        createSource === 'WO' ? { woId } : { soId },
+      ),
     onSuccess: () => {
       toast.success('Pick List dibuat (urutan FEFO & rute bin).');
       queryClient.invalidateQueries({ queryKey: ['pick-lists'] });
       setCreateOpen(false);
+      setWoId('');
       setSoId('');
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat Pick List.'),
   });
 
   const waveMutation = useMutation({
-    mutationFn: () => apiClient.post('/picking/waves', { soIds: waveSoIds }),
+    mutationFn: () =>
+      apiClient.post(
+        '/picking/waves',
+        waveSource === 'WO'
+          ? { woIds: waveIds.map((x) => x.id) }
+          : { soIds: waveIds.map((x) => x.id) },
+      ),
     onSuccess: () => {
       toast.success('Wave picking dibuat.');
       queryClient.invalidateQueries({ queryKey: ['pick-lists'] });
       setWaveOpen(false);
-      setWaveSoIds([]);
+      setWaveIds([]);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal membuat wave.'),
   });
@@ -130,8 +154,10 @@ export default function OutboundPickingPage() {
         totalWeightKg: totalWeightKg.trim() !== '' ? Number(totalWeightKg) : null,
       }),
     onSuccess: () => {
-      toast.success('Packing selesai.');
+      toast.success('Packing selesai & part diserahkan.');
       queryClient.invalidateQueries({ queryKey: ['pick-lists'] });
+      queryClient.invalidateQueries({ queryKey: ['work-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
       setActiveId(null);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Gagal menyelesaikan packing.'),
@@ -140,15 +166,26 @@ export default function OutboundPickingPage() {
   const columns: ColumnDef<PickListRecord>[] = [
     {
       accessorKey: 'pickNumber',
-      header: 'Pick List / SO',
-      cell: ({ row }) => (
-        <div>
-          <p className="font-mono font-semibold text-slate-900">{row.original.pickNumber}</p>
-          <p className="font-mono text-xs text-slate-500">
-            {row.original.salesOrder.soNumber} · {row.original.salesOrder.customer.name}
-          </p>
-        </div>
-      ),
+      header: 'Pick List / Referensi',
+      cell: ({ row }) => {
+        const wo = row.original.workOrder;
+        const so = row.original.salesOrder;
+        return (
+          <div>
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono font-semibold text-slate-900">{row.original.pickNumber}</span>
+              <Badge variant={wo ? 'default' : 'secondary'}>{wo ? 'WO' : 'SO'}</Badge>
+            </div>
+            <p className="font-mono text-xs text-slate-500">
+              {wo
+                ? `${wo.woNumber} · ${wo.customer.name}`
+                : so
+                  ? `${so.soNumber} · ${so.customer.name}`
+                  : '—'}
+            </p>
+          </div>
+        );
+      },
     },
     {
       id: 'wave',
@@ -201,6 +238,11 @@ export default function OutboundPickingPage() {
   ];
 
   const activePl = detailQuery.data;
+  const activeRefLabel = activePl?.workOrder
+    ? `${activePl.workOrder.woNumber} · ${activePl.workOrder.customer.name}`
+    : activePl?.salesOrder
+      ? `${activePl.salesOrder.soNumber} · ${activePl.salesOrder.customer.name}`
+      : '';
 
   return (
     <div className="space-y-4">
@@ -222,6 +264,32 @@ export default function OutboundPickingPage() {
         }
       />
 
+      <div className="flex items-center gap-1 border-b border-slate-200">
+        {(
+          [
+            { key: 'WO', label: 'Work Order' },
+            { key: 'SO', label: 'Sales Order' },
+            { key: '', label: 'Semua' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => {
+              setSourceFilter(t.key);
+              setPage(1);
+            }}
+            className={`border-b-2 px-3 py-2 text-sm font-medium cursor-pointer ${
+              sourceFilter === t.key
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       <DataTable
         columns={columns}
         data={listQuery.data?.data ?? []}
@@ -234,7 +302,7 @@ export default function OutboundPickingPage() {
           setSearch(v);
           setPage(1);
         }}
-        searchPlaceholder="Cari No. Pick List, SO, pelanggan..."
+        searchPlaceholder="Cari No. Pick List, WO, SO, lokasi..."
         page={page}
         onPageChange={setPage}
         filters={
@@ -264,17 +332,54 @@ export default function OutboundPickingPage() {
           }}
           className="space-y-4"
         >
-          <div>
-            <Label>Sales Order *</Label>
-            <AsyncSearchableSelect<{ id: string; soNumber: string; customer: { name: string } }>
-              value={soId}
-              onChange={(v) => setSoId(v)}
-              endpoint="/sales-orders"
-              placeholder="Pilih SO..."
-              required
-              mapOption={(s) => ({ value: s.id, label: s.soNumber, sublabel: s.customer.name })}
-            />
+          <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setCreateSource('WO')}
+              className={`rounded px-3 py-1 font-medium cursor-pointer ${
+                createSource === 'WO' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Work Order (WO)
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateSource('SO')}
+              className={`rounded px-3 py-1 font-medium cursor-pointer ${
+                createSource === 'SO' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Sales Order (SO)
+            </button>
           </div>
+
+          {createSource === 'WO' ? (
+            <div>
+              <Label>Work Order (Menunggu Part) *</Label>
+              <AsyncSearchableSelect<{ id: string; woNumber: string; customer: { name: string } }>
+                value={woId}
+                onChange={(v) => setWoId(v)}
+                endpoint="/work-orders"
+                extraParams={{ status: 'WAITING_PARTS' }}
+                placeholder="Pilih WO..."
+                required
+                mapOption={(w) => ({ value: w.id, label: w.woNumber, sublabel: w.customer.name })}
+              />
+            </div>
+          ) : (
+            <div>
+              <Label>Sales Order *</Label>
+              <AsyncSearchableSelect<{ id: string; soNumber: string; customer: { name: string } }>
+                value={soId}
+                onChange={(v) => setSoId(v)}
+                endpoint="/sales-orders"
+                placeholder="Pilih SO..."
+                required
+                mapOption={(s) => ({ value: s.id, label: s.soNumber, sublabel: s.customer.name })}
+              />
+            </div>
+          )}
+
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
               Batal
@@ -295,35 +400,82 @@ export default function OutboundPickingPage() {
           }}
           className="space-y-4"
         >
+          <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setWaveSource('WO');
+                setWaveIds([]);
+              }}
+              className={`rounded px-3 py-1 font-medium cursor-pointer ${
+                waveSource === 'WO' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Work Order (WO)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWaveSource('SO');
+                setWaveIds([]);
+              }}
+              className={`rounded px-3 py-1 font-medium cursor-pointer ${
+                waveSource === 'SO' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Sales Order (SO)
+            </button>
+          </div>
+
           <div>
-            <Label>Tambah Sales Order</Label>
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <AsyncSearchableSelect<{ id: string; soNumber: string; customer: { name: string } }>
-                  value={wavePickSo}
-                  onChange={(v) => {
-                    setWavePickSo('');
-                    if (v && !waveSoIds.includes(v)) {
-                      setWaveSoIds((prev) => [...prev, v]);
-                    }
-                  }}
-                  endpoint="/sales-orders"
-                  placeholder="Pilih SO..."
-                  mapOption={(s) => ({ value: s.id, label: s.soNumber, sublabel: s.customer.name })}
-                />
+            <Label>{waveSource === 'WO' ? 'Tambah Work Order' : 'Tambah Sales Order'}</Label>
+            {waveSource === 'WO' ? (
+              <AsyncSearchableSelect<{ id: string; woNumber: string; customer: { name: string } }>
+                value={wavePickVal}
+                onChange={(v, item) => {
+                  setWavePickVal('');
+                  if (v && item && !waveIds.some((x) => x.id === v)) {
+                    setWaveIds((prev) => [...prev, { id: v, label: `${item.woNumber} (${item.customer.name})` }]);
+                  }
+                }}
+                endpoint="/work-orders"
+                extraParams={{ status: 'WAITING_PARTS' }}
+                placeholder="Pilih WO..."
+                mapOption={(w) => ({ value: w.id, label: w.woNumber, sublabel: w.customer.name })}
+              />
+            ) : (
+              <AsyncSearchableSelect<{ id: string; soNumber: string; customer: { name: string } }>
+                value={wavePickVal}
+                onChange={(v, item) => {
+                  setWavePickVal('');
+                  if (v && item && !waveIds.some((x) => x.id === v)) {
+                    setWaveIds((prev) => [...prev, { id: v, label: `${item.soNumber} (${item.customer.name})` }]);
+                  }
+                }}
+                endpoint="/sales-orders"
+                placeholder="Pilih SO..."
+                mapOption={(s) => ({ value: s.id, label: s.soNumber, sublabel: s.customer.name })}
+              />
+            )}
+
+            {waveIds.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {waveIds.map((w) => (
+                  <Badge key={w.id} variant="secondary">
+                    {w.label}
+                  </Badge>
+                ))}
               </div>
-            </div>
-            {waveSoIds.length > 0 ? (
-              <p className="mt-2 text-xs text-slate-600">{waveSoIds.length} SO dipilih.</p>
             ) : null}
           </div>
+
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setWaveOpen(false)}>
               Batal
             </Button>
-            <Button type="submit" disabled={waveMutation.isPending || waveSoIds.length === 0}>
+            <Button type="submit" disabled={waveMutation.isPending || waveIds.length === 0}>
               {waveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Buat Wave
+              Buat Wave ({waveIds.length})
             </Button>
           </div>
         </form>
@@ -334,7 +486,7 @@ export default function OutboundPickingPage() {
         onOpenChange={(open) => {
           if (!open) setActiveId(null);
         }}
-        title={activePl ? `${activePl.pickNumber} · ${activePl.salesOrder.soNumber}` : 'Pick List'}
+        title={activePl ? `${activePl.pickNumber} · ${activePl.workOrder?.woNumber ?? activePl.salesOrder?.soNumber ?? ''}` : 'Pick List'}
         maxWidthClassName="max-w-3xl"
       >
         {detailQuery.isLoading || !activePl ? (
@@ -345,7 +497,7 @@ export default function OutboundPickingPage() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
               <span>
-                {activePl.salesOrder.customer.name} · {formatDateTimeID(activePl.createdAt)}
+                {activeRefLabel} · {formatDateTimeID(activePl.createdAt)}
               </span>
               <Badge variant={PL_BADGE[activePl.status]}>{activePl.status}</Badge>
             </div>
@@ -437,7 +589,7 @@ export default function OutboundPickingPage() {
                   ) : (
                     <Package className="h-4 w-4" />
                   )}
-                  Selesai Packing
+                  {activePl.workOrder ? 'Selesai Packing & Serahkan ke WO' : 'Selesai Packing'}
                 </Button>
               </div>
             ) : null}

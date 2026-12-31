@@ -29,6 +29,9 @@ const ALTER_COLUMNS: Array<{ table: string; column: string; definition: string }
   { table: 'stocktakes', column: 'stocktake_type', definition: "ENUM('FULL', 'CYCLE') NOT NULL DEFAULT 'FULL'" },
   // sales_orders
   { table: 'sales_orders', column: 'reservation_expires_at', definition: 'DATETIME(3) NULL' },
+  // pick_lists & pick_list_items (Work Order support)
+  { table: 'pick_lists', column: 'wo_id', definition: 'CHAR(36) NULL' },
+  { table: 'pick_list_items', column: 'wo_part_request_id', definition: 'CHAR(36) NULL' },
 ];
 
 const CREATE_TABLES: string[] = [
@@ -146,7 +149,8 @@ const CREATE_TABLES: string[] = [
     \`id\` CHAR(36) NOT NULL,
     \`pick_number\` VARCHAR(60) NOT NULL,
     \`wave_id\` CHAR(36) NULL,
-    \`so_id\` CHAR(36) NOT NULL,
+    \`so_id\` CHAR(36) NULL,
+    \`wo_id\` CHAR(36) NULL,
     \`status\` ENUM('OPEN', 'PICKING', 'PICKED', 'PACKED', 'CANCELLED') NOT NULL DEFAULT 'OPEN',
     \`assigned_to\` CHAR(36) NULL,
     \`packed_at\` DATETIME(3) NULL,
@@ -165,7 +169,8 @@ const CREATE_TABLES: string[] = [
   `CREATE TABLE IF NOT EXISTS \`pick_list_items\` (
     \`id\` CHAR(36) NOT NULL,
     \`pick_list_id\` CHAR(36) NOT NULL,
-    \`so_item_id\` CHAR(36) NOT NULL,
+    \`so_item_id\` CHAR(36) NULL,
+    \`wo_part_request_id\` CHAR(36) NULL,
     \`item_id\` CHAR(36) NOT NULL,
     \`bin_id\` CHAR(36) NOT NULL,
     \`batch_no\` VARCHAR(80) NOT NULL DEFAULT '',
@@ -279,5 +284,31 @@ async function runEnsure(): Promise<void> {
 
   for (const sql of CREATE_TABLES) {
     await prisma.$executeRawUnsafe(sql);
+  }
+
+  // Ensure pick_lists.so_id and pick_list_items.so_item_id are nullable for WO pick lists
+  await prisma
+    .$executeRawUnsafe('ALTER TABLE `pick_lists` MODIFY COLUMN `so_id` CHAR(36) NULL')
+    .catch(() => {});
+  await prisma
+    .$executeRawUnsafe('ALTER TABLE `pick_list_items` MODIFY COLUMN `so_item_id` CHAR(36) NULL')
+    .catch(() => {});
+
+  const pickCols = await prisma.$queryRaw<Array<{ TABLE_NAME: string; COLUMN_NAME: string }>>`
+    SELECT TABLE_NAME, COLUMN_NAME
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME IN ('pick_lists', 'pick_list_items')
+  `;
+  const pickPresent = new Set(
+    pickCols.map((r) => `${String(r.TABLE_NAME).toLowerCase()}.${String(r.COLUMN_NAME).toLowerCase()}`),
+  );
+  if (!pickPresent.has('pick_lists.wo_id')) {
+    await prisma.$executeRawUnsafe('ALTER TABLE `pick_lists` ADD COLUMN `wo_id` CHAR(36) NULL');
+  }
+  if (!pickPresent.has('pick_list_items.wo_part_request_id')) {
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE `pick_list_items` ADD COLUMN `wo_part_request_id` CHAR(36) NULL',
+    );
   }
 }
