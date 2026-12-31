@@ -97,6 +97,9 @@ export async function printBatchLabels(
     showSequence?: boolean;
     /** Khusus Label No. 103: mulai cetak dari posisi stiker ke-N (1..12) untuk memanfaatkan lembar sisa */
     startPosition?: number;
+    /** Kalibrasi geser (mm) khusus Label No. 103 */
+    offsetTopMm?: number;
+    offsetLeftMm?: number;
   },
 ): Promise<void> {
   const validItems = items.filter((it) => it.code.trim() && it.copies > 0);
@@ -172,6 +175,9 @@ export async function printBatchLabels(
     }
   }
 
+  const padTop103 = Math.max(0, 8 + (options.offsetTopMm ?? 0));
+  const padLeft103 = Math.max(0, 5 + (options.offsetLeftMm ?? 0));
+
   const cssByPaper: Record<LabelPaperSize, string> = {
     thermal_50x30: `
       @page { size: 50mm 30mm; margin: 0; }
@@ -219,18 +225,18 @@ export async function printBatchLabels(
       .seq { font-size: 8pt; font-weight: 700; border: 1px solid #09090b; padding: 1px 4px; border-radius: 3px; }
     `,
     label_103: `
-      /* Standar Kertas Stiker Adhesive Labels No. 103 (Tom & Jerry / Koala):
-         Ukuran stiker 64mm x 32mm, 3 kolom x 4 baris = 12 stiker per lembar (210mm x 165mm). */
-      @page { size: 210mm 165mm; margin: 0; }
+      /* Kertas Stiker Adhesive Labels No. 103 terkalibrasi:
+         Stiker 64mm x 32mm (3x4 = 12/lembar), margin kiri 5mm, kanan 8mm, atas 8mm, bawah 6mm, gap 3mm (211mm x 151mm). */
+      @page { size: 211mm 151mm; margin: 0; }
       body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #09090b; }
       .sheet {
         display: grid;
         grid-template-columns: repeat(3, 64mm);
         grid-auto-rows: 32mm;
         column-gap: 3mm;
-        row-gap: 4mm;
-        padding: 10mm 6mm 0 6mm;
-        width: 210mm;
+        row-gap: 3mm;
+        padding: ${padTop103}mm 8mm 6mm ${padLeft103}mm;
+        width: 211mm;
         box-sizing: border-box;
       }
       .sticker {
@@ -335,6 +341,35 @@ export function BarcodeLabelDialog({
   const [format, setFormat] = React.useState<LabelFormat>(defaultFormat);
   const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
   const [startPosition, setStartPosition] = React.useState<number>(1);
+  const [offsetTopMm, setOffsetTopMm] = React.useState<number>(0);
+  const [offsetLeftMm, setOffsetLeftMm] = React.useState<number>(0);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = window.localStorage.getItem('wms_label_103_offset');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { top?: number; left?: number };
+        if (typeof parsed.top === 'number') setOffsetTopMm(parsed.top);
+        if (typeof parsed.left === 'number') setOffsetLeftMm(parsed.left);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const updateOffset103 = (nextTop: number, nextLeft: number) => {
+    setOffsetTopMm(nextTop);
+    setOffsetLeftMm(nextLeft);
+    try {
+      window.localStorage.setItem(
+        'wms_label_103_offset',
+        JSON.stringify({ top: nextTop, left: nextLeft }),
+      );
+    } catch {
+      // ignore
+    }
+  };
   const [copies, setCopies] = React.useState<number>(defaultCopies);
   const [customSubtitle, setCustomSubtitle] = React.useState<string>(subtitle ?? '');
   const [showSequence, setShowSequence] = React.useState<boolean>(false);
@@ -379,7 +414,14 @@ export function BarcodeLabelDialog({
             copies: Math.min(200, Math.max(1, Math.floor(copies || 1))),
           },
         ],
-        { format, paperSize, showSequence, startPosition: paperSize === 'label_103' ? startPosition : 1 },
+        {
+          format,
+          paperSize,
+          showSequence,
+          startPosition: paperSize === 'label_103' ? startPosition : 1,
+          offsetTopMm: paperSize === 'label_103' ? offsetTopMm : 0,
+          offsetLeftMm: paperSize === 'label_103' ? offsetLeftMm : 0,
+        },
       );
     } finally {
       setPrinting(false);
@@ -463,16 +505,42 @@ export function BarcodeLabelDialog({
             </div>
           </div>
           {paperSize === 'label_103' ? (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                value={startPosition}
-                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
-                className="h-7 w-16 text-center font-mono text-xs"
-              />
+            <div className="mt-2 grid grid-cols-3 gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div>
+                <span className="block text-[11px] text-slate-500">Slot awal (1–12)</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={startPosition}
+                  onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser atas (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-8}
+                  max={15}
+                  value={offsetTopMm}
+                  onChange={(e) => updateOffset103(Number(e.target.value) || 0, offsetLeftMm)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser kiri (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-5}
+                  max={15}
+                  value={offsetLeftMm}
+                  onChange={(e) => updateOffset103(offsetTopMm, Number(e.target.value) || 0)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
             </div>
           ) : null}
         </div>
@@ -505,16 +573,42 @@ export function BarcodeLabelDialog({
             })}
           </div>
           {paperSize === 'label_103' ? (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                value={startPosition}
-                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
-                className="h-7 w-16 text-center font-mono text-xs"
-              />
+            <div className="mt-2 grid grid-cols-3 gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div>
+                <span className="block text-[11px] text-slate-500">Slot awal (1–12)</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={startPosition}
+                  onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser atas (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-8}
+                  max={15}
+                  value={offsetTopMm}
+                  onChange={(e) => updateOffset103(Number(e.target.value) || 0, offsetLeftMm)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser kiri (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-5}
+                  max={15}
+                  value={offsetLeftMm}
+                  onChange={(e) => updateOffset103(offsetTopMm, Number(e.target.value) || 0)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
             </div>
           ) : null}
         </div>
@@ -615,6 +709,35 @@ export function BatchGrnLabelDialog({
   const [format, setFormat] = React.useState<LabelFormat>('qr');
   const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
   const [startPosition, setStartPosition] = React.useState<number>(1);
+  const [offsetTopMm, setOffsetTopMm] = React.useState<number>(0);
+  const [offsetLeftMm, setOffsetLeftMm] = React.useState<number>(0);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = window.localStorage.getItem('wms_label_103_offset');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { top?: number; left?: number };
+        if (typeof parsed.top === 'number') setOffsetTopMm(parsed.top);
+        if (typeof parsed.left === 'number') setOffsetLeftMm(parsed.left);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const updateOffset103 = (nextTop: number, nextLeft: number) => {
+    setOffsetTopMm(nextTop);
+    setOffsetLeftMm(nextLeft);
+    try {
+      window.localStorage.setItem(
+        'wms_label_103_offset',
+        JSON.stringify({ top: nextTop, left: nextLeft }),
+      );
+    } catch {
+      // ignore
+    }
+  };
   const [showSequence, setShowSequence] = React.useState<boolean>(true);
   const [copiesMap, setCopiesMap] = React.useState<Record<string, number>>({});
   const [printing, setPrinting] = React.useState<boolean>(false);
@@ -656,7 +779,14 @@ export function BatchGrnLabelDialog({
           subtitle: r.subtitle,
           copies: Math.max(0, copiesMap[r.id] ?? 0),
         })),
-        { format, paperSize, showSequence, startPosition: paperSize === 'label_103' ? startPosition : 1 },
+        {
+          format,
+          paperSize,
+          showSequence,
+          startPosition: paperSize === 'label_103' ? startPosition : 1,
+          offsetTopMm: paperSize === 'label_103' ? offsetTopMm : 0,
+          offsetLeftMm: paperSize === 'label_103' ? offsetLeftMm : 0,
+        },
       );
     } finally {
       setPrinting(false);
@@ -728,16 +858,42 @@ export function BatchGrnLabelDialog({
             </div>
           </div>
           {paperSize === 'label_103' ? (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                value={startPosition}
-                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
-                className="h-7 w-16 text-center font-mono text-xs"
-              />
+            <div className="mt-2 grid grid-cols-3 gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div>
+                <span className="block text-[11px] text-slate-500">Slot awal (1–12)</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={startPosition}
+                  onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser atas (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-8}
+                  max={15}
+                  value={offsetTopMm}
+                  onChange={(e) => updateOffset103(Number(e.target.value) || 0, offsetLeftMm)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser kiri (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-5}
+                  max={15}
+                  value={offsetLeftMm}
+                  onChange={(e) => updateOffset103(offsetTopMm, Number(e.target.value) || 0)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
             </div>
           ) : null}
         </div>
@@ -819,16 +975,42 @@ export function BatchGrnLabelDialog({
             </Button>
           </div>
           {paperSize === 'label_103' ? (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                value={startPosition}
-                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
-                className="h-7 w-16 text-center font-mono text-xs"
-              />
+            <div className="mt-2 grid grid-cols-3 gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div>
+                <span className="block text-[11px] text-slate-500">Slot awal (1–12)</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={startPosition}
+                  onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser atas (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-8}
+                  max={15}
+                  value={offsetTopMm}
+                  onChange={(e) => updateOffset103(Number(e.target.value) || 0, offsetLeftMm)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser kiri (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-5}
+                  max={15}
+                  value={offsetLeftMm}
+                  onChange={(e) => updateOffset103(offsetTopMm, Number(e.target.value) || 0)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
             </div>
           ) : null}
         </div>
@@ -866,6 +1048,35 @@ export function MultiItemLabelDialog({
   const [format, setFormat] = React.useState<LabelFormat>('qr');
   const [paperSize, setPaperSize] = React.useState<LabelPaperSize>('thermal_50x30');
   const [startPosition, setStartPosition] = React.useState<number>(1);
+  const [offsetTopMm, setOffsetTopMm] = React.useState<number>(0);
+  const [offsetLeftMm, setOffsetLeftMm] = React.useState<number>(0);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = window.localStorage.getItem('wms_label_103_offset');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { top?: number; left?: number };
+        if (typeof parsed.top === 'number') setOffsetTopMm(parsed.top);
+        if (typeof parsed.left === 'number') setOffsetLeftMm(parsed.left);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const updateOffset103 = (nextTop: number, nextLeft: number) => {
+    setOffsetTopMm(nextTop);
+    setOffsetLeftMm(nextLeft);
+    try {
+      window.localStorage.setItem(
+        'wms_label_103_offset',
+        JSON.stringify({ top: nextTop, left: nextLeft }),
+      );
+    } catch {
+      // ignore
+    }
+  };
   const [showSequence, setShowSequence] = React.useState<boolean>(false);
   const [pickerValue, setPickerValue] = React.useState('');
   const [rows, setRows] = React.useState<MultiItemLabelRow[]>([]);
@@ -931,7 +1142,14 @@ export function MultiItemLabelDialog({
           subtitle: r.subtitle,
           copies: r.copies,
         })),
-        { format, paperSize, showSequence, startPosition: paperSize === 'label_103' ? startPosition : 1 },
+        {
+          format,
+          paperSize,
+          showSequence,
+          startPosition: paperSize === 'label_103' ? startPosition : 1,
+          offsetTopMm: paperSize === 'label_103' ? offsetTopMm : 0,
+          offsetLeftMm: paperSize === 'label_103' ? offsetLeftMm : 0,
+        },
       );
     } finally {
       setPrinting(false);
@@ -1003,16 +1221,42 @@ export function MultiItemLabelDialog({
             </div>
           </div>
           {paperSize === 'label_103' ? (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                value={startPosition}
-                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
-                className="h-7 w-16 text-center font-mono text-xs"
-              />
+            <div className="mt-2 grid grid-cols-3 gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div>
+                <span className="block text-[11px] text-slate-500">Slot awal (1–12)</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={startPosition}
+                  onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser atas (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-8}
+                  max={15}
+                  value={offsetTopMm}
+                  onChange={(e) => updateOffset103(Number(e.target.value) || 0, offsetLeftMm)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser kiri (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-5}
+                  max={15}
+                  value={offsetLeftMm}
+                  onChange={(e) => updateOffset103(offsetTopMm, Number(e.target.value) || 0)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
             </div>
           ) : null}
         </div>
@@ -1128,16 +1372,42 @@ export function MultiItemLabelDialog({
             </Button>
           </div>
           {paperSize === 'label_103' ? (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="text-slate-600">Mulai dari slot stiker ke- (1–12)</span>
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                value={startPosition}
-                onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
-                className="h-7 w-16 text-center font-mono text-xs"
-              />
+            <div className="mt-2 grid grid-cols-3 gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div>
+                <span className="block text-[11px] text-slate-500">Slot awal (1–12)</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={startPosition}
+                  onChange={(e) => setStartPosition(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser atas (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-8}
+                  max={15}
+                  value={offsetTopMm}
+                  onChange={(e) => updateOffset103(Number(e.target.value) || 0, offsetLeftMm)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500">Geser kiri (mm)</span>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={-5}
+                  max={15}
+                  value={offsetLeftMm}
+                  onChange={(e) => updateOffset103(offsetTopMm, Number(e.target.value) || 0)}
+                  className="mt-1 h-7 font-mono text-xs"
+                />
+              </div>
             </div>
           ) : null}
         </div>
